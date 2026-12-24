@@ -40,7 +40,7 @@ KERNEL_DIR="$ROOT/kernel"
 ELF="$KERNEL_DIR/target/aarch64-unknown-none-softfloat/release/aurora-kernel"
 QEMU_BIN="${QEMU:-qemu-system-aarch64}"
 # Keep these flags identical to scripts/boot-test.sh's QEMU invocations.
-QEMU_FLAGS="-M virt -cpu max -m 512 -nographic -semihosting -global virtio-mmio.force-legacy=false -netdev user,id=n0 -device virtio-net-device,netdev=n0"
+QEMU_FLAGS="-M virt -cpu max -m 512 -nographic -global virtio-mmio.force-legacy=false -netdev user,id=n0 -device virtio-net-device,netdev=n0"
 
 RUNS=5
 FAULT_RUNS=3

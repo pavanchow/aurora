@@ -57,7 +57,7 @@ The QEMU arguments in the example mirror [`scripts/demo.sh`](../scripts/demo.sh)
 and [`kernel/.cargo/config.toml`](../kernel/.cargo/config.toml):
 
 ```sh
-qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting \
+qemu-system-aarch64 -M virt -cpu max -m 512 -nographic \
   -global virtio-mmio.force-legacy=false \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
   -kernel kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel
@@ -169,6 +169,10 @@ provider-specific options.
 
 The host sends the model only its own state summary and status lines. It never
 sends raw serial output, the vault secret, or the secret's hex form.
+
+The planner refuses HTTP redirects, so a configured bearer key is never
+replayed to a new location. A non-empty API key requires an HTTPS base URL
+except for loopback endpoints.
 
 ## Extending the action menu
 

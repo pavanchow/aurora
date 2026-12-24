@@ -39,7 +39,7 @@ echo "[demo] building the kernel (default build, no test anchors)"
 
 kernel="$ROOT/kernel/target/$target/release/aurora-kernel"
 qemu=(qemu-system-aarch64
-    -M virt -cpu max -m 512 -nographic -semihosting
+    -M virt -cpu max -m 512 -nographic
     -global virtio-mmio.force-legacy=false
     -netdev user,id=n0 -device virtio-net-device,netdev=n0
     -kernel "$kernel")

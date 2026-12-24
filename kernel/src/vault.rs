@@ -48,7 +48,7 @@ impl<'a> Vault<'a> {
     }
 
     fn nonce_for(counter: u64) -> [u8; NONCE_LEN] {
-        let mut n = [0u8; NONCE_LEN]; // codeql[rust/hard-coded-cryptographic-value] counter-based nonce: the 96-bit value combines a unique 64-bit counter with zero padding
+        let mut n = [0u8; NONCE_LEN]; // CodeQL reviewed false positive: counter-based nonce: the 96-bit value combines a unique 64-bit counter with zero padding
         n[..8].copy_from_slice(&counter.to_le_bytes());
         n
     }
@@ -124,7 +124,7 @@ impl<'a> Vault<'a> {
         if out.len() < vl {
             return None;
         }
-        let mut nonce = [0u8; NONCE_LEN]; // codeql[rust/hard-coded-cryptographic-value] nonce buffer is copied from the stored vault record before use
+        let mut nonce = [0u8; NONCE_LEN]; // CodeQL reviewed false positive: nonce buffer is copied from the stored vault record before use
         nonce.copy_from_slice(&self.region[off + 2..off + 2 + NONCE_LEN]);
         let mut tag = [0u8; TAG_LEN];
         tag.copy_from_slice(&self.region[off + 2 + NONCE_LEN..off + HDR]);

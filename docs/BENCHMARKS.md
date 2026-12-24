@@ -27,7 +27,7 @@ The build and QEMU arguments are the ones used by the gate:
 
 ```sh
 ( cd kernel && cargo build --release --features test-anchors )
-qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting \
+qemu-system-aarch64 -M virt -cpu max -m 512 -nographic \
   -global virtio-mmio.force-legacy=false \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
   -kernel kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel
@@ -235,7 +235,7 @@ The raw evidence for this run is in
 `boot-01.log` through `boot-07.log`, `fault-01.log` through `fault-03.log`,
 `summary.txt`, `summary.json`, `metadata.txt` and `build.log`.
 
-For comparison, the committed v0.3.3 correctness transcript at
-[`docs/boot-test.log`](boot-test.log) contains the same kind of ordinary-wipe
-lines in a much longer gate run; this page's isolated run is the reproducible
-shorter measurement.
+The benchmark run was taken on the v0.3.3 tree at commit 9e166eb; the committed
+[`docs/boot-test.log`](boot-test.log) has since moved to v0.4.0. Both logs contain
+ordinary-wipe lines from a much longer gate run; this page's isolated run is
+the reproducible shorter measurement.

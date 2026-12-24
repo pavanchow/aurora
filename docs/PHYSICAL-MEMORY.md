@@ -4,9 +4,11 @@
 QEMU guest RAM range, independent of the kernel's residue scanner.
 
 It boots the default kernel with a QMP socket, starts a session, writes a fresh
-32-byte hex canary to command history, puts the same value in the vault, stops
+20-byte random value (a 40-character hex string) to command history, puts the same
+value in the vault, stops
 the vCPUs, and uses HMP `pmemsave` to dump the full 512 MiB range from
-`0x40000000` to `0x60000000`. The dump is scanned for the canary. After `wipe`,
+`0x40000000` to `0x60000000`. The script asserts the `[session] started` and `[vault] put` markers and the
+ciphertext length, then scans the dump for the canary. After `wipe`,
 the same full dump contains no occurrence.
 
 Latest run:

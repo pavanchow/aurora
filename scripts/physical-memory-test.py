@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 import socket
 import sys
@@ -125,9 +126,14 @@ def main() -> int:
         ser.start()
         qmp = Qmp(sock)
         secret = secrets.token_hex(20)
-        extra = [("session start"), ("echo " + secret), ("vault put physmem " + secret)]
-        for command in extra:
-            ser.send(command, redactions=[(secret, "<secret>")])
+        started = ser.send("session start", redactions=[(secret, "<secret>")])
+        if "[session] started" not in started.text:
+            raise AuroraError("physical-memory test: session start marker missing")
+        ser.send("echo " + secret, redactions=[(secret, "<secret>")])
+        put = ser.send("vault put physmem " + secret, redactions=[(secret, "<secret>")])
+        match = re.search(r"\[vault\] put 'physmem' -> (\d+) bytes ciphertext: ([0-9a-f]+)", put.text)
+        if not match or int(match.group(1)) != len(secret) or len(match.group(2)) != len(secret) * 2:
+            raise AuroraError("physical-memory test: vault put marker or length missing")
         qmp.dump(pre_path)
         pre = count_needle(pre_path, secret.encode())
         ser.send("wipe", redactions=[(secret, "<secret>")])

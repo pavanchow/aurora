@@ -118,6 +118,10 @@ six in the menu. Its arguments are limited to a program name, or an integer
 thing allowed to steer the tour. A model reply that asks for a shell command or
 an unknown action is rejected.
 
+The planner refuses HTTP redirects, so a configured bearer key is never
+replayed to a new location. A non-empty API key requires an HTTPS base URL
+except for loopback endpoints.
+
 This is intentionally a small Chat Completions client. It does not implement
 streaming, tool calling, the Responses API, other authentication schemes, or
 provider-specific options. Endpoints must accept the request fields above and

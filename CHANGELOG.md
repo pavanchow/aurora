@@ -10,7 +10,7 @@ Major security and ecosystem milestone.
   reason in `docs/CODE-SCANNING.md`.
 - Fix the fuzz-found Kindling panic: self-capturing local functions are rejected
   at compile time and VM closure upvalue indices are bounds-checked. A host test
-  and a QEMU compute gate cover the 37-byte reproducer.
+  and a QEMU compute gate cover the minimized fuzz reproducer.
 - Add an external QEMU full-RAM canary check (`scripts/physical-memory-test.py`):
   a per-run canary appears 3 times in a QMP `pmemsave` dump before an ordinary
   wipe and 0 times in the complete 512 MiB after it. This is QEMU-only evidence;

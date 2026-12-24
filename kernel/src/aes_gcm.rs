@@ -273,7 +273,7 @@ mod tests {
     #[test]
     fn nist_gcm_empty_and_one_block_vectors() {
         let key = [0u8; 16];
-        let nonce = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] NIST GCM known-answer test nonce
+        let nonce = [0u8; 12]; // CodeQL reviewed false positive: NIST GCM known-answer test nonce
         let mut empty = [0u8; 0];
         let tag = seal(&key, &nonce, &[], &mut empty);
         assert_eq!(&tag, &hx("58e2fccefa7e3061367f1d57a4e7455a")[..]);
@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn gcm_aad_and_tamper() {
         let key = [0u8; 16];
-        let nonce = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] unit-test nonce for the GCM AAD and tamper test
+        let nonce = [0u8; 12]; // CodeQL reviewed false positive: unit-test nonce for the GCM AAD and tamper test
         let aad = b"associated data";
         let mut data = *b"secret payload";
         let tag = seal(&key, &nonce, aad, &mut data);

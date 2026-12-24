@@ -56,7 +56,7 @@ linux/amd64.
   feature set**; the `test-anchors` feature is not enabled, so the public test
   PKI is not trusted.
 - `/usr/local/bin/aurora`, the entrypoint. It runs QEMU with the machine, CPU,
-  memory (512 MiB, 1 vCPU), semihosting and virtio-net options from
+  memory (512 MiB, 1 vCPU), virtio-net options and PSCI shutdown from
   `scripts/demo.sh`, with `-kernel` pointing at the bundled ELF. Extra
   container arguments are passed through to QEMU.
 - `/opt/aurora/LICENSE`.

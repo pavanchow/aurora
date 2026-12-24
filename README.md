@@ -53,7 +53,7 @@ Secrets live encrypted in RAM. The session key exists in registers and memory an
 ## What it can do
 
 - **Runs entirely in RAM.** No disk, no swap, no persistent log. A single guard sits in front of any storage path and refuses every durable write, and the kernel will tell you the count is zero.
-- **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's hardware RNG when it has one (ARMv8.5 RNDR), and it falls back to timer jitter only when there is no hardware source, telling you which it used.
+- **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's hardware RNG when it has one (ARMv8.5 RNDR); timer jitter is used only when the hardware source is absent or fails, and the source is reported. TLS fails closed if any ephemeral key uses that fallback.
 - **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, the network buffers, the whole kernel heap, static command history, the per-task kernel stacks, the exception stack (except any live frame), and the free part of the main stack, and times itself in CPU cycles. The ordinary wipe rebuilds the heap so the shell can keep running; the fault path is lock-free. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
 - **Runs untrusted code safely.** It embeds Kindling, a small language written from scratch (lexer, parser, compiler, stack VM, garbage collector), sandboxed so a program can only compute and print, gated by a capability. Resource limits stop a runaway or hostile program cold with a clean error instead of taking the kernel down, and the shell keeps answering.
 - **Isolates at the hardware level.** EL0 tasks run in private TTBR0 address spaces with a high user VA, RX code, RW data/stack and their own page tables; two spaces mapping the same VA resolve to distinct physical pages. Each task also has its own capability mask and mailbox; built-in tasks get only message/time authority and bundle workloads get time authority, never session vault/net/compute authority. The scheduler switches roots, supports preemptive timer context switches and voluntary yield, reuses exited slots, and kills only a faulting user task. EL0 FP/SIMD traps rather than leaking unsaved vector state, and a default syscall allowlist blocks session and capability operations. A user task cannot read or write the vault, the key, or kernel memory. Kernel text is mapped EL1 read-only + executable while all other kernel RAM is RW + NX with SCTLR_EL1.WXN set.
@@ -113,7 +113,7 @@ cargo run --release
 Or drive QEMU yourself:
 
 ```sh
-qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting \
+qemu-system-aarch64 -M virt -cpu max -m 512 -nographic \
   -global virtio-mmio.force-legacy=false \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
   -kernel kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel

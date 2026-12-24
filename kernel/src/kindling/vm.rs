@@ -326,19 +326,36 @@ impl Vm {
                 OP_GET_LOCAL => {
                     let slot = self.read_byte(program, frame) as usize;
                     let base = self.frames[frame].slot_base;
-                    let v = self.stack[base + slot];
+                    let at = base
+                        .checked_add(slot)
+                        .ok_or_else(|| "local slot out of range".to_string())?;
+                    if at >= self.stack.len() {
+                        return Err("local slot out of range".into());
+                    }
+                    let v = self.stack[at];
                     self.push(v);
                 }
                 OP_SET_LOCAL => {
                     let slot = self.read_byte(program, frame) as usize;
                     let base = self.frames[frame].slot_base;
-                    self.stack[base + slot] = self.peek(0);
+                    let at = base
+                        .checked_add(slot)
+                        .ok_or_else(|| "local slot out of range".to_string())?;
+                    if at >= self.stack.len() {
+                        return Err("local slot out of range".into());
+                    }
+                    self.stack[at] = self.peek(0);
                 }
                 OP_GET_UPVALUE => {
                     let i = self.read_byte(program, frame) as usize;
                     let cl = self.frames[frame].closure;
                     let v = match self.heap.get(cl) {
-                        Obj::Closure(c) => c.upvalues[i],
+                        Obj::Closure(c) => {
+                            if i >= c.upvalues.len() {
+                                return Err("closure upvalue index out of range".into());
+                            }
+                            c.upvalues[i]
+                        }
                         _ => return Err("closure expected".into()),
                     };
                     self.push(v);
@@ -348,7 +365,12 @@ impl Vm {
                     let cl = self.frames[frame].closure;
                     let v = self.peek(0);
                     match self.heap.get_mut(cl) {
-                        Obj::Closure(c) => c.upvalues[i] = v,
+                        Obj::Closure(c) => {
+                            if i >= c.upvalues.len() {
+                                return Err("closure upvalue index out of range".into());
+                            }
+                            c.upvalues[i] = v;
+                        }
                         _ => return Err("closure expected".into()),
                     }
                 }

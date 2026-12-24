@@ -2,7 +2,7 @@
 
 GitHub CodeQL default setup is enabled for Actions, Python and Rust. On
 2026-12-24 the Security tab listed 23 open alerts from the Rust preview queries.
-All 23 were reviewed and dismissed with a source comment and a reason.
+All 23 were reviewed and dismissed in GitHub with a reason. Each site also has a plain source note describing the review; Rust CodeQL does not implement inline alert suppression, so those notes are evidence for the triage, not a suppression mechanism.
 
 | Rule | Count | Disposition |
 | --- | ---: | --- |
@@ -24,9 +24,10 @@ The 17 alerts are not production `let key = b"secret"` values.
 - The entropy fallback diffuses its timer state with a nonce built from the
   timer counter. It is not a production session nonce.
 
-Each site carries an inline `// codeql[rust/hard-coded-cryptographic-value]`
-comment with the specific reason. The alerts were dismissed as false positive or
-used in tests only after this review.
+Each site carries a plain `// CodeQL reviewed false positive:` comment with the
+specific reason. GitHub dismissals are per ref: the development-branch alerts
+were dismissed as false positive or used in tests only after this review, and
+the PR ref needs the same dismissal while the PR is open.
 
 ## Access invalid pointer
 
@@ -36,13 +37,16 @@ range. Every linked-list pointer is checked for null and is derived from that
 range. The alerts do not show a caller reaching the allocator with an invalid
 range.
 
-Each site has an inline `// codeql[rust/access-invalid-pointer]` comment naming
-the invariant. Dismissing these is not a claim that the unsafe allocator has no
-bugs: `allocator` tests, the QEMU heap gates and the fuzz targets exercise it.
+Each site has a plain `// CodeQL reviewed false positive:` comment naming the
+invariant. Dismissing these is not a claim that the unsafe allocator has no
+bugs: allocator tests, the QEMU heap gates and the fuzz targets exercise it.
 
 ## Re-check
 
-Run GitHub CodeQL from the Security tab or wait for its weekly schedule. A new
-scan should not reopen these alerts while their inline comments remain. Do not
-add a global query exclusion; a new alert outside these categories still needs
-review.
+GitHub dismissals apply to one ref. Pushing updates to an open pull request
+creates new alert copies there; review the same known false positives and
+dismiss them on `refs/pull/<n>/head` after the final push. The development branch
+and main refs need their own dismissals after the first scans on those refs.
+Rust does not support inline CodeQL alert suppression (github/codeql issue
+21637), so the source comments are not expected to clear the check. Do not add a
+global query exclusion; a new alert outside these categories still needs review.

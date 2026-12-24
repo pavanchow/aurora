@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import ipaddress
 import json
 import os
 import queue
@@ -238,8 +239,7 @@ class AuroraSerial:
             "-m",
             "512",
             "-nographic",
-            "-semihosting",
-            "-global",
+                    "-global",
             "virtio-mmio.force-legacy=false",
             "-netdev",
             "user,id=n0",
@@ -670,6 +670,24 @@ def llm_settings_from_env(
     return base_url, api_key, model
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so a configured bearer token never follows one."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(
+            req.full_url, code, "redirects are disabled for planner requests", headers, fp
+        )
+
+
+def _loopback_host(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 class OpenAIPlanner:
     """Minimal OpenAI-compatible chat-completions planner over urllib."""
 
@@ -686,8 +704,11 @@ class OpenAIPlanner:
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise PlanningError("the LLM base URL must be an http(s) URL")
+        if api_key and parsed.scheme != "https" and not _loopback_host(parsed.hostname or ""):
+            raise PlanningError("an API key requires HTTPS except on a loopback endpoint")
         if not model:
             raise PlanningError("an LLM model name is required")
+        self._opener = urllib.request.build_opener(_NoRedirect())
         base = base_url.rstrip("/")
         self.endpoint = (
             base
@@ -725,7 +746,7 @@ class OpenAIPlanner:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self._opener.open(request, timeout=self.timeout) as response:
                 raw = response.read(MAX_REPLY_BYTES)
         except urllib.error.HTTPError as exc:
             detail = ""

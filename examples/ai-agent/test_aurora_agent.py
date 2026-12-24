@@ -220,6 +220,48 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(planner.choose(state, "").name, "exit")
 
 
+class PlannerHTTPPolicyTests(unittest.TestCase):
+    def test_api_key_requires_https_except_on_loopback(self):
+        for url in ("http://example.com/v1", "http://10.0.0.5/v1"):
+            with self.assertRaises(aurora.PlanningError):
+                aurora.OpenAIPlanner(url, "test-planner-key", "fake-model")
+        for url in ("https://example.com/v1", "http://127.0.0.1:1/v1", "http://localhost:1/v1"):
+            planner = aurora.OpenAIPlanner(url, "test-planner-key", "fake-model")
+            self.assertTrue(planner.endpoint.endswith("/chat/completions"))
+
+    def test_redirects_are_refused_so_bearer_key_is_not_replayed(self):
+        class Redirecting(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_POST(self):
+                self.server.paths.append(self.path)
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                self.send_response(302)
+                self.send_header("Location", "/should-not-be-followed")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirecting)
+        server.paths = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            planner = aurora.OpenAIPlanner(
+                "http://127.0.0.1:%d/v1" % server.server_port,
+                "test-planner-key",
+                "fake-model",
+            )
+            with self.assertRaises(aurora.PlanningError) as caught:
+                planner._request_once()
+            self.assertIn("302", str(caught.exception))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        self.assertEqual(server.paths, ["/v1/chat/completions"])
+
+
 class EnvironmentTests(unittest.TestCase):
     def test_qemu_environment_drops_llm_credentials(self):
         env = aurora.qemu_environment(

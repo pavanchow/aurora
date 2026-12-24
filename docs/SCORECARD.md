@@ -41,15 +41,8 @@ SARIF report still reaches 2 destinations after a failed publication.
 
 ## README badge
 
-After the first successful run on `main`, add this line to the README badge
-area. It is not added here because this change does not edit the README.
-
-```markdown
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pavanchow/aurora/badge)](https://scorecard.dev/viewer/?uri=github.com/pavanchow/aurora)
-```
-
-The badge is populated by the same run that sets `publish_results: true`. A
-push to `main`, or the weekly schedule, starts the next run. Do not trigger it
+The badge is in the README headline. It resolves after the first Scorecard run
+on `main`; a push to `main` or the weekly schedule starts it. Do not trigger it
 from a pull request or another branch.
 
 ## Results and limits

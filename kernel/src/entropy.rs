@@ -15,7 +15,7 @@
 //! source actually used is recorded so the shell and the amnesia proof can report
 //! it.
 
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 use crate::crypto;
 
@@ -24,6 +24,9 @@ const SRC_RNDR: u8 = 1;
 const SRC_TIMER: u8 = 2;
 
 static LAST_SOURCE: AtomicU8 = AtomicU8::new(SRC_UNKNOWN);
+/// Number of keys that used the timer fallback. A handshake checks that this
+/// counter did not move across all of its ephemeral key draws.
+static FALLBACK_KEYS: AtomicU64 = AtomicU64::new(0);
 
 #[inline]
 fn cntpct() -> u64 {
@@ -98,7 +101,7 @@ fn timer_key() -> [u8; 32] {
         }
     }
     let t = cntpct();
-    let mut nonce = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] fallback seed diffusion nonce uses the 64-bit counter value; no production nonce reuse
+    let mut nonce = [0u8; 12]; // CodeQL reviewed false positive: fallback seed diffusion nonce uses the 64-bit counter value; no production nonce reuse
     nonce[..8].copy_from_slice(&t.to_le_bytes());
     let mut block = [0u8; 64];
     crypto::chacha20_block(&seed, t as u32, &nonce, &mut block);
@@ -115,6 +118,7 @@ pub fn session_key() -> [u8; 32] {
         return key;
     }
     LAST_SOURCE.store(SRC_TIMER, Ordering::Relaxed);
+    FALLBACK_KEYS.fetch_add(1, Ordering::Relaxed);
     timer_key()
 }
 
@@ -131,4 +135,10 @@ pub fn source_name() -> &'static str {
 /// timer-jitter fallback. TLS refuses to use fallback entropy for ephemeral keys.
 pub fn last_key_was_hardware() -> bool {
     LAST_SOURCE.load(Ordering::Relaxed) == SRC_RNDR
+}
+
+/// Count of session keys that came from the timer fallback. TLS uses this as
+/// a sticky fail-closed check across every ephemeral draw in one handshake.
+pub fn fallback_count() -> u64 {
+    FALLBACK_KEYS.load(Ordering::Relaxed)
 }
