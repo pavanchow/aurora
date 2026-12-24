@@ -238,3 +238,8 @@ platform controls named above. The honest boundary is the measured one.
       first SpinLock; keep bootlog state non-atomic until translation is on.
 - [ ] Extend real-board acceptance to RTC, network, SMP, an independent
       full-RAM/post-wipe oracle and a physical power-cut test.
+
+- [x] Add a 3 MiB cache-pressure wipe probe to the amnesia selftest: thrash more
+      than the Pi 4 L2, wipe, then explicitly discard cache lines without clean
+      and rescan. Sentinel 551 -> 0 in QEMU and on physical Pi 4B. The physical
+      full-RAM and power-cut oracles remain open.

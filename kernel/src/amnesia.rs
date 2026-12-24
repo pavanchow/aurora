@@ -149,6 +149,66 @@ pub fn fault_sentinel_count() -> u64 {
     scan(fs, fe, SENTINEL) + scan(vs, ve, SENTINEL)
 }
 
+/// Stress the data cache with a 3 MiB buffer (larger than the Pi 4's 1 MiB L2),
+/// then wipe and rescan through an explicitly discarded cache. The explicit
+/// discard without clean makes the post-wipe scan read what is in RAM rather
+/// than the cached zero line, so a missing writeback cannot hide a residual.
+fn cache_pressure_probe() -> bool {
+    const PRESSURE_BYTES: usize = 3 * 1024 * 1024;
+    println!("\n[amnesia] === cache-pressure wipe probe ===");
+    let mut pressure = alloc::vec![0x5Au8; PRESSURE_BYTES];
+    let pbase = pressure.as_mut_ptr() as usize;
+
+    let (fs, fe) = mem::frame_pool_range();
+    let (hs, he) = mem::heap_region_range();
+    let (vs, ve) = mem::vault_region_range();
+    plant(fs);
+    plant((fs + (fe - fs) / 2) & !0xFFF);
+    plant((fe - 4096) & !0xFFF);
+    let _ = plant_heap_sentinel();
+    let pre = scan(fs, fe, SENTINEL) + scan(hs, he, SENTINEL) + scan(vs, ve, SENTINEL);
+    println!(
+        "[amnesia] cache-pressure pre-scan: sentinel plaintext appears {} times across {} bytes",
+        pre,
+        (fe - fs) + (he - hs) + (ve - vs)
+    );
+
+    // Dirty and reload the whole buffer twice. This is deliberately after the
+    // sentinel scan, so sentinel cache lines started warm and are forced out.
+    for _ in 0..2 {
+        let mut i = 0usize;
+        while i < PRESSURE_BYTES {
+            let p = (pbase + i) as *mut u8;
+            let v = unsafe { core::ptr::read_volatile(p) };
+            unsafe { core::ptr::write_volatile(p, v.wrapping_add(1)) };
+            i += 1;
+        }
+    }
+    unsafe { core::arch::asm!("dsb sy", options(nostack)) };
+    core::mem::forget(pressure);
+
+    wipe::wipe_and_report();
+
+    // Invalidate the zeroed lines without writing them back. A missed writeback
+    // would now reveal the old physical bytes, not a cached zero.
+    wipe::discard_dcache_for_proof(vs, ve);
+    wipe::discard_dcache_for_proof(fs, fe);
+    wipe::discard_dcache_for_proof(hs, he);
+    let post = scan(vs, ve, SENTINEL) + scan(fs, fe, SENTINEL) + scan(hs, he, SENTINEL);
+    println!(
+        "[amnesia] cache-pressure post-scan: sentinel plaintext appears {} times across {} bytes (after cleanless discard)",
+        post,
+        (ve - vs) + (fe - fs) + (he - hs)
+    );
+    let pass = pre > 0 && post == 0;
+    if pass {
+        println!("[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent");
+    } else {
+        println!("[amnesia] cache-pressure FAIL: pre={} post={}", pre, post);
+    }
+    pass
+}
+
 /// Run the full amnesia proof. Returns true on PASS.
 pub fn prove() -> bool {
     println!("\n[amnesia] === proving trace-free teardown ===");
@@ -232,6 +292,8 @@ pub fn prove() -> bool {
     // Rebuild the heap the forced wipe just scrubbed so the rest of boot can allocate.
     mem::reinit_heap();
 
+    let cache_pressure_ok = cache_pressure_probe();
+
     let durable = persistence::durable_writes();
     println!(
         "[persistence] durable writes this session: {} (RAM-only enforced), {} attempt(s) refused",
@@ -246,7 +308,8 @@ pub fn prove() -> bool {
         && heap_pre > 0
         && heap_post_normal == 0
         && heap_pre_forced > 0
-        && heap_post_forced == 0;
+        && heap_post_forced == 0
+        && cache_pressure_ok;
     if pass {
         println!("[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes");
     } else {

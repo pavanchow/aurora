@@ -66,6 +66,15 @@ The boot gates cover, among others:
   nameserver hits the DNS deadline, and a command-history flood stays
   heap-bounded, with the shell alive and QEMU exiting 0 in every case.
 
+## Cache-pressure wipe proof
+
+The boot amnesia proof now also runs a 3 MiB cache-thrash probe: it plants and
+scans the sentinel, dirties/reads the whole buffer twice (larger than the Pi 4
+L2), wipes, discards the zero lines without writing them back, and scans RAM
+again. QEMU and the physical Pi 4B both report 551 pre-wipe occurrences and 0
+post-wipe (`cache-pressure PASS`). The physical transcript is
+[raspi4-cachepressure.log](docs/raspi4-cachepressure.log).
+
 ## Physical Raspberry Pi 4B (2026-12-24)
 
 A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.3

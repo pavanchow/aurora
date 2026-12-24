@@ -1,0 +1,139 @@
+AURORA-BOOTLOG-v1
+142
+======================================================
+  Aurora aarch64 kernel  (v0.4.3)
+  Tails for agents: amnesic, encrypted, RAM-only
+======================================================
+3[boot] heap 4096 KiB, frame pool 8192 frames
+[rtc] PL031 absent: secure HTTPS will reject (no wall-clock date checks)
+[boot] MMU enabled (identity map, 1 GiB blocks, caches on)
+[heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
+[frames] allocated 0x813000 and 0x814000, 8190 of 8192 free
+[frames] freed both, 8192 free again
+[boot] GICv2 up, generic timer at 100 Hz
+[boot] scheduler ready with 3 tasks
+[boot] interrupts enabled
+
+[task-A] step 0 (tick 1)
+[task-B] step 0 (tick 1)
+[timer] first IRQ received at tick 1
+[demo] letting worker tasks run:
+[task-A] step 1 (tick 1)
+[task-B] step 1 (tick 2)
+[task-B] step 2 (tick 2)
+[task-A] step 2 (tick 2)
+[task-B] step 3 (tick 2)
+[task-A] step 3 (tick 3)
+[task-A] step 4 (tick 3)
+[task-B] step 4 (tick 3)
+[task-A] step 5 (tick 3)
+[task-B] step 5 (tick 4)
+[task-B] done
+[task-A] done
+[demo] both workers finished after 4 ticks
+[syscall] gettime -> 4 ticks
+[syscall] write ok
+[syscall] write returned 19
+
+[amnesia] === proving trace-free teardown ===
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNG200 (BCM2711 hardware RNG)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 71af4a020bd98fcbe2879fb6c481941f3057778ce0a6481bcaf1f79a7c037e6ec06f69ea5db613f4d8eac02f42 (encrypted, RAM-only)
+[vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
+[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
+[wipe] scrubbed 41286624 bytes (key+vault+frames+net+heap+stack) in 854801 cycles (15829 us at 54000000 Hz), caches flushed
+[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
+[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
+[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
+
+[amnesia] === cache-pressure wipe probe ===
+[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
+[wipe] scrubbed 41286592 bytes (key+vault+frames+net+heap+stack) in 845713 cycles (15661 us at 54000000 Hz), caches flushed
+[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
+[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
+[persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
+[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
+
+[isolation] === EL0 user-mode isolation probe ===
+[isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x713000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x713000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x713000 len=16: range outside user region, returning EFAULT
+[isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000000713000
+[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
+[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
+[isolation] page-walk permission check PASS
+
+[isolation] === EL0 scheduler/user runtime demo ===
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] first EL0 task wave completed; slots reclaimed
+[runtime] EL0 task C reused a vacated slot
+[runtime] EL0 task C reused a vacated slot
+[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
+[uaccess] DENIED EL0 syscall 0 ptr=0x713000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x713000 len=16: range outside user region, returning EFAULT
+[runtime] fault task: legal write, then deliberate vault read
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000000713000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
+[runtime] FP task: marker before FMOV
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000000713000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
+[runtime] EL0 busy loop: timer preemption
+[runtime] EL0 busy loop: timer preemption
+[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
+[syscall] DENIED EL0 syscall 5: capability not granted
+[runtime] denied-syscall task still ran
+[runtime] PASS: EL0 session_start was denied by the syscall allowlist
+
+[raspi4-selftest] running built-in command sequence
+aurora shell commands:
+  help                 this message
+  ps                   list tasks and states
+  uptime               time since boot
+  mem                  heap and physical frame usage
+  echo <text>          print text back
+  session start        start an ephemeral agent session
+  run <task> [arg]     run an agent task (hello|sum [n]|vault-demo|caps)
+  compute <expr>       run a Kindling program (needs CAP_COMPUTE)
+  compute              then lines, end with '.'  (multi-line program)
+  vault put <k>        store a secret (reads value without echo)
+  vault get <k>        decrypt and show a secret
+  vault list           list stored secret names
+  vault grant <k> <host[:port]>  bind a secret to one HTTPS destination
+  vault revoke <k>     revoke that secret-use grant
+  cap net              grant the revocable network capability
+  cap net host <host[:port]>  grant fetch to one exact destination only
+  cap revoke net       revoke the network capability
+  net <msg>            round-trip a message over CAP_NET (needs CAP_NET)
+  fetch [-k] <url>     HTTP/1.1 GET over http:// or TLS 1.3 https:// (needs CAP_NET)
+  fetch-with <key> <https-url>  use a granted vault secret without printing it
+  tlsinfo [-k] <host>  TLS 1.3 handshake, show group/suite/cert (needs CAP_NET)
+  resolve <name> [ns [port]] live DNS A-record lookup (needs CAP_NET)
+  netamnesia [-k] <url> prove fetched bytes (incl. TLS plaintext) do not survive a wipe
+  el0test              run an EL0 user task that must fault on kernel RAM
+  residue <hex>        scan all wipe-managed memory for raw bytes (verification)
+  wipe                 scrub all session RAM now (kill switch)
+  panic                trigger a kernel panic (wipes on the way down)
+  faulttest            trigger a fatal EL1 fault; proves it wipes before halt
+  exit                 wipe and shut down the machine
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNG200 (BCM2711 hardware RNG)
+[compute] running 7 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
+  -> 42
+[compute] done
+[vault] note: inline value is echoed; prefer 'vault put <key>' and the hidden prompt
+[vault] put 'r4-key' -> 19 bytes ciphertext: 9f30d29f52089ea6b61df059da090d0e10d107 (encrypted, RAM-only)
+[vault] get 'r4-key' -> "raspi4-smoke-secret" (decrypted)
+[wipe] scrubbed 41285456 bytes (key+vault+frames+net+heap+stack) in 854774 cycles (15829 us at 54000000 Hz), caches flushed
+  up 690 ms  (69 timer ticks at 100 Hz)
+[shutdown] powering off (exit code 0)
+[wipe] scrubbed 41285872 bytes (key+vault+frames+net+heap+stack) in 847646 cycles (15697 us at 54000000 Hz), caches flushed
