@@ -135,7 +135,7 @@ struct Buf([u8; BUF_SIZE]);
 // one such record plus a server's full handshake flight (cert chain included).
 const TLS_STREAM_MAX: usize = 34816;
 const TLS_HS_MAX: usize = 16384;
-const TLS_REC_MAX: usize = 17408;
+const TLS_REC_MAX: usize = 5 + 16384 + 256;
 const TLS_SUBJECT_MAX: usize = 128;
 // A DER RSAPublicKey for keys up to RSA-4096 fits comfortably here.
 const TLS_RSA_KEY_MAX: usize = 560;

@@ -32,6 +32,11 @@ zeroizing stack guard for HTTPS handshake copies, clears primitive keystream /
 Poly1305 / HMAC temporaries, and prevents hidden-input Vec reallocations.
 259 host tests.
 
+TLS record/sequence and HKDF bounds: reject plaintext above 2^14 bytes and
+ciphertext above 2^14+256, reject u64::MAX sequence numbers, tighten the receive
+limit, and make HKDF-Expand/Expand-Label fail on invalid length fields or the
+255-block ceiling. 261 host tests.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:
