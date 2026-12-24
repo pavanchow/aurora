@@ -1,7 +1,7 @@
 # Releasing Aurora
 
 Releases are immutable once published. Land work through a pull request from
-`development` to `main`; do not commit directly to `main`. Run the checks first,
+`dev` to `main`; do not commit directly to `main`. Run the checks first,
 build the artifacts locally, and publish only after they are attached.
 
 1. Set the same version in `kernel/Cargo.toml`, `logic/Cargo.toml`,
@@ -9,7 +9,7 @@ build the artifacts locally, and publish only after they are attached.
    `docs/llms.txt` and `README.md`. Add the changelog entry.
 2. Run `cargo test --workspace`, both clippy commands, and
    `./scripts/boot-test.sh`. Replace `docs/boot-test.log` with the fresh run.
-3. Commit and push to `development`. Open a PR to `main`, wait for CI, then
+3. Commit and push to `dev`. Open a PR to `main`, wait for CI, then
    merge it. Wait for the main CI run and Pages deploy to pass.
 4. Run `./scripts/package-release.sh`. It builds the default kernel without
    `test-anchors`, creates the ELF, tarball, QEMU wrapper and `SHA256SUMS`, and

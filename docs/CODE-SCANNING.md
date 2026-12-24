@@ -45,8 +45,17 @@ bugs: allocator tests, the QEMU heap gates and the fuzz targets exercise it.
 
 GitHub dismissals apply to one ref. Pushing updates to an open pull request
 creates new alert copies there; review the same known false positives and
-dismiss them on `refs/pull/<n>/head` after the final push. The development branch
+dismiss them on `refs/pull/<n>/head` after the final push. The dev branch
 and main refs need their own dismissals after the first scans on those refs.
 Rust does not support inline CodeQL alert suppression (github/codeql issue
 21637), so the source comments are not expected to clear the check. Do not add a
 global query exclusion; a new alert outside these categories still needs review.
+
+## Scorecard-derived alerts
+
+The first OpenSSF Scorecard run uploaded 5 practice findings to code scanning (no
+defect in kernel code): CII Best Practices badge, approved-review count, a
+dependency-update tool config, and two write permissions required for release
+upload and image publishing. They were reviewed and dismissed with reasons and
+the repository now has a Dependabot config plus job-scoped container permissions.
+The remaining policy findings are accepted for a single-maintainer repository.

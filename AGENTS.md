@@ -15,7 +15,7 @@ Before editing, read:
 
 ## Branch model
 
-`main` is protected and release-only. Commit to `development` and open a pull
+`main` is protected and release-only. Commit to `dev` and open a pull
 request to `main` when the full gates are green.
 
 ## Commands
