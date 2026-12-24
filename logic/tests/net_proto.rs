@@ -79,11 +79,11 @@ fn dns_response_with_compression_pointer_parses() {
         93, 184, 216, 34, // rdata
     ];
     assert_eq!(
-        parse_dns_response(&msg, 0x1234),
+        parse_dns_response(&msg, 0x1234, "example.com"),
         DnsResult::Ipv4([93, 184, 216, 34])
     );
     // A wrong transaction id is rejected.
-    assert_eq!(parse_dns_response(&msg, 0x0001), DnsResult::Invalid);
+    assert_eq!(parse_dns_response(&msg, 0x0001, "example.com"), DnsResult::Invalid);
 }
 
 #[test]
@@ -100,9 +100,27 @@ fn dns_response_cname_then_a_record() {
         4, // answer2 A -> 1.2.3.4
     ];
     assert_eq!(
-        parse_dns_response(&msg, 0xabcd),
+        parse_dns_response(&msg, 0xabcd, "www.abc"),
         DnsResult::Ipv4([1, 2, 3, 4])
     );
+}
+
+#[test]
+fn dns_response_question_must_match() {
+    let mut msg: Vec<u8> = Vec::new();
+    msg.extend_from_slice(&[0x12, 0x34, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0]);
+    msg.extend_from_slice(b"\x07example\x03com\x00\x00\x01\x00\x01");
+    msg.extend_from_slice(&[0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34]);
+    assert_eq!(parse_dns_response(&msg, 0x1234, "example.com"), DnsResult::Ipv4([93, 184, 216, 34]));
+    assert_eq!(parse_dns_response(&msg, 0x1234, "EXAMPLE.COM"), DnsResult::Ipv4([93, 184, 216, 34]));
+    assert_eq!(parse_dns_response(&msg, 0x1234, "example.org"), DnsResult::Invalid);
+    // A QTYPE/QCLASS mismatch is not the A/IN question that was sent.
+    let mut bad = msg.clone();
+    bad[26] = 0; // QTYPE 0 instead of A
+    assert_eq!(parse_dns_response(&bad, 0x1234, "example.com"), DnsResult::Invalid);
+    let mut bad_qd = msg.clone();
+    bad_qd[5] = 0; // qdcount 0
+    assert_eq!(parse_dns_response(&bad_qd, 0x1234, "example.com"), DnsResult::Invalid);
 }
 
 #[test]

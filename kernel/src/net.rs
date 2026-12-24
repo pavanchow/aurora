@@ -800,7 +800,7 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
                 continue;
             }
             let ds = off + poff;
-            match proto::parse_dns_response(&rx[ds..ds + plen], id) {
+            match proto::parse_dns_response(&rx[ds..ds + plen], id, name) {
                 DnsResult::Ipv4(ip) => return Some(ip),
                 DnsResult::NoAddress => return None,
                 DnsResult::Invalid => continue,

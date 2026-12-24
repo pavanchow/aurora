@@ -184,10 +184,42 @@ pub enum DnsResult {
     Invalid,
 }
 
-/// Parse a DNS response, returning the first A record whose class is IN. Handles
-/// the header, the echoed question(s), and answer records using compression
-/// pointers for the owner names.
-pub fn parse_dns_response(msg: &[u8], want_id: u16) -> DnsResult {
+/// Compare an uncompressed DNS name at `pos` with `want_name` (case-insensitive
+/// ASCII labels, optional trailing dot). Returns the position after the root
+/// label. Compression pointers are rejected in the echoed question.
+fn dns_question_name(msg: &[u8], mut pos: usize, want_name: &str) -> Option<usize> {
+    let want = want_name.strip_suffix('.').unwrap_or(want_name).as_bytes();
+    let mut wi = 0usize;
+    loop {
+        let len = *msg.get(pos)? as usize;
+        pos += 1;
+        if len == 0 {
+            return if wi == want.len() { Some(pos) } else { None };
+        }
+        if len > 63 || len & 0xc0 != 0 || wi.saturating_add(len) > want.len() {
+            return None;
+        }
+        if wi > 0 {
+            if want.get(wi) != Some(&b'.') {
+                return None;
+            }
+            wi += 1;
+        }
+        for k in 0..len {
+            if !want[wi + k].eq_ignore_ascii_case(&msg[pos + k]) {
+                return None;
+            }
+        }
+        wi += len;
+        pos += len;
+    }
+}
+
+/// Parse a DNS response, returning the first A record whose class is IN. Requires
+/// exactly one echoed question matching `want_name` (case-insensitive), QTYPE A,
+/// QCLASS IN; the original query used one of each. The answer owner names may
+/// use compression pointers.
+pub fn parse_dns_response(msg: &[u8], want_id: u16, want_name: &str) -> DnsResult {
     if msg.len() < 12 {
         return DnsResult::Invalid;
     }
@@ -204,18 +236,20 @@ pub fn parse_dns_response(msg: &[u8], want_id: u16) -> DnsResult {
     }
     let qd = u16::from_be_bytes([msg[4], msg[5]]) as usize;
     let an = u16::from_be_bytes([msg[6], msg[7]]) as usize;
-    let mut pos = 12;
-    // Skip the question section.
-    for _ in 0..qd {
-        pos = match skip_name(msg, pos) {
-            Some(p) => p,
-            None => return DnsResult::Invalid,
-        };
-        pos += 4; // qtype + qclass
-        if pos > msg.len() {
-            return DnsResult::Invalid;
-        }
+    if qd != 1 {
+        return DnsResult::Invalid;
     }
+    let mut pos = match dns_question_name(msg, 12, want_name) {
+        Some(p) => p,
+        None => return DnsResult::Invalid,
+    };
+    if pos + 4 > msg.len() {
+        return DnsResult::Invalid;
+    }
+    if msg[pos..pos + 2] != [0, 1] || msg[pos + 2..pos + 4] != [0, 1] {
+        return DnsResult::Invalid; // echoed QTYPE must be A, QCLASS IN
+    }
+    pos += 4;
     // Walk the answer section.
     for _ in 0..an {
         pos = match skip_name(msg, pos) {

@@ -401,7 +401,7 @@ QEMU exit code: 0
 
 <span class="cm"># the host vector tests: the exact pure modules the kernel compiles</span>
 $ cargo test --workspace
-total <span class="g">238 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
+total <span class="g">239 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
                               <span class="cm"># schedule, x25519, HKDF, Ed25519, HMAC,</span>
                               <span class="cm"># SHA-256/512, ECDSA P-256, RSA, X.509,</span>
                               <span class="cm"># allocators, page tables, scheduler</span></pre>
@@ -475,7 +475,7 @@ vault put api-key s3cr3t
 vault get api-key
 wipe
 
-<span class="cm"># the proof: 158 ok gate lines and 238 host tests at v0.4.0</span>
+<span class="cm"># the proof: 158 ok gate lines and 239 host tests at v0.4.0</span>
 ./scripts/boot-test.sh
 cargo test --workspace
 

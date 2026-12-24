@@ -5,7 +5,7 @@
 - Add `scripts/check-links.py`, a stdlib local-file and anchor checker, wired into host CI.
 - Add hand-built DER tests for the RSA public-exponent bound: 65537 accepted,
   zero and 65-bit exponents rejected, and the modulus byte length checked.
-- Test count: 238 host tests.
+- Test count: 239 host tests.
 - Fix a boot-test port collision flake: allocate all 14 loopback test ports
   together while holding their sockets open, so HTTP and P-384 cannot share a port.
 - Address the v0.4.0 audit findings N1-N9: map all `.text`/`.rodata` L3 blocks
@@ -51,7 +51,7 @@ Major security and ecosystem milestone.
 - Add performance/isolation benchmarks and raw results under `benchmarks/`.
 - Restore the detailed architecture diagram in a taller left-to-right layout;
   keep the development branch workflow (`development` -> PR -> `main`).
-- Totals: 238 host tests; 158 QEMU boot gates.
+- Totals: 239 host tests; 158 QEMU boot gates.
 
 ### Independent review remediation
 
