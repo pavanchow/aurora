@@ -318,12 +318,12 @@ program into a clean "program too large" error instead of OOMing the heap in the
 lexer. Every one of these surfaces as an ordinary "nesting too deep" or "program
 too large" compile error, so a hostile program is rejected before it runs and the
 shell keeps going, exactly like the runtime limits. When any limit trips, the
-error is printed, the compute scratch is scrubbed, and the shell keeps running and
-accepts the next command. The
-program text is staged in a session scratch buffer that is scrubbed on the way out.
-This is what lets an agent define a function, loop, sum the primes below 1000, or
-factor a number entirely inside the session rather than being limited to a few
-built-in demos.
+error is printed and the shell keeps running and accepts the next command. The
+interpreter's heap allocations drop on return and a full `wipe` scrubs the heap;
+this command makes no separate per-invocation source-scrub claim. This is what
+lets an agent define a function, loop, sum the primes below 1000, or factor a
+number entirely inside the session rather than being limited to a few built-in
+demos.
 
 The single source of truth is `kernel/src/kindling/`. The `logic` crate includes
 the same files to run the VM unit tests and a differential correctness gate that
