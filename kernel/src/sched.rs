@@ -213,6 +213,7 @@ extern "C" fn task_return(_: usize) -> ! {
 /// stack pointer to resume. Called from the timer IRQ (preemption) and from the
 /// yield syscall (cooperation).
 pub fn switch(current_sp: usize) -> usize {
+    crate::sync::assert_no_spin_guard_held();
     let mut s = SCHED.lock();
     let cur = s.rq.current();
     s.tcb[cur].sp = current_sp;
@@ -229,6 +230,7 @@ pub fn on_tick(current_sp: usize) -> usize {
 /// Mark the current task exited and switch away. Returns the next stack pointer,
 /// and the id that exited (so the caller can special-case task 0).
 pub fn exit_current(current_sp: usize) -> (usize, usize) {
+    crate::sync::assert_no_spin_guard_held();
     let mut s = SCHED.lock();
     let cur = s.rq.current();
     s.tcb[cur].sp = current_sp;
@@ -331,4 +333,23 @@ pub fn kill_task(id: usize) -> bool {
         crate::session::clear_task_mailbox(id);
         true
     })
+}
+
+/// Reset the task table after a normal wipe. The shell/boot task is the only
+/// legal caller; all boot-created tasks have exited by then. Every stale TCB,
+/// run-queue state and address-space association is discarded, so a zeroed
+/// TrapFrame or timed-out bundle cannot be resumed with older authority.
+pub fn reset_after_wipe() {
+    crate::exceptions::without_irqs(|| {
+        let mut s = SCHED.lock();
+        assert_eq!(s.rq.current(), 0, "normal wipe must run on the boot task");
+        s.rq = RunQueue::new();
+        s.tcb = [EMPTY_TCB; MAX_TASKS];
+        let id = s.rq.add().expect("boot task slot after wipe");
+        debug_assert_eq!(id, 0);
+        s.rq.set_running(id);
+        s.tcb[id].aspace = KERNEL_ASPACE;
+        s.tcb[id].caps = u32::MAX;
+        s.started = true;
+    });
 }

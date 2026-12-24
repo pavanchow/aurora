@@ -98,6 +98,20 @@ pub const fn kernel_text_page(pa: usize) -> u64 {
         | VALID
 }
 
+/// A 4 KiB kernel read-only data page: read-only at EL1, execute-never at both
+/// levels, and never EL0-accessible. The page holds trust anchors and constants.
+pub const fn kernel_rodata_page(pa: usize) -> u64 {
+    ((pa as u64) & ADDR_4K_MASK)
+        | AF
+        | SH_INNER
+        | (ATTR_NORMAL << 2)
+        | AP_RO_EL1
+        | UXN
+        | PXN
+        | TABLE
+        | VALID
+}
+
 /// Build a table descriptor pointing at the next-level table at `pa`.
 pub const fn table_desc(pa: usize) -> u64 {
     ((pa as u64) & ADDR_4K_MASK) | TABLE | VALID

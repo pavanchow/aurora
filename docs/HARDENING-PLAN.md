@@ -188,16 +188,14 @@ platform controls named above. The honest boundary is the measured one.
       nameConstraints-bearing certificates; use session entropy for DNS ports,
       IDs and TCP ISN; validate DNS reply destination port/IP; fail closed on TLS
       without the hardware RNG; clear inherited registers on the one-shot EL0 probe.
-- [ ] A dedicated wipe stack to scrub the panic path's own live frames, and a full
-      CPU-register/vector scrub.
-- [ ] Enforce X.509 nameConstraints; bound attacker-chosen RSA exponents.
-- [ ] Full DNS/TCP anti-spoofing (authenticated randomness, destination-port and
-      question checks, strict RST validation) and TLS ServerHello extension checks.
+- [ ] Enforce X.509 nameConstraints; the current policy rejects any certificate
+      that asserts them.
 - [x] Add a dedicated panic wipe stack, clear CPU general registers after the
       forced wipe, invalidate the I-cache, bound RSA public exponents, and require
       Content-Length/chunked framing or a TLS close_notify for HTTP bodies.
-- [x] Enforce kernel W^X: `.text` pages are EL1 RO+X, all other kernel RAM is
-      RW+NX and SCTLR_EL1.WXN is set.
+- [x] Enforce kernel W^X: `.text` pages are EL1 RO+X, `.rodata` is RO+NX,
+      remaining kernel RAM is RW+NX, and SCTLR_EL1.WXN is set. The image may span
+      multiple 2 MiB L3 tables and the linker bounds the count.
 - [x] Add per-task capability masks (separate from session caps): built-in EL0
       tasks get message/time, bundle tasks get time only; vault/net/compute stay
       session-level.

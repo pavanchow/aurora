@@ -571,7 +571,10 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
             saw_transfer_encoding = true;
         }
     }
-    true
+    // RFC 7230 3.3.3: conflicting framing signals are not safe to arbitrate.
+    // In particular, a chunked response with Content-Length must not silently
+    // ignore one of the two body-length claims.
+    !(saw_content_length && saw_transfer_encoding)
 }
 
 /// Resolve an HTTP `Location` against the absolute URL that produced the

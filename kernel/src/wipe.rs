@@ -187,8 +187,13 @@ pub fn wipe() -> WipeReport {
         clean_invalidate(es, ee);
     }
 
-    // 6. Forget session metadata.
+    // 6. Forget session metadata and all task/address-space bookkeeping.
+    // The normal wipe is only issued from the boot task; reset to it so a stale
+    // TCB or zeroed TrapFrame from a killed bundle cannot become runnable.
     session::teardown();
+    sched::reset_after_wipe();
+    aspace::reset_after_wipe();
+    mem::reinit_frames();
     mem::reinit_heap();
     crate::mmu::invalidate_icache_all();
     GENERATION.fetch_add(1, Ordering::SeqCst);

@@ -5,9 +5,15 @@
 - Add `scripts/check-links.py`, a stdlib local-file and anchor checker, wired into host CI.
 - Add hand-built DER tests for the RSA public-exponent bound: 65537 accepted,
   zero and 65-bit exponents rejected, and the modulus byte length checked.
-- Test count: 237 host tests.
+- Test count: 238 host tests.
 - Fix a boot-test port collision flake: allocate all 14 loopback test ports
   together while holding their sockets open, so HTTP and P-384 cannot share a port.
+- Address the v0.4.0 audit findings N1-N9: map all `.text`/`.rodata` L3 blocks
+  with a linker size guard, make `.rodata` RO+NX, reject RSA e=1 and even
+  exponents, reject HTTP Content-Length + Transfer-Encoding, roll back bundle
+  replay reservations on staging failure, reset scheduler/aspace/frame state on
+  wipe, document/assert the SpinLock no-yield invariant, and remove the no-op
+  compute scratch claim. Add the corresponding host tests; total 238.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.
@@ -38,7 +44,7 @@ Major security and ecosystem milestone.
 - Add performance/isolation benchmarks and raw results under `benchmarks/`.
 - Restore the detailed architecture diagram in a taller left-to-right layout;
   keep the development branch workflow (`development` -> PR -> `main`).
-- Totals: 237 host tests; 158 QEMU boot gates.
+- Totals: 238 host tests; 158 QEMU boot gates.
 
 ### Independent review remediation
 

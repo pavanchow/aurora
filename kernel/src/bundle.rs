@@ -89,6 +89,24 @@ fn remember(digest: &[u8; 32]) -> bool {
     }
 }
 
+/// Release a tentative reservation when no task was created. `remember` appends
+/// (and we have not yielded since), so the entry must be the last one.
+fn unreserve(digest: &[u8; 32]) {
+    unsafe {
+        if USED_N == 0 {
+            return;
+        }
+        let last = (core::ptr::addr_of!(USED) as *const [u8; 32]).add(USED_N - 1);
+        if &*last == digest {
+            zeroize::bytes(core::slice::from_raw_parts_mut(
+                (core::ptr::addr_of_mut!(USED) as *mut u8).add((USED_N - 1) * 32),
+                32,
+            ));
+            USED_N -= 1;
+        }
+    }
+}
+
 /// Forget which bundle thumbprints were used. Called from both wipe paths; the
 /// digest is hashed metadata, not a secret, but an ephemeral session must not
 /// carry leftover policy either.
@@ -246,6 +264,7 @@ pub fn shell_run(args: &str) {
     let aid = match aspace::create() {
         Some(id) => id,
         None => {
+            unreserve(&digest);
             println!("[bundle] rejected: no free address space");
             return;
         }
@@ -254,6 +273,7 @@ pub fn shell_run(args: &str) {
         || !aspace::write_data(aid, &data[..data_len])
     {
         aspace::destroy(aid);
+        unreserve(&digest);
         println!("[bundle] rejected: could not stage code/data");
         return;
     }
@@ -267,6 +287,7 @@ pub fn shell_run(args: &str) {
     });
     if !synced {
         aspace::destroy(aid);
+        unreserve(&digest);
         println!("[bundle] rejected: could not synchronise the new code");
         return;
     }
@@ -282,6 +303,7 @@ pub fn shell_run(args: &str) {
         Some(id) => id,
         None => {
             aspace::destroy(aid);
+            unreserve(&digest);
             println!("[bundle] rejected: no free task slot");
             return;
         }

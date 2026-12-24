@@ -334,3 +334,27 @@ fn destroy_inner(id: usize) -> bool {
         true
     }
 }
+
+/// Forget every per-task address space after the normal wipe has deactivated
+/// user mappings and scrubbed the frame pool. Zero the page-table arrays too:
+/// they live in BSS, outside the ordinary range scrubs, and must not retain
+/// stale user mappings or code-adjacent metadata across a session boundary.
+pub fn reset_after_wipe() {
+    crate::exceptions::without_irqs(|| unsafe {
+        ACTIVE.store(MAX_ASPACES, Ordering::SeqCst);
+        let spaces = addr_of_mut!(SPACES) as *mut Space;
+        for i in 0..MAX_ASPACES {
+            *spaces.add(i) = EMPTY_SPACE;
+        }
+        for table in [
+            addr_of_mut!(ROOTS) as *mut u8,
+            addr_of_mut!(L2S) as *mut u8,
+            addr_of_mut!(L3S) as *mut u8,
+        ] {
+            zeroize::bytes(core::slice::from_raw_parts_mut(
+                table,
+                MAX_ASPACES * PAGE_SIZE,
+            ));
+        }
+    });
+}
