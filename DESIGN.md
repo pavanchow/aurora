@@ -349,12 +349,13 @@ user task cannot take the machine down.
 
 EL0 syscall pointers are validated. A syscall that forms a slice from an
 EL0-supplied pointer and length (write, the message send and receive pair, run
-and compute) now checks the whole range lies inside the calling task's user region
-and that the length is under a sane bound, before it dereferences anything. The
-check is a small uaccess helper whose pure range test lives in
-`kernel/src/uaccess.rs`, mounted into the aurora-logic crate and unit-tested on
-the host, and it uses a checked add so a pointer plus length that would wrap the
-address space is rejected too. On failure the kernel returns an EFAULT-style error
+and compute) first checks the whole range lies inside the active task's user
+region and that the length is under a sane bound. It then walks the active
+address space's L1/L2/L3 tables and requires a valid EL0 leaf with read
+permission, or write permission for the receive path; a write to RX code is
+rejected. The pure range test lives in `kernel/src/uaccess.rs`, mounted into the
+aurora-logic crate and unit-tested on the host, and uses a checked add so a
+pointer plus length that would wrap the address space is rejected too. On failure the kernel returns an EFAULT-style error
 to EL0 without ever touching the pointer, and continues. The distinction is drawn
 by entry path: an SVC taken from EL0 is validated, an SVC from an in-kernel EL1
 caller passes a trusted pointer and is not. So a user task cannot hand the kernel a
@@ -399,12 +400,20 @@ The layers are:
   response, and closes with a FIN. It supports one active outbound connection at a
   time and retransmits the SYN and re-ACKs a bounded number of times so a lost
   packet cannot hang the client forever.
-- An HTTP/1.0 client. Given a host and path it opens TCP to port 80, sends
-  `GET <path> HTTP/1.0` with a Host header and `Connection: close`, reads the
-  status line, headers, and body, and exposes the body.
+- An HTTP/1.1 client. Given a host and path it opens TCP to port 80, sends
+  `GET <path> HTTP/1.1` with a Host header and `Connection: close`, reads the
+  status line, headers, and body, and exposes the body. A response carrying
+  `Transfer-Encoding: chunked` is decoded in place, including chunk extensions
+  and trailers, with malformed framing rejected. Response headers are validated
+  before use: at most 16 KiB/64 lines, token-only field names with a colon, and
+  no obs-fold, NUL, or bare CR.
 - The `fetch` command ties it together: it parses `http://host[:port]/path`,
   resolves the host over DNS (or takes a dotted IP directly), connects, does the
-  GET, and prints the status and a bounded slice of the body.
+  GET, and prints the status and a bounded slice of the body. `fetch -L` follows
+  a 3xx `Location` for at most five hops (absolute, scheme-relative, absolute
+  path or relative path). Every hop is re-checked against the session's host
+  capability, and Location values containing whitespace/control bytes are
+  rejected.
 
 Every network buffer, the virtio DMA rings, the per-frame receive scratch, and the
 fetched HTTP body, lives in a dedicated reserved region (`__netbuf_start` to
@@ -420,18 +429,23 @@ content rather than a planted string, the proof holds against a real site like
 server. The boot test runs it against the local server and, best-effort, against
 `example.com` over the live internet.
 
-Honest limits: one TCP connection at a time, HTTP/1.0, polling rather than
+Honest limits: one TCP connection at a time, HTTP/1.1, polling rather than
 interrupts, no congestion control, and only minimal retransmit. It is enough to
 fetch bytes over a real handshake, not a general socket layer.
 
 Network access is gated by CAP_NET, which is grantable and revocable rather than a
 hard no. It is off by default, so the trace-free posture holds unless a session
-runs `cap net`, and `cap revoke net` turns it off again.
+runs `cap net`, and `cap revoke net` turns it off again. A narrower grant is
+`cap net host <host[:port]>` (CAP_NET_SCOPED plus a bounded exact host/port
+allowlist, matched ASCII-case-insensitively). It permits only `fetch` to that
+destination; DNS/net/tlsinfo stay behind broad CAP_NET. Revocation clears broad
+and scoped grants together, and the QEMU gate proves deny, grant, allow, wrong-
+port deny, revoke, deny.
 
 ## TLS 1.3 over the wire
 
 `fetch https://host/path` runs a from-scratch TLS 1.3 client (RFC 8446) on TCP
-443, then the existing HTTP/1.0 request over the encrypted channel. As with the
+443, then the existing HTTP/1.1 request over the encrypted channel. As with the
 rest of the stack, the pure protocol logic lives where the host tests can reach
 it and the I/O driver lives beside virtio-net.
 
@@ -447,12 +461,13 @@ The pieces, all from scratch with zero external crates.
   HMAC-SHA256 are from scratch in `kernel/src/sha2.rs`. All of this lives in
   `kernel/src/tls.rs` and is checked on the host against the RFC 8448 worked TLS
   1.3 handshake trace, end to end, secret by secret.
-- The cipher suite is TLS_CHACHA20_POLY1305_SHA256, so the record AEAD is the
-  in-tree RFC 8439 ChaCha20-Poly1305 in `crypto.rs`, reused unchanged. The record
+- The client offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256.
+  The record AEAD is the in-tree RFC 8439 ChaCha20-Poly1305 or the in-tree
+  AES-128-GCM (FIPS-197/NIST SP 800-38D) implementation. The record
   layer builds TLS 1.3 records with the section 5 nonce construction (the static
   IV XOR the record sequence number) and the record header as the AEAD associated
   data, with separate sequence counters per direction and per key epoch.
-- The handshake state machine sends a ClientHello offering the one suite, x25519
+- The handshake state machine sends a ClientHello offering both suites, x25519
   supported_groups and key_share, a signature_algorithms list, and the SNI
   server_name, parses the ServerHello, derives the handshake keys, then decrypts
   EncryptedExtensions, Certificate, CertificateVerify, and the server Finished,
@@ -485,29 +500,32 @@ The pieces, all from scratch with zero external crates.
   reject.
 
 The exact validation level, stated plainly. A plain `https://` fetch reaches
-`authenticated` only when all three hold: the presented chain verified to an
-embedded trusted root, the CertificateVerify signature verified against the leaf
-key (binding the handshake transcript to that key), and the requested host name
-matched the leaf. Any failure is a hard rejection with a clear reason, printed and
-propagated so `fetch` fails: an untrusted root (`no path to an embedded trusted
-root`), a broken or forged chain signature (`a chain signature did not verify`), or
-a host-name mismatch (`host name does not match certificate`). There is no "fall
-back to trusting the leaf". The embedded trust store holds exactly one anchor, the
-deterministic Aurora test root CA (a P-256 key), so the locally served ECDSA chain
-authenticates against a real root the kernel embedded. No public web-PKI roots are
-embedded, so a plain fetch of a public site rejects (its root is not a trust
-anchor) rather than overclaiming; embedding real roots is left out deliberately
-because shipping anchors Aurora cannot fully validate would be dishonest. The RSA
-chain-link and RSA-PSS CertificateVerify paths are implemented, wired into the live
-handshake, and verified by host known-answer and chain tests; the in-QEMU
-deterministic gate exercises the ECDSA chain end to end. Two limitations are
-inherent and documented rather than hidden: there is no revocation check (no OCSP
-or CRL), and there is no wall-clock date enforcement, because Aurora has no
-real-time clock, so `notBefore`/`notAfter` are parsed and shown but never compared
-against the current time (an expired but otherwise valid chain is not rejected on
-that basis). A `-k` insecure/pinned mode relaxes the chain, name, and leaf-binding
-checks for the deterministic local self-test against a self-signed server, where
-the point is to prove the record layer, handshake, and HTTP-over-TLS end to end.
+`authenticated` only when the presented chain verifies to an anchor at one sampled
+PL031 RTC time, every presented certificate has a valid date and extension
+profile, the CertificateVerify signature verifies under the leaf key, and the
+requested host name matches a SAN. The validator requires ordered TLS entries, SAN
+names only (no CN fallback), critical basicConstraints and keyCertSign on
+intermediates, digitalSignature plus explicit serverAuth EKU on the leaf, no
+unknown critical extensions, no duplicate extensions, and pathLenConstraint.
+Any failure is a hard rejection with a clear reason.
+
+The default anchor store is the filtered Mozilla CA bundle generated by
+`scripts/gen-public-roots.py`; its source hash is recorded in the generated table.
+The deterministic Aurora test root is compiled only with the `test-anchors`
+feature, which the QEMU gate enables. Its private key is committed in this repo,
+so trusting it in a release build would let anyone who can clone Aurora impersonate
+any server; a default release must not include it. The public bundle is filtered
+to ECDSA P-256/SHA-256, ECDSA P-384/SHA-384, Ed25519, and RSA PKCS#1/SHA-256
+chains that the in-tree verifiers can actually check. Sites whose chain uses
+PSS-signed certificates or other key types still reject.
+
+The RSA chain-link and RSA-PSS CertificateVerify paths are wired into the live
+handshake and verified by host tests; the in-QEMU deterministic gate exercises the
+ECDSA chain end to end. Two limitations remain explicitly: there is no revocation
+check (no stapled OCSP or CRL), and the PL031 counter is 32-bit (wrap in 2106).
+The validator's time check is real, not an assertion that there is a clock. A `-k`
+insecure/pinned mode relaxes the chain, name, and leaf-binding checks for the
+deterministic local self-test against a self-signed server.
 
 The handshake carries a total work budget so a peer cannot pin the single core.
 A record read only bounds an idle connection, one where no bytes are arriving, so
@@ -582,8 +600,8 @@ every one of them. The boot test proves it: it fetches a sentinel-carrying paylo
 over TLS, confirms the decrypted sentinel is present in the network region, wipes,
 and asserts the sentinel is gone.
 
-Honest limits: TLS 1.3 only with no TLS 1.2 fallback, one cipher suite and one
-key-exchange group, one connection at a time, no session resumption or 0-RTT
+Honest limits: TLS 1.3 only with no TLS 1.2 fallback, two cipher suites and
+two key-exchange groups (x25519 and P-384 ECDHE), one connection at a time, no session resumption or 0-RTT
 (tickets received after the handshake are ignored), and the certificate-validation
 scope described above.
 
@@ -713,7 +731,7 @@ then asserts the markers that can only appear if each subsystem worked:
   continuing,
 - the virtio-net round trip, the NIC negotiating VERSION_1 and coming up, an ARP
   reply from the gateway, and an ICMP echo reply carrying the sent token back,
-- the transport and resolver path end to end, a full TCP handshake and HTTP/1.0
+- the transport and resolver path end to end, a full TCP handshake and HTTP/1.1
   GET against a local host server the script starts on the fly, returning a known
   unique payload the test asserts byte for byte, which makes the TCP and HTTP path
   deterministic without depending on external internet,
@@ -772,24 +790,25 @@ Aurora cannot protect in software. There is no memory-bus or at-rest RAM
 encryption, the CPU sees plaintext in registers and caches during use. There is
 no secure boot or firmware trust.
 
-Remaining edges, stated plainly. EL0 tasks share one address space, one TTBR0, so
-the boundary is kernel versus user rather than per-task. Kindling values live on the
-kernel heap during a run, which the wipe covers but which is not zeroed the instant
-a value is dropped. The network stack is polled and drives one TCP connection at a
-time over HTTP/1.0 (or TLS 1.3 for `https://`), with no congestion control, and
-only minimal retransmit, enough to fetch bytes over a real handshake, not a general
-socket layer. The wipe does
-not scrub the live kernel stack frames it is running on, the code, or the in-use
-heap. The kernel still runs on a single core with secondary cores parked. The TLS
-1.3 client authenticates a server by verifying its certificate chain to an embedded
-trusted root, the CertificateVerify against the leaf, and the host name, with
-Ed25519, ECDSA-P256, and RSA (PKCS#1 v1.5 for chain links, PSS for CertificateVerify)
-signature verification. Its limits: the embedded trust store holds only the Aurora
-test root (no public web-PKI roots, so public sites reject unless `-k`), it does not
-check revocation (no OCSP or CRL), it does not enforce wall-clock validity dates
-(there is no real-time clock, so dates are parsed and shown but not compared), it
-negotiates only TLS_CHACHA20_POLY1305_SHA256 with x25519 and has no TLS 1.2
-fallback, and it handles one connection at a time.
+Remaining edges, stated plainly. Scheduler-owned EL0 tasks now run in private
+address spaces with private page tables and high-VA user pages, preempt on timer
+interrupts, save/restore SP_EL0, trap EL0 FP/SIMD, kill only a faulting task,
+recycle exited slots, and pass a syscall allowlist. The original one-shot probe
+remains as a boundary test. There is no general ELF loader yet. Kindling values
+live on the kernel heap during a run,
+which the wipe covers but which is not zeroed the instant a value drops. The
+network stack is polled and drives one TCP connection at a time over HTTP/1.1 (or
+TLS 1.3 for `https://`), with no congestion control and only minimal retransmit.
+The ordinary wipe now covers the
+whole kernel heap and the static shell history, and rebuilds the heap before the
+shell continues; it still does not scrub the live kernel stack frames it is running
+on or CPU registers. The kernel remains single-core with secondary cores parked.
+The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
+P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256
+and TLS_AES_128_GCM_SHA256 with x25519 or secp384r1 ECDHE; there is no revocation
+check and no TLS 1.2 fallback. Its real RTC date check
+uses a 32-bit PL031 counter that wraps in 2106. `docs/HARDENING-PLAN.md` separates
+what is landed from the remaining work.
 
 ## The concepts layer
 

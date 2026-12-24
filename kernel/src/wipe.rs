@@ -19,9 +19,18 @@
 //! the in-use heap while the kernel is still running on them. A physical attacker
 //! with cold-boot or DMA access is out of scope, see DESIGN.md.
 
+use core::sync::atomic::AtomicU64;
 use core::sync::atomic::{compiler_fence, Ordering};
 
-use crate::{mem, net, println, session};
+use crate::{aspace, mem, net, println, session, shell};
+
+/// Incremented on every completed wipe. The shell uses this to detect that a
+/// command wiped and reinitialised the heap while its command String was live.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::SeqCst)
+}
 
 #[inline]
 fn cntpct() -> u64 {
@@ -92,6 +101,11 @@ pub fn wipe() -> WipeReport {
     // 1. Key material dies first.
     let key_bytes = session::zero_key_first();
 
+    // The task's user root may be active if a kernel path initiates a wipe
+    // while a user space exists. Return to the kernel root before the frame
+    // pool (and any user code/data) is scrubbed.
+    aspace::deactivate();
+
     // 2. Vault region.
     let (vs, ve) = mem::vault_region_range();
     scrub(vs, ve);
@@ -129,20 +143,39 @@ pub fn wipe() -> WipeReport {
         scrub(sb, se);
     }
 
+    // 4b. The shell's command history is static, not heap. Scrub it explicitly;
+    // otherwise a typed secret (`vault put api-key ...`) remains after the wipe.
+    shell::scrub_history();
+    crate::bundle::on_wipe();
+
+    // 4c. The whole heap. This is the region the normal path used to omit.
+    // Every owner of a heap allocation must be dead or forgotten before this
+    // point; the shell detects the generation change and forgets its command
+    // String. Rebuild the allocator below so the shell can continue cleanly.
+    let (hs, he) = mem::heap_region_range();
+    scrub(hs, he);
+
     // 5. Push the zeros past the cache into RAM.
     clean_invalidate(vs, ve);
     clean_invalidate(fs, fe);
     clean_invalidate(ns, ne);
+    clean_invalidate(hs, he);
     if stack_bytes > 0 {
         clean_invalidate(sb, se);
     }
 
     // 6. Forget session metadata.
     session::teardown();
+    mem::reinit_heap();
+    GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
-    let bytes = key_bytes + (ve - vs) + (fe - fs) + (ne - ns) + stack_bytes;
-    WipeReport { bytes, cycles, freq_hz: cntfrq() }
+    let bytes = key_bytes + (ve - vs) + (fe - fs) + (ne - ns) + (he - hs) + stack_bytes;
+    WipeReport {
+        bytes,
+        cycles,
+        freq_hz: cntfrq(),
+    }
 }
 
 /// Unconditional, lock-free wipe for the panic/fault path. Scrubs the key and
@@ -159,6 +192,10 @@ pub fn wipe() -> WipeReport {
 pub fn wipe_forced() -> usize {
     // 1. Key material dies first, without taking the VAULT lock.
     let key_bytes = unsafe { session::zero_key_forced() };
+    // Lock-free but mandatory: never scrub frame-backed user memory while an
+    // EL0 page-table root is active. This only switches TTBR0 and clears a
+    // static active-id word; it takes no lock.
+    aspace::deactivate();
 
     // 2. Vault region, frame pool, network scratch. Scrub the netbuf bytes
     //    directly; do NOT call net::on_wipe() here (it takes a lock).
@@ -168,6 +205,10 @@ pub fn wipe_forced() -> usize {
     scrub(fs, fe);
     let (ns, ne) = mem::netbuf_region_range();
     scrub(ns, ne);
+    // The static shell history is secret-bearing too. This path cannot take the
+    // history lock (the fault may have interrupted it), so bypass it.
+    unsafe { shell::scrub_history_forced() };
+    crate::bundle::on_wipe();
 
     // 3. The entire in-use heap.
     let (hs, he) = mem::heap_region_range();
@@ -194,6 +235,7 @@ pub fn wipe_forced() -> usize {
         clean_invalidate(sb, se);
     }
 
+    GENERATION.fetch_add(1, Ordering::SeqCst);
     key_bytes + (ve - vs) + (fe - fs) + (ne - ns) + (he - hs) + stack_bytes
 }
 
@@ -201,7 +243,7 @@ pub fn wipe_forced() -> usize {
 pub fn wipe_and_report() -> WipeReport {
     let r = wipe();
     println!(
-        "[wipe] scrubbed {} bytes (key+vault+frames+net+stack) in {} cycles ({} us at {} Hz), caches flushed",
+        "[wipe] scrubbed {} bytes (key+vault+frames+net+heap+stack) in {} cycles ({} us at {} Hz), caches flushed",
         r.bytes,
         r.cycles,
         r.micros(),

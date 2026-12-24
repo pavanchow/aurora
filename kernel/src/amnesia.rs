@@ -7,7 +7,7 @@
 //! checks the persistence guard reported zero durable writes. This is what makes
 //! "leaves nothing behind" a measured fact rather than a slogan.
 
-use crate::{mem, persistence, println, session, wipe};
+use crate::{mem, persistence, println, session, shell, wipe};
 
 /// A distinctive plaintext marker that must never survive a wipe.
 const SENTINEL: &[u8] = b"AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c";
@@ -48,6 +48,46 @@ fn scan(start: usize, end: usize, needle: &[u8]) -> u64 {
     count
 }
 
+#[derive(Clone, Copy)]
+pub struct Residue {
+    pub vault: u64,
+    pub frames: u64,
+    pub netbuf: u64,
+    pub heap: u64,
+    pub stack: u64,
+    pub estack: u64,
+    pub history: u64,
+}
+
+impl Residue {
+    pub fn total(self) -> u64 {
+        self.vault + self.frames + self.netbuf + self.heap + self.stack + self.estack + self.history
+    }
+}
+
+/// Count a runtime secret across every memory class the kernel is responsible
+/// for after a wipe. This is the end-to-end checker used by the `residue`
+/// command: unlike the boot proof it runs after typing a secret through the
+/// actual shell, so it covers the heap/line/history paths as well.
+pub fn scan_all(needle: &[u8]) -> Residue {
+    let (vs, ve) = mem::vault_region_range();
+    let (fs, fe) = mem::frame_pool_range();
+    let (ns, ne) = mem::netbuf_region_range();
+    let (hs, he) = mem::heap_region_range();
+    let (sb, _) = mem::stack_region_range();
+    let se = sp_now().saturating_sub(256) & !0xF;
+    let (es, ee) = mem::estack_region_range();
+    Residue {
+        vault: scan(vs, ve, needle),
+        frames: scan(fs, fe, needle),
+        netbuf: scan(ns, ne, needle),
+        heap: scan(hs, he, needle),
+        stack: if se > sb { scan(sb, se, needle) } else { 0 },
+        estack: scan(es, ee, needle),
+        history: shell::history_count(needle),
+    }
+}
+
 /// Fill a 4 KiB window at `addr` with repeated sentinel copies.
 fn plant(addr: usize) {
     let n = SENTINEL.len();
@@ -58,6 +98,25 @@ fn plant(addr: usize) {
         }
         off += n;
     }
+}
+
+/// Leak a heap allocation filled with the sentinel and return its byte range.
+/// Forgetting it is deliberate: wipe destroys the allocator's metadata, and the
+/// allocation must not be freed into the fresh heap afterward.
+fn plant_heap_sentinel() -> (usize, usize) {
+    let mut buf = alloc::vec![0u8; 8192];
+    let base = buf.as_mut_ptr() as usize;
+    let n = SENTINEL.len();
+    let mut off = 0;
+    while off + n <= buf.len() {
+        for (i, &b) in SENTINEL.iter().enumerate() {
+            unsafe { core::ptr::write_volatile((base + off + i) as *mut u8, b) };
+        }
+        off += n;
+    }
+    let range = (base, base + buf.len());
+    core::mem::forget(buf);
+    range
 }
 
 /// Plant the raw sentinel at the start, middle and end of the frame pool. Used by
@@ -105,12 +164,19 @@ pub fn prove() -> bool {
     // the guard refuse it.
     let _ = persistence::guard_durable_write("agent-secret", secret);
 
-    // Scan all managed session RAM: vault region plus frame pool.
+    // A heap-resident copy must also die. Plant a sentinel on the heap BEFORE
+    // the ordinary wipe so the normal user-facing path is what gets proved,
+    // rather than only the special forced fault-path wiper.
+    let (hs, he) = mem::heap_region_range();
+    let _ = plant_heap_sentinel();
+    let heap_pre = scan(hs, he, SENTINEL);
+
+    // Scan managed session RAM: vault, frame pool and heap.
     let (vs, ve) = mem::vault_region_range();
-    let scanned = (ve - vs) + (fe - fs);
-    let pre = scan(vs, ve, SENTINEL) + scan(fs, fe, SENTINEL);
+    let scanned = (ve - vs) + (fe - fs) + (he - hs);
+    let pre = scan(vs, ve, SENTINEL) + scan(fs, fe, SENTINEL) + heap_pre;
     println!(
-        "[amnesia] pre-wipe scan: sentinel plaintext appears {} times across {} bytes (vault+frames)",
+        "[amnesia] pre-wipe scan: sentinel plaintext appears {} times across {} bytes (vault+frames+heap)",
         pre, scanned
     );
 
@@ -119,9 +185,14 @@ pub fn prove() -> bool {
 
     // Re-scan every managed byte.
     let post = scan(vs, ve, SENTINEL) + scan(fs, fe, SENTINEL);
+    let heap_post_normal = scan(hs, he, SENTINEL);
     println!(
-        "[amnesia] post-wipe scan: sentinel plaintext appears {} times across {} bytes",
-        post, scanned
+        "[amnesia] post-wipe scan: sentinel plaintext appears {} times across {} bytes (vault+frames)",
+        post, (ve - vs) + (fe - fs)
+    );
+    println!(
+        "[amnesia] post-wipe heap scan: sentinel plaintext appears {} times across {} bytes (ordinary wipe path)",
+        heap_post_normal, he - hs
     );
 
     // Also scan the free part of the kernel stack, below the live frames. This
@@ -136,35 +207,16 @@ pub fn prove() -> bool {
         se.saturating_sub(sb)
     );
 
-    // Heap-resident sentinel. The normal wipe() leaves the in-use heap untouched
-    // by design, so the heap is the one place a secret-derived byte (TLS records,
-    // net buffers, a format! temporary) could survive. Plant a known pattern on
-    // the heap, run the forced lock-free wipe (which DOES scrub the heap), and
-    // prove zero residue across the whole heap region.
-    let (hs, he) = mem::heap_region_range();
-    let mut heap_buf = alloc::vec::Vec::<u8>::with_capacity(8192);
-    heap_buf.resize(8192, 0);
-    {
-        let base = heap_buf.as_mut_ptr() as usize;
-        let n = SENTINEL.len();
-        let mut off = 0;
-        while off + n <= heap_buf.len() {
-            for (i, &b) in SENTINEL.iter().enumerate() {
-                unsafe { core::ptr::write_volatile((base + off + i) as *mut u8, b) };
-            }
-            off += n;
-        }
-    }
-    let heap_pre = scan(hs, he, SENTINEL);
-    // The forced wipe is about to zero the allocator's own free-list nodes, so
-    // leak this allocation rather than freeing it into an allocator we will nuke.
-    core::mem::forget(heap_buf);
-
+    // Also prove the lock-free fault wipe arms the same heap guarantee. Plant a
+    // fresh sentinel after the heap rebuild and use wipe_forced (which halts in
+    // production; the proof rebuilds the heap explicitly afterward).
+    let _ = plant_heap_sentinel();
+    let heap_pre_forced = scan(hs, he, SENTINEL);
     wipe::wipe_forced();
-    let heap_post = scan(hs, he, SENTINEL);
+    let heap_post_forced = scan(hs, he, SENTINEL);
     println!(
-        "[amnesia] post-wipe heap scan: sentinel plaintext appears {} times across {} bytes (in-use heap)",
-        heap_post,
+        "[amnesia] post-wipe forced heap scan: sentinel plaintext appears {} times across {} bytes (in-use heap)",
+        heap_post_forced,
         he - hs
     );
     // Rebuild the heap the forced wipe just scrubbed so the rest of boot can allocate.
@@ -182,13 +234,15 @@ pub fn prove() -> bool {
         && stack_post == 0
         && durable == 0
         && heap_pre > 0
-        && heap_post == 0;
+        && heap_post_normal == 0
+        && heap_pre_forced > 0
+        && heap_post_forced == 0;
     if pass {
         println!("[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes");
     } else {
         println!(
-            "[amnesia] FAIL: pre={} post={} stack_post={} heap_pre={} heap_post={} durable={} (expected pre>0, post=0, stack_post=0, heap_pre>0, heap_post=0, durable=0)",
-            pre, post, stack_post, heap_pre, heap_post, durable
+            "[amnesia] FAIL: pre={} post={} stack_post={} heap_pre={} heap_post_normal={} heap_pre_forced={} heap_post_forced={} durable={}",
+            pre, post, stack_post, heap_pre, heap_post_normal, heap_pre_forced, heap_post_forced, durable
         );
     }
     pass

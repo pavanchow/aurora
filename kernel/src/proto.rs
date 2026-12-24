@@ -1,11 +1,13 @@
 //! Pure transport-and-resolver logic layered on the existing IPv4 stack: UDP,
 //! DNS (A-record query build and response parse with name compression), TCP
-//! segment build and parse, and HTTP/1.0 response parsing.
+//! segment build and parse, and HTTP/1.1 response parsing.
 //!
 //! Everything here is a pure function over byte slices with no hardware access,
 //! no `asm!`, and no MMIO, so the exact code the kernel runs is unit-tested on
 //! the host through the `aurora-logic` crate. The I/O side (virtio-net frames,
 //! ARP, timing, the TCP driver loop) lives in `net.rs` and calls into this.
+
+use alloc::string::String;
 
 /// IPv4 protocol numbers.
 pub const IP_PROTO_UDP: u8 = 17;
@@ -158,7 +160,11 @@ fn skip_name(msg: &[u8], mut pos: usize) -> Option<usize> {
         let len = msg[pos];
         if len & 0xc0 == 0xc0 {
             // Compression pointer: two bytes, and the name ends here.
-            return if pos + 2 <= msg.len() { Some(pos + 2) } else { None };
+            return if pos + 2 <= msg.len() {
+                Some(pos + 2)
+            } else {
+                None
+            };
         }
         if len == 0 {
             return Some(pos + 1);
@@ -390,7 +396,7 @@ impl RecvBudget {
     }
 }
 
-// --- HTTP/1.0 ----------------------------------------------------------------
+// --- HTTP/1.1 ----------------------------------------------------------------
 
 /// Parse an HTTP response: the status code from the status line and the offset
 /// where the body begins (just past the blank line). Returns `(status, body_off)`.
@@ -407,9 +413,8 @@ pub fn parse_http_response(resp: &[u8]) -> Option<(u16, usize)> {
     if !code.iter().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let status = (code[0] - b'0') as u16 * 100
-        + (code[1] - b'0') as u16 * 10
-        + (code[2] - b'0') as u16;
+    let status =
+        (code[0] - b'0') as u16 * 100 + (code[1] - b'0') as u16 * 10 + (code[2] - b'0') as u16;
     // Body starts after the first CRLFCRLF (or LFLF as a fallback).
     let body_off = find_body(resp)?;
     Some((status, body_off))
@@ -431,6 +436,239 @@ fn find_body(resp: &[u8]) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+fn trim_http_ows(mut line: &[u8]) -> &[u8] {
+    while let Some((first, rest)) = line.split_first() {
+        if *first == b' ' || *first == b'\t' {
+            line = rest;
+        } else {
+            break;
+        }
+    }
+    while let Some((last, rest)) = line.split_last() {
+        if *last == b' ' || *last == b'\t' || *last == b'\r' {
+            line = rest;
+        } else {
+            break;
+        }
+    }
+    line
+}
+
+/// Return the value of one response header, without its optional OWS, by
+/// ASCII-case-insensitive field name. Only the header region (before `body_off`)
+/// is searched; duplicate fields return the first, and obs-fold is treated as
+/// invalid rather than concatenated.
+pub fn http_header_value<'a>(resp: &'a [u8], body_off: usize, name: &[u8]) -> Option<&'a [u8]> {
+    let head = resp.get(..body_off)?;
+    let mut lines = head.split(|&b| b == b'\n');
+    lines.next()?; // status line
+    for raw in lines {
+        if raw.starts_with(b" ") || raw.starts_with(b"\t") {
+            return None; // obs-fold is not a valid modern field line
+        }
+        let line = trim_http_ows(raw);
+        if line.is_empty() {
+            break;
+        }
+        let colon = line.iter().position(|&b| b == b':')?;
+        let key = trim_http_ows(&line[..colon]);
+        if key.eq_ignore_ascii_case(name) {
+            return Some(trim_http_ows(&line[colon + 1..]));
+        }
+    }
+    None
+}
+
+pub const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
+pub const MAX_HTTP_HEADER_LINES: usize = 64;
+
+fn hdr_token_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+/// Validate the response head before the client trusts any parsed field:
+/// bounded size/line count, no NUL or bare CR, no obs-fold, and a token-only
+/// field name followed by a colon. The body is not inspected.
+pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
+    if body_off > MAX_HTTP_HEADER_BYTES || body_off > resp.len() {
+        return false;
+    }
+    let head = &resp[..body_off];
+    if head.contains(&0) {
+        return false;
+    }
+    let mut lines = head.split(|&b| b == b'\n');
+    if lines.next().is_none() {
+        return false;
+    }
+    let mut header_lines = 0usize;
+    for raw in lines {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if line.contains(&b'\r') || line.starts_with(b" ") || line.starts_with(b"\t") {
+            return false;
+        }
+        if line.is_empty() {
+            break;
+        }
+        header_lines += 1;
+        if header_lines > MAX_HTTP_HEADER_LINES {
+            return false;
+        }
+        let Some(colon) = line.iter().position(|&b| b == b':') else {
+            return false;
+        };
+        if colon == 0 || !line[..colon].iter().all(|&b| hdr_token_byte(b)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Resolve an HTTP `Location` against the absolute URL that produced the
+/// redirect. Supports absolute http(s), scheme-relative, absolute-path and
+/// relative-path forms. Whitespace/control bytes are rejected so a header value
+/// can never smuggle a second request line.
+pub fn resolve_http_location(base: &str, location: &str) -> Option<String> {
+    let loc = location.trim();
+    if loc.is_empty() || loc.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return None;
+    }
+    if loc.starts_with("http://") || loc.starts_with("https://") {
+        return Some(String::from(loc));
+    }
+    let scheme_end = base.find("://")?;
+    let scheme = &base[..scheme_end];
+    if loc.starts_with("//") {
+        return Some(alloc::format!("{}:{}", scheme, loc));
+    }
+    let after_scheme = scheme_end + 3;
+    let rest = &base[after_scheme..];
+    let (origin_end, path) = match rest.find('/') {
+        Some(i) => (after_scheme + i, &rest[i..]),
+        None => (base.len(), "/"),
+    };
+    let origin = &base[..origin_end];
+    if loc.starts_with('/') {
+        return Some(alloc::format!("{}{}", origin, loc));
+    }
+    if loc.starts_with('#') {
+        return None;
+    }
+    let path_only = path.split('?').next().unwrap_or("/");
+    if loc.starts_with('?') {
+        return Some(alloc::format!("{}{}{}", origin, path_only, loc));
+    }
+    let dir_end = path_only.rfind('/').map(|i| i + 1).unwrap_or(1);
+    Some(alloc::format!("{}{}{}", origin, &path_only[..dir_end], loc))
+}
+
+/// True when the response headers carry a Transfer-Encoding token `chunked`.
+pub fn is_chunked_transfer(resp: &[u8], body_off: usize) -> bool {
+    let head = match resp.get(..body_off) {
+        Some(h) => h,
+        None => return false,
+    };
+    let mut start = 0usize;
+    while start < head.len() {
+        let end = match head[start..].iter().position(|&b| b == b'\n') {
+            Some(i) => start + i,
+            None => head.len(),
+        };
+        let line = trim_http_ows(&head[start..end]);
+        if line.len() >= 18 && line[..18].eq_ignore_ascii_case(b"transfer-encoding:") {
+            let value = &line[18..];
+            if value
+                .split(|&b| b == b',')
+                .any(|tok| trim_http_ows(tok).eq_ignore_ascii_case(b"chunked"))
+            {
+                return true;
+            }
+        }
+        start = end + 1;
+    }
+    false
+}
+
+fn find_crlf(data: &[u8]) -> Option<usize> {
+    data.windows(2).position(|w| w == b"\r\n")
+}
+
+/// Decode an HTTP/1.1 chunked body in place and return its decoded length.
+/// Rejects malformed lengths, missing CRLFs, trailers that run off the buffer,
+/// and zero chunks without their terminating empty line. The caller treats None
+/// as a failed fetch rather than printing partial untrusted framing.
+pub fn decode_chunked_in_place(data: &mut [u8]) -> Option<usize> {
+    let mut read = 0usize;
+    let mut write = 0usize;
+    let mut chunks = 0usize;
+    loop {
+        let rel = find_crlf(data.get(read..)?)?;
+        let line_end = read + rel;
+        let mut line = &data[read..line_end];
+        if let Some(i) = line.iter().position(|&b| b == b';') {
+            line = &line[..i];
+        }
+        line = trim_http_ows(line);
+        if line.is_empty() || line.len() > 16 {
+            return None;
+        }
+        let mut size = 0usize;
+        for &b in line {
+            let d = match b {
+                b'0'..=b'9' => (b - b'0') as usize,
+                b'a'..=b'f' => (b - b'a' + 10) as usize,
+                b'A'..=b'F' => (b - b'A' + 10) as usize,
+                _ => return None,
+            };
+            size = size.checked_mul(16)?.checked_add(d)?;
+        }
+        read = line_end + 2;
+        if size == 0 {
+            // Discard optional trailer fields until the terminating empty line.
+            loop {
+                let rel = find_crlf(data.get(read..)?)?;
+                let at = read + rel;
+                if at == read {
+                    return Some(write);
+                }
+                read = at + 2;
+            }
+        }
+        let need = size.checked_add(2)?;
+        if data.get(read..)?.len() < need || write.checked_add(size)? > data.len() {
+            return None;
+        }
+        data.copy_within(read..read + size, write);
+        write += size;
+        read += size;
+        if data.get(read..read + 2)? != b"\r\n" {
+            return None;
+        }
+        read += 2;
+        chunks += 1;
+        if chunks > 1_000_000 {
+            return None;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -469,7 +707,7 @@ mod tests {
         assert!(!b.charge(50)); // 110 > 100: crosses the cap
         assert!(b.bytes_exceeded());
         assert!(b.over_budget(0)); // over even though time has not moved
-        // The state is sticky and saturates rather than wrapping.
+                                   // The state is sticky and saturates rather than wrapping.
         assert!(!b.charge(usize::MAX));
         assert!(b.bytes_exceeded());
     }

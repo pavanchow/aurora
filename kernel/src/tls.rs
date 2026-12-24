@@ -18,7 +18,7 @@
 #![allow(dead_code)]
 
 use crate::crypto;
-use crate::sha2::{self, Sha256, HmacSha256};
+use crate::sha2::{self, HmacSha256, Sha256};
 
 pub const HASH_LEN: usize = 32;
 pub const KEY_LEN: usize = 32; // ChaCha20 key
@@ -26,13 +26,16 @@ pub const IV_LEN: usize = 12;
 
 // TLS constants.
 pub const TLS_CHACHA20_POLY1305_SHA256: u16 = 0x1303;
+pub const TLS_AES_128_GCM_SHA256: u16 = 0x1301;
 pub const GROUP_X25519: u16 = 0x001d;
+pub const GROUP_SECP384R1: u16 = 0x0018;
 pub const TLS_VERSION_13: u16 = 0x0304;
 pub const LEGACY_VERSION: u16 = 0x0303;
 
 // SignatureScheme code points (RFC 8446 4.2.3).
 pub const SIG_ED25519: u16 = 0x0807;
 pub const SIG_ECDSA_P256_SHA256: u16 = 0x0403;
+pub const SIG_ECDSA_P384_SHA384: u16 = 0x0503;
 pub const SIG_RSA_PSS_RSAE_SHA256: u16 = 0x0804;
 pub const SIG_RSA_PKCS1_SHA256: u16 = 0x0401;
 
@@ -165,7 +168,11 @@ pub fn hkdf_expand_label(secret: &[u8; HASH_LEN], label: &str, context: &[u8], o
 /// Derive-Secret(secret, label, transcript_hash) = HKDF-Expand-Label(secret,
 /// label, transcript_hash, Hash.length). The caller passes the already-computed
 /// transcript hash so this stays a pure 32-byte-in, 32-byte-out function.
-pub fn derive_secret(secret: &[u8; HASH_LEN], label: &str, transcript_hash: &[u8]) -> [u8; HASH_LEN] {
+pub fn derive_secret(
+    secret: &[u8; HASH_LEN],
+    label: &str,
+    transcript_hash: &[u8],
+) -> [u8; HASH_LEN] {
     let mut out = [0u8; HASH_LEN];
     hkdf_expand_label(secret, label, transcript_hash, &mut out);
     out
@@ -185,11 +192,15 @@ impl KeySchedule {
     /// Early Secret = HKDF-Extract(0, 0) with no PSK (salt and IKM are 32 zeros).
     pub fn new() -> Self {
         let zeros = [0u8; HASH_LEN];
-        Self { early: hkdf_extract(&zeros, &zeros), handshake: zeros, master: zeros }
+        Self {
+            early: hkdf_extract(&zeros, &zeros),
+            handshake: zeros,
+            master: zeros,
+        }
     }
 
     /// Handshake Secret = HKDF-Extract(Derive-Secret(early,"derived",""), ECDHE).
-    pub fn derive_handshake(&mut self, ecdhe: &[u8; 32]) {
+    pub fn derive_handshake(&mut self, ecdhe: &[u8]) {
         let empty = sha2::sha256(b"");
         let derived = derive_secret(&self.early, "derived", &empty);
         self.handshake = hkdf_extract(&derived, ecdhe);
@@ -229,16 +240,26 @@ pub struct TrafficKeys {
     pub key: [u8; KEY_LEN],
     pub iv: [u8; IV_LEN],
     pub seq: u64,
+    pub suite: u16,
 }
 
 impl TrafficKeys {
     /// Derive write/read key and iv from a traffic secret (RFC 8446 7.3).
-    pub fn from_secret(secret: &[u8; HASH_LEN]) -> Self {
+    pub fn from_secret(secret: &[u8; HASH_LEN], suite: u16) -> Self {
         let mut key = [0u8; KEY_LEN];
         let mut iv = [0u8; IV_LEN];
-        hkdf_expand_label(secret, "key", &[], &mut key);
+        let key_len = match suite {
+            TLS_AES_128_GCM_SHA256 => 16,
+            _ => KEY_LEN,
+        };
+        hkdf_expand_label(secret, "key", &[], &mut key[..key_len]);
         hkdf_expand_label(secret, "iv", &[], &mut iv);
-        Self { key, iv, seq: 0 }
+        Self {
+            key,
+            iv,
+            seq: 0,
+            suite,
+        }
     }
 
     /// The per-record nonce: static IV XOR the 64-bit sequence number placed in
@@ -261,7 +282,10 @@ pub fn finished_key(traffic_secret: &[u8; HASH_LEN]) -> [u8; HASH_LEN] {
 }
 
 /// verify_data = HMAC(finished_key, transcript_hash).
-pub fn finished_verify_data(traffic_secret: &[u8; HASH_LEN], transcript_hash: &[u8]) -> [u8; HASH_LEN] {
+pub fn finished_verify_data(
+    traffic_secret: &[u8; HASH_LEN],
+    transcript_hash: &[u8],
+) -> [u8; HASH_LEN] {
     let fk = finished_key(traffic_secret);
     sha2::hmac_sha256(&fk, transcript_hash)
 }
@@ -321,7 +345,14 @@ pub fn seal_record(
     out[5..5 + plaintext.len()].copy_from_slice(plaintext);
     out[5 + plaintext.len()] = content_type;
     let nonce = keys.nonce();
-    let tag = crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len]);
+    let tag = match keys.suite {
+        TLS_AES_128_GCM_SHA256 => {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&keys.key[..16]);
+            crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len])
+        }
+        _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len]),
+    };
     out[5 + inner_len..total].copy_from_slice(&tag);
     keys.seq = keys.seq.wrapping_add(1);
     Some(total)
@@ -344,7 +375,14 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
     let nonce = keys.nonce();
     let mut tag = [0u8; crypto::TAG_LEN];
     tag.copy_from_slice(&record[5 + inner_len..5 + cipher_len]);
-    let ok = crypto::aead_open(&keys.key, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
+    let ok = match keys.suite {
+        TLS_AES_128_GCM_SHA256 => {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&keys.key[..16]);
+            crate::aes_gcm::open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag)
+        }
+        _ => crypto::aead_open(&keys.key, &nonce, &aad, &mut record[5..5 + inner_len], &tag),
+    };
     if !ok {
         return None;
     }
@@ -427,6 +465,7 @@ pub fn build_client_hello(
     random: &[u8; 32],
     session_id: &[u8; 32],
     x25519_pub: &[u8; 32],
+    p384_pub: &[u8; 97],
     sni_host: &str,
     out: &mut [u8],
 ) -> Option<usize> {
@@ -444,8 +483,9 @@ pub fn build_client_hello(
     c.u8(32); // legacy_session_id length
     c.bytes(session_id);
     // cipher_suites
-    c.u16(2);
+    c.u16(4);
     c.u16(TLS_CHACHA20_POLY1305_SHA256);
+    c.u16(TLS_AES_128_GCM_SHA256);
     // legacy_compression_methods: [null]
     c.u8(1);
     c.u8(0);
@@ -458,28 +498,33 @@ pub fn build_client_hello(
     c.u8(2);
     c.u16(TLS_VERSION_13);
 
-    // supported_groups (10): x25519.
+    // supported_groups (10): x25519 and secp384r1.
     c.u16(10);
+    c.u16(6);
     c.u16(4);
-    c.u16(2);
     c.u16(GROUP_X25519);
+    c.u16(GROUP_SECP384R1);
 
     // signature_algorithms (13): the schemes Aurora can verify.
     c.u16(13);
-    c.u16(2 + 8);
-    c.u16(8);
+    c.u16(2 + 10);
+    c.u16(10);
     c.u16(SIG_ED25519);
     c.u16(SIG_ECDSA_P256_SHA256);
+    c.u16(SIG_ECDSA_P384_SHA384);
     c.u16(SIG_RSA_PSS_RSAE_SHA256);
     c.u16(SIG_RSA_PKCS1_SHA256);
 
-    // key_share (51): one x25519 entry.
+    // key_share (51): x25519 + secp384r1 entries.
     c.u16(51);
-    c.u16(2 + 2 + 2 + 32);
-    c.u16(2 + 2 + 32); // client_shares length
+    c.u16(2 + (2 + 2 + 32) + (2 + 2 + 97));
+    c.u16((2 + 2 + 32) + (2 + 2 + 97)); // client_shares length
     c.u16(GROUP_X25519);
     c.u16(32);
     c.bytes(x25519_pub);
+    c.u16(GROUP_SECP384R1);
+    c.u16(97);
+    c.bytes(p384_pub);
 
     // server_name / SNI (0).
     let host = sni_host.as_bytes();
@@ -508,6 +553,7 @@ pub struct ServerHello {
     pub cipher_suite: u16,
     pub group: u16,
     pub server_pub: [u8; 32],
+    pub server_p384: [u8; 97],
 }
 
 /// Parse a ServerHello handshake message (including its 4-byte header). Requires
@@ -541,6 +587,7 @@ pub fn parse_server_hello(msg: &[u8]) -> Option<ServerHello> {
     }
     let mut group = 0u16;
     let mut server_pub = [0u8; 32];
+    let mut server_p384 = [0u8; 97];
     let mut have_share = false;
     while p + 4 <= ext_end {
         let etype = u16::from_be_bytes([body[p], body[p + 1]]);
@@ -554,14 +601,27 @@ pub fn parse_server_hello(msg: &[u8]) -> Option<ServerHello> {
             if group == GROUP_X25519 && klen == 32 && edata.len() >= 4 + 32 {
                 server_pub.copy_from_slice(&edata[4..4 + 32]);
                 have_share = true;
+            } else if group == GROUP_SECP384R1 && klen == 97 && edata.len() >= 4 + 97 {
+                server_p384.copy_from_slice(&edata[4..4 + 97]);
+                have_share = true;
             }
         }
         p += elen;
     }
-    if cipher_suite != TLS_CHACHA20_POLY1305_SHA256 || !have_share || group != GROUP_X25519 {
+    if !matches!(
+        cipher_suite,
+        TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256
+    ) || !have_share
+        || (group != GROUP_X25519 && group != GROUP_SECP384R1)
+    {
         return None;
     }
-    Some(ServerHello { cipher_suite, group, server_pub })
+    Some(ServerHello {
+        cipher_suite,
+        group,
+        server_pub,
+        server_p384,
+    })
 }
 
 /// Iterate over the handshake messages packed in a decrypted plaintext buffer.
@@ -711,13 +771,15 @@ mod tests {
         info.extend_from_slice(&empty);
         assert_eq!(
             info,
-            hex("00200d746c73313320646572697665642000000000000000000000000000000000\
-                 000000000000000000000000000000000000")
-                .iter()
-                .copied()
-                .take(17)
-                .chain(empty.iter().copied())
-                .collect::<std::vec::Vec<u8>>()
+            hex(
+                "00200d746c73313320646572697665642000000000000000000000000000000000\
+                 000000000000000000000000000000000000"
+            )
+            .iter()
+            .copied()
+            .take(17)
+            .chain(empty.iter().copied())
+            .collect::<std::vec::Vec<u8>>()
         );
     }
 
@@ -790,8 +852,18 @@ mod tests {
         );
         // The iv length (12) is the same for both suites, so TrafficKeys' iv
         // matches 8448 directly.
-        let keys = TrafficKeys::from_secret(&shs);
-        assert_eq!(&keys.iv[..], &hex("5d313eb2671276ee13000b30")[..], "server hs iv");
+        let aes_keys = TrafficKeys::from_secret(&shs, TLS_AES_128_GCM_SHA256);
+        assert_eq!(
+            &aes_keys.key[..16],
+            &hex("3fce516009c21727d0f2e4e86ee403bc")[..],
+            "AES-128-GCM server hs write key (RFC 8448)"
+        );
+        let keys = TrafficKeys::from_secret(&shs, TLS_CHACHA20_POLY1305_SHA256);
+        assert_eq!(
+            &keys.iv[..],
+            &hex("5d313eb2671276ee13000b30")[..],
+            "server hs iv"
+        );
 
         // The server handshake finished key.
         let fk = finished_key(&shs);
@@ -808,6 +880,7 @@ mod tests {
             key: [0u8; 32],
             iv: hex("5d313eb2671276ee13000b30").try_into().unwrap(),
             seq: 0,
+            suite: TLS_CHACHA20_POLY1305_SHA256,
         };
         assert_eq!(&k.nonce()[..], &hex("5d313eb2671276ee13000b30")[..]);
         k.seq = 1;
@@ -819,16 +892,18 @@ mod tests {
     #[test]
     fn record_round_trip() {
         let secret = arr32("b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38");
-        let mut wk = TrafficKeys::from_secret(&secret);
-        let mut rk = TrafficKeys::from_secret(&secret);
-        let msg = b"the decrypted response plaintext must round-trip exactly";
-        let mut rec = [0u8; 256];
-        let n = seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).unwrap();
-        let (ct, plen) = open_record(&mut rk, &mut rec[..n]).unwrap();
-        assert_eq!(ct, CT_APPLICATION_DATA);
-        assert_eq!(&rec[5..5 + plen], msg);
-        assert_eq!(wk.seq, 1);
-        assert_eq!(rk.seq, 1);
+        for suite in [TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256] {
+            let mut wk = TrafficKeys::from_secret(&secret, suite);
+            let mut rk = TrafficKeys::from_secret(&secret, suite);
+            let msg = b"the decrypted response plaintext must round-trip exactly";
+            let mut rec = [0u8; 256];
+            let n = seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).unwrap();
+            let (ct, plen) = open_record(&mut rk, &mut rec[..n]).unwrap();
+            assert_eq!(ct, CT_APPLICATION_DATA);
+            assert_eq!(&rec[5..5 + plen], msg);
+            assert_eq!(wk.seq, 1);
+            assert_eq!(rk.seq, 1);
+        }
     }
 
     // Parse the exact ServerHello from RFC 8448 (section 3).
@@ -856,8 +931,9 @@ mod tests {
         let random = [7u8; 32];
         let sid = [9u8; 32];
         let pubk = [0x42u8; 32];
+        let pub384 = [0x43u8; 97];
         let mut out = [0u8; 1024];
-        let n = build_client_hello(&random, &sid, &pubk, "example.com", &mut out).unwrap();
+        let n = build_client_hello(&random, &sid, &pubk, &pub384, "example.com", &mut out).unwrap();
         // Handshake header: type 1, length matches.
         assert_eq!(out[0], HS_CLIENT_HELLO);
         let body_len = ((out[1] as usize) << 16) | ((out[2] as usize) << 8) | out[3] as usize;
@@ -891,9 +967,15 @@ mod tests {
         let mut charged = 0u32;
         while b.charge(6) {
             charged += 1;
-            assert!(charged <= HS_MAX_RECORDS, "flood must abort at the record cap");
+            assert!(
+                charged <= HS_MAX_RECORDS,
+                "flood must abort at the record cap"
+            );
         }
-        assert_eq!(charged, HS_MAX_RECORDS, "aborts exactly at the record ceiling");
+        assert_eq!(
+            charged, HS_MAX_RECORDS,
+            "aborts exactly at the record ceiling"
+        );
         assert_eq!(b.records(), HS_MAX_RECORDS + 1);
     }
 
@@ -907,7 +989,10 @@ mod tests {
             n += 1;
             assert!(n < 100, "byte ceiling must fire");
         }
-        assert!(b.bytes() > HS_MAX_BYTES, "aborted after crossing the byte cap");
+        assert!(
+            b.bytes() > HS_MAX_BYTES,
+            "aborted after crossing the byte cap"
+        );
     }
 
     #[test]
@@ -929,8 +1014,12 @@ mod tests {
         let mut buf = std::vec::Vec::new();
         buf.extend_from_slice(&[HS_ENCRYPTED_EXTENSIONS, 0, 0, 2, 0, 0]);
         buf.extend_from_slice(&[HS_FINISHED, 0, 0, 3, 1, 2, 3]);
-        let msgs: std::vec::Vec<(u8, usize)> =
-            HandshakeIter::new(&buf).map(|(t, m)| (t, m.len())).collect();
-        assert_eq!(msgs, std::vec![(HS_ENCRYPTED_EXTENSIONS, 6), (HS_FINISHED, 7)]);
+        let msgs: std::vec::Vec<(u8, usize)> = HandshakeIter::new(&buf)
+            .map(|(t, m)| (t, m.len()))
+            .collect();
+        assert_eq!(
+            msgs,
+            std::vec![(HS_ENCRYPTED_EXTENSIONS, 6), (HS_FINISHED, 7)]
+        );
     }
 }

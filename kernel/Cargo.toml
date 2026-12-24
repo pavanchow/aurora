@@ -1,6 +1,6 @@
 [package]
 name = "aurora-kernel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Aurora: a real bootable aarch64 (ARM64) operating-system kernel"
 license = "MIT"
@@ -9,6 +9,13 @@ repository = "https://github.com/pavanchow/aurora"
 [[bin]]
 name = "aurora-kernel"
 path = "src/main.rs"
+
+[features]
+default = []
+# Include the committed test CA (whose private key is public in this repo) for
+# the local QEMU TLS gate. Never enable this for a build that should trust the
+# public web PKI as its identity.
+test-anchors = []
 
 [profile.dev]
 panic = "abort"

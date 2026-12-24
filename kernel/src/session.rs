@@ -8,9 +8,11 @@
 //! is the orchestration layer, the cryptographic and storage correctness lives
 //! in `crypto` and `vault` (both host-tested), and the scrub itself in `wipe`.
 
+use crate::broker::Broker;
+use crate::netcap::NetGrants;
 use crate::sync::SpinLock;
 use crate::vault::{Vault, MAX_VAL};
-use crate::{entropy, kindling, mem, native_task, print, println};
+use crate::{entropy, kindling, mem, native_task, print, println, zeroize};
 
 /// Hard cap on Kindling instructions per compute run: a runaway agent program
 /// cannot hang the single-core kernel, it traps with a step-limit error instead.
@@ -31,6 +33,7 @@ pub const CAP_COMPUTE: u32 = 1 << 1;
 pub const CAP_MSG: u32 = 1 << 2;
 pub const CAP_TIME: u32 = 1 << 3;
 pub const CAP_NET: u32 = 1 << 4;
+pub const CAP_NET_SCOPED: u32 = 1 << 5;
 
 const DEFAULT_CAPS: u32 = CAP_VAULT | CAP_COMPUTE | CAP_MSG | CAP_TIME;
 // CAP_NET is grantable but off by default: the trace-free posture holds unless a
@@ -76,14 +79,16 @@ impl Mailbox {
         let n = self.len[self.head];
         out[..n].copy_from_slice(&self.buf[self.head][..n]);
         // Scrub the slot as it leaves the mailbox.
-        self.buf[self.head] = [0; MSG_MAX];
+        zeroize::bytes(&mut self.buf[self.head]);
         self.len[self.head] = 0;
         self.head = (self.head + 1) % MSG_SLOTS;
         self.count -= 1;
         Some(n)
     }
     fn clear(&mut self) {
-        self.buf = [[0; MSG_MAX]; MSG_SLOTS];
+        for slot in self.buf.iter_mut() {
+            zeroize::bytes(slot);
+        }
         self.len = [0; MSG_SLOTS];
         self.head = 0;
         self.tail = 0;
@@ -96,6 +101,8 @@ struct SessionState {
     id: u64,
     caps: u32,
     mail: Mailbox,
+    broker: Broker,
+    net_grants: NetGrants,
 }
 
 static SESSION: SpinLock<SessionState> = SpinLock::new(SessionState {
@@ -103,6 +110,8 @@ static SESSION: SpinLock<SessionState> = SpinLock::new(SessionState {
     id: 0,
     caps: 0,
     mail: Mailbox::new(),
+    broker: Broker::new(),
+    net_grants: NetGrants::new(),
 });
 
 static VAULT: SpinLock<Option<Vault<'static>>> = SpinLock::new(None);
@@ -116,21 +125,34 @@ fn vault_region() -> &'static mut [u8] {
 
 /// Start a new agent session: fresh key, empty encrypted vault, default caps.
 pub fn start() -> u64 {
-    let key = entropy::session_key();
+    // A fresh session is also an end-of-session boundary. Replacing an active
+    // session must not silently orphan its key or its un-zeroed heap state.
+    if is_active() {
+        let r = crate::wipe::wipe();
+        println!(
+            "[wipe] prior session scrubbed before restart: {} bytes in {} cycles",
+            r.bytes, r.cycles
+        );
+    }
+
+    let mut key = entropy::session_key();
     {
         // Drop any prior vault (releasing its &'static mut to the region) BEFORE
         // building the new one, so the fresh &mut from vault_region() is never
         // live alongside the old one. Evaluating Vault::new() inline in the
         // assignment would hold two &mut to the same bytes at once (UB).
         let mut g = VAULT.lock();
-        drop(g.take());
+        let _ = g.take();
         *g = Some(Vault::new(vault_region(), key));
+        crate::zeroize::bytes(&mut key);
     }
     let mut s = SESSION.lock();
     s.id += 1;
     s.active = true;
     s.caps = DEFAULT_CAPS;
     s.mail.clear();
+    s.broker.clear();
+    s.net_grants.clear();
     let id = s.id;
     println!(
         "[session] started id={} key=32B (RAM-only) caps={:#06b}",
@@ -146,6 +168,48 @@ pub fn is_active() -> bool {
 
 pub fn current_id() -> u64 {
     SESSION.lock().id
+}
+
+/// Bind vault key `key` to a single HTTPS host and port so the kernel can use
+/// the secret on the caller's behalf without revealing it. The secret must exist
+/// in the active vault and the session must hold CAP_VAULT.
+pub fn grant_secret_use(key: &str, host: &str, port: u16) -> bool {
+    let mut s = SESSION.lock();
+    if !s.active || (s.caps & CAP_VAULT) == 0 {
+        return false;
+    }
+    let exists = {
+        let g = VAULT.lock();
+        g.as_ref().map(|v| v.has_key(key)).unwrap_or(false)
+    };
+    if !exists {
+        return false;
+    }
+    s.broker.grant(key, host, port)
+}
+
+pub fn revoke_secret_use(key: &str) -> bool {
+    let mut s = SESSION.lock();
+    s.active && s.broker.revoke(key)
+}
+
+/// Decrypt a secret only after the host-bound grant has authorized this
+/// destination. Caller owns `out` and must zeroize it after the request.
+pub fn copy_authorized_secret(
+    key: &str,
+    host: &str,
+    port: u16,
+    out: &mut [u8; MAX_VAL],
+) -> Option<usize> {
+    let s = SESSION.lock();
+    if !s.active
+        || (s.caps & (CAP_NET | CAP_VAULT)) != (CAP_NET | CAP_VAULT)
+        || !s.broker.authorize(key, host, port)
+    {
+        return None;
+    }
+    let g = VAULT.lock();
+    g.as_ref()?.get(key, out)
 }
 
 fn has_cap(cap: u32) -> bool {
@@ -165,7 +229,10 @@ pub fn request_capability(cap: u32) -> bool {
         return false;
     }
     s.caps |= cap;
-    println!("[cap] granted {:#07b}, session caps now {:#07b}", cap, s.caps);
+    println!(
+        "[cap] granted {:#07b}, session caps now {:#07b}",
+        cap, s.caps
+    );
     true
 }
 
@@ -177,13 +244,51 @@ pub fn revoke_capability(cap: u32) -> bool {
         return false;
     }
     s.caps &= !cap;
-    println!("[cap] revoked {:#07b}, session caps now {:#07b}", cap, s.caps);
+    if cap == CAP_NET {
+        // "cap revoke net" means both the broad capability and every scoped
+        // host grant. Leaving the scoped bit behind would be a bypass.
+        s.caps &= !CAP_NET_SCOPED;
+        s.net_grants.clear();
+    }
+    println!(
+        "[cap] revoked {:#07b}, session caps now {:#07b}",
+        cap, s.caps
+    );
     true
 }
 
 /// Whether the current session holds CAP_NET.
 pub fn has_net() -> bool {
     has_cap(CAP_NET)
+}
+
+/// Grant the fetch path access to one exact host and port. This sets only
+/// CAP_NET_SCOPED, not the broad CAP_NET bit, so other unbound network commands
+/// remain denied. The host is matched ASCII case-insensitively (DNS names).
+pub fn grant_net_host(host: &str, port: u16) -> bool {
+    let mut s = SESSION.lock();
+    if !s.active {
+        return false;
+    }
+    if s.net_grants.grant(host, port) {
+        s.caps |= CAP_NET_SCOPED;
+        true
+    } else {
+        false
+    }
+}
+
+/// True when a host-named fetch is allowed: either the broad CAP_NET capability
+/// is held, or a scoped grant matches host and port exactly.
+pub fn net_allowed(host: &str, port: u16) -> bool {
+    let s = SESSION.lock();
+    if !s.active {
+        return false;
+    }
+    if s.caps & CAP_NET != 0 {
+        return true;
+    }
+    s.caps & CAP_NET_SCOPED != 0 && s.net_grants.contains(host, port)
 }
 
 /// Store a secret in the encrypted vault. Prints the ciphertext, never the value.
@@ -245,7 +350,7 @@ pub fn vault_get(key: &str) -> bool {
     };
     // Scrub the decrypted plaintext off the stack the instant it is shown, so a
     // read secret does not outlive the call on the kernel stack.
-    crate::vault::zeroize(&mut out);
+    zeroize::bytes(&mut out);
     found
 }
 
@@ -305,7 +410,10 @@ pub fn run_task(name: &str) -> bool {
         "hello" => {
             let s = b"hello from an ephemeral agent task";
             scratch[..s.len()].copy_from_slice(s);
-            println!("  -> {}", core::str::from_utf8(&scratch[..s.len()]).unwrap());
+            println!(
+                "  -> {}",
+                core::str::from_utf8(&scratch[..s.len()]).unwrap()
+            );
             true
         }
         "sum" => {
@@ -349,7 +457,10 @@ pub fn run_task(name: &str) -> bool {
         }
         "caps" => {
             let c = SESSION.lock().caps;
-            println!("  -> caps = {:#07b} (bit0 vault, bit1 compute, bit2 msg, bit3 time, bit4 net)", c);
+            println!(
+                "  -> caps = {:#07b} (bit0 vault, bit1 compute, bit2 msg, bit3 time, bit4 net)",
+                c
+            );
             println!("  -> CAP_NET is off by default; grant it with 'cap net', revoke with 'cap revoke net'");
             true
         }
@@ -390,9 +501,7 @@ pub fn compute(src: &str) -> bool {
     // already end in a statement terminator. Multi-line programs (ending in `;`
     // or `}`) are left untouched.
     let trimmed = src.trim();
-    let needs_semi = !trimmed.is_empty()
-        && !trimmed.ends_with(';')
-        && !trimmed.ends_with('}');
+    let needs_semi = !trimmed.is_empty() && !trimmed.ends_with(';') && !trimmed.ends_with('}');
     let owned;
     let effective: &str = if needs_semi {
         owned = alloc::format!("{};", trimmed);
@@ -471,4 +580,6 @@ pub fn teardown() {
     s.active = false;
     s.caps = 0;
     s.mail.clear();
+    s.broker.clear();
+    s.net_grants.clear();
 }

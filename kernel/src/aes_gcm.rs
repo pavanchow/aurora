@@ -1,0 +1,310 @@
+//! AES-128-GCM, written from scratch with no tables embedded as data.
+//!
+//! Only forward AES is needed for GCM (CTR mode and the GHASH one-time key
+//! block). The S-box is generated at compile time from GF(2^8) inversion and the
+//! AES affine transform. GCM uses the standard 96-bit TLS nonce form and
+//! produces/verifies the full 16-byte tag. `open` verifies before decrypting.
+
+#![allow(dead_code)]
+
+const fn gf_mul(mut a: u8, mut b: u8) -> u8 {
+    let mut out = 0u8;
+    while b != 0 {
+        if b & 1 != 0 {
+            out ^= a;
+        }
+        let hi = a & 0x80;
+        a <<= 1;
+        if hi != 0 {
+            a ^= 0x1b;
+        }
+        b >>= 1;
+    }
+    out
+}
+
+const fn gf_inv(a: u8) -> u8 {
+    if a == 0 {
+        return 0;
+    }
+    let mut result = 1u8;
+    let mut base = a;
+    let mut exp = 254u8;
+    while exp != 0 {
+        if exp & 1 != 0 {
+            result = gf_mul(result, base);
+        }
+        base = gf_mul(base, base);
+        exp >>= 1;
+    }
+    result
+}
+
+const fn make_sbox() -> [u8; 256] {
+    let mut s = [0u8; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let a = gf_inv(i as u8);
+        s[i] = a ^ a.rotate_left(1) ^ a.rotate_left(2) ^ a.rotate_left(3) ^ a.rotate_left(4) ^ 0x63;
+        i += 1;
+    }
+    s
+}
+
+const SBOX: [u8; 256] = make_sbox();
+const RCON: [u8; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
+
+fn expand_key(key: &[u8; 16]) -> [[u8; 16]; 11] {
+    let mut w = [[0u8; 4]; 44];
+    for i in 0..4 {
+        w[i].copy_from_slice(&key[i * 4..i * 4 + 4]);
+    }
+    for i in 4..44 {
+        let mut temp = w[i - 1];
+        if i % 4 == 0 {
+            temp = [temp[1], temp[2], temp[3], temp[0]];
+            for b in temp.iter_mut() {
+                *b = SBOX[*b as usize];
+            }
+            temp[0] ^= RCON[i / 4 - 1];
+        }
+        for j in 0..4 {
+            w[i][j] = w[i - 4][j] ^ temp[j];
+        }
+    }
+    let mut rk = [[0u8; 16]; 11];
+    for round in 0..11 {
+        for c in 0..4 {
+            rk[round][c * 4..c * 4 + 4].copy_from_slice(&w[round * 4 + c]);
+        }
+    }
+    rk
+}
+
+fn add_round_key(state: &mut [u8; 16], key: &[u8; 16]) {
+    for i in 0..16 {
+        state[i] ^= key[i];
+    }
+}
+
+fn sub_bytes(state: &mut [u8; 16]) {
+    for b in state.iter_mut() {
+        *b = SBOX[*b as usize];
+    }
+}
+
+fn shift_rows(state: &mut [u8; 16]) {
+    let old = *state;
+    for row in 0..4 {
+        for col in 0..4 {
+            state[4 * col + row] = old[4 * ((col + row) % 4) + row];
+        }
+    }
+}
+
+fn xtime(a: u8) -> u8 {
+    (a << 1) ^ if a & 0x80 != 0 { 0x1b } else { 0 }
+}
+
+fn mix_columns(state: &mut [u8; 16]) {
+    for c in 0..4 {
+        let i = c * 4;
+        let a0 = state[i];
+        let a1 = state[i + 1];
+        let a2 = state[i + 2];
+        let a3 = state[i + 3];
+        let t = a0 ^ a1 ^ a2 ^ a3;
+        state[i] = a0 ^ t ^ xtime(a0 ^ a1);
+        state[i + 1] = a1 ^ t ^ xtime(a1 ^ a2);
+        state[i + 2] = a2 ^ t ^ xtime(a2 ^ a3);
+        state[i + 3] = a3 ^ t ^ xtime(a3 ^ a0);
+    }
+}
+
+fn aes_encrypt_block(key: &[u8; 16], block: &mut [u8; 16]) {
+    let rk = expand_key(key);
+    add_round_key(block, &rk[0]);
+    for round_key in rk.iter().take(10).skip(1) {
+        sub_bytes(block);
+        shift_rows(block);
+        mix_columns(block);
+        add_round_key(block, round_key);
+    }
+    sub_bytes(block);
+    shift_rows(block);
+    add_round_key(block, &rk[10]);
+}
+
+fn ghash_mul(x: u128, y: u128) -> u128 {
+    let mut z = 0u128;
+    let mut v = y;
+    for i in 0..128 {
+        if (x >> (127 - i)) & 1 != 0 {
+            z ^= v;
+        }
+        let lsb = v & 1;
+        v >>= 1;
+        if lsb != 0 {
+            v ^= 0xe100_0000_0000_0000_0000_0000_0000_0000u128;
+        }
+    }
+    z
+}
+
+fn ghash_block(y: u128, h: u128, block: [u8; 16]) -> u128 {
+    let b = u128::from_be_bytes(block);
+    ghash_mul(y ^ b, h)
+}
+
+fn ghash_len(y: u128, h: u128, aad_len: usize, ct_len: usize) -> u128 {
+    let mut len_block = [0u8; 16];
+    len_block[..8].copy_from_slice(&((aad_len as u64) * 8).to_be_bytes());
+    len_block[8..].copy_from_slice(&((ct_len as u64) * 8).to_be_bytes());
+    ghash_block(y, h, len_block)
+}
+
+fn ghash_data(mut y: u128, h: u128, data: &[u8]) -> u128 {
+    let mut chunks = data.chunks_exact(16);
+    for chunk in chunks.by_ref() {
+        let mut b = [0u8; 16];
+        b.copy_from_slice(chunk);
+        y = ghash_block(y, h, b);
+    }
+    let rem = chunks.remainder();
+    if !rem.is_empty() {
+        let mut b = [0u8; 16];
+        b[..rem.len()].copy_from_slice(rem);
+        y = ghash_block(y, h, b);
+    }
+    y
+}
+
+fn ghash(key: &[u8; 16], aad: &[u8], ciphertext: &[u8]) -> u128 {
+    let mut hb = [0u8; 16];
+    aes_encrypt_block(key, &mut hb);
+    let h = u128::from_be_bytes(hb);
+    let y = ghash_block(0, h, [0u8; 16]);
+    let y = ghash_data(y, h, aad);
+    let y = ghash_data(y, h, ciphertext);
+    ghash_len(y, h, aad.len(), ciphertext.len())
+}
+
+fn inc32(counter: &mut [u8; 16]) {
+    let n = u32::from_be_bytes([counter[12], counter[13], counter[14], counter[15]]);
+    counter[12..].copy_from_slice(&n.wrapping_add(1).to_be_bytes());
+}
+
+fn ctr_xor(key: &[u8; 16], nonce: &[u8; 12], data: &mut [u8]) {
+    let mut ctr = [0u8; 16];
+    ctr[..12].copy_from_slice(nonce);
+    ctr[15] = 1;
+    for chunk in data.chunks_mut(16) {
+        inc32(&mut ctr);
+        let mut ks = ctr;
+        aes_encrypt_block(key, &mut ks);
+        for i in 0..chunk.len() {
+            chunk[i] ^= ks[i];
+        }
+    }
+}
+
+fn tag_for(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] {
+    let mut j0 = [0u8; 16];
+    j0[..12].copy_from_slice(nonce);
+    j0[15] = 1;
+    let mut ek = j0;
+    aes_encrypt_block(key, &mut ek);
+    let g = ghash(key, aad, ciphertext);
+    let tag_u = g ^ u128::from_be_bytes(ek);
+    tag_u.to_be_bytes()
+}
+
+/// Encrypt `data` in place and return the 16-byte tag.
+pub fn seal(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> [u8; 16] {
+    ctr_xor(key, nonce, data);
+    tag_for(key, nonce, aad, data)
+}
+
+/// Verify the tag, then decrypt `data` in place. On a bad tag the buffer is
+/// left unchanged and false is returned. Comparison is constant-time over all
+/// 16 tag bytes.
+pub fn open(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: &[u8; 16]) -> bool {
+    let expect = tag_for(key, nonce, aad, data);
+    let mut diff = 0u8;
+    for i in 0..16 {
+        diff |= expect[i] ^ tag[i];
+    }
+    if diff != 0 {
+        return false;
+    }
+    ctr_xor(key, nonce, data);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hx(s: &str) -> std::vec::Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn aes128_fips197_block_vector() {
+        assert_eq!(SBOX[0], 0x63);
+        assert_eq!(SBOX[1], 0x7c);
+        assert_eq!(SBOX[0x53], 0xed);
+        let mut key = [0u8; 16];
+        for i in 0..16 {
+            key[i] = i as u8;
+        }
+        assert_eq!(
+            &expand_key(&key)[1][..],
+            &hx("d6aa74fdd2af72fadaa678f1d6ab76fe")[..]
+        );
+        let mut block = [0u8; 16];
+        for i in 0..16 {
+            block[i] = (i * 0x11) as u8;
+        }
+        aes_encrypt_block(&key, &mut block);
+        assert_eq!(&block[..], &hx("69c4e0d86a7b0430d8cdb78070b4c55a")[..]);
+    }
+
+    #[test]
+    fn nist_gcm_empty_and_one_block_vectors() {
+        let key = [0u8; 16];
+        let nonce = [0u8; 12];
+        let mut empty = [0u8; 0];
+        let tag = seal(&key, &nonce, &[], &mut empty);
+        assert_eq!(&tag, &hx("58e2fccefa7e3061367f1d57a4e7455a")[..]);
+
+        let mut block = [0u8; 16];
+        let tag = seal(&key, &nonce, &[], &mut block);
+        assert_eq!(&block[..], &hx("0388dace60b6a392f328c2b971b2fe78")[..]);
+        assert_eq!(&tag, &hx("ab6e47d42cec13bdf53a67b21257bddf")[..]);
+        let mut opened = block;
+        assert!(open(&key, &nonce, &[], &mut opened, &tag));
+        assert_eq!(opened, [0u8; 16]);
+    }
+
+    #[test]
+    fn gcm_aad_and_tamper() {
+        let key = [0u8; 16];
+        let nonce = [0u8; 12];
+        let aad = b"associated data";
+        let mut data = *b"secret payload";
+        let tag = seal(&key, &nonce, aad, &mut data);
+        let mut bad = tag;
+        bad[0] ^= 1;
+        let before = data;
+        assert!(!open(&key, &nonce, aad, &mut data, &bad));
+        assert_eq!(data, before, "failed open must not decrypt");
+        let mut wrong_aad = data;
+        assert!(!open(&key, &nonce, b"wrong aad", &mut wrong_aad, &tag));
+        assert!(open(&key, &nonce, aad, &mut data, &tag));
+        assert_eq!(&data, b"secret payload");
+    }
+}

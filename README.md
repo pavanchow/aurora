@@ -2,6 +2,8 @@
 
 # Aurora: an amnesic aarch64 kernel in Rust
 
+[![CI](https://github.com/pavanchow/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pavanchow/aurora/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/pavanchow/aurora)](https://github.com/pavanchow/aurora/releases/latest) [![Hardening plan](https://img.shields.io/badge/hardening-plan-0d9488)](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md)
+
 Aurora is a from-scratch amnesic aarch64 operating system kernel in Rust for work you want to leave no trace of, a Tails-style leave-no-trace environment. It boots on ARM64, runs entirely in RAM, keeps its secrets encrypted while they sit in memory, and scrubs everything to zero the moment you are done. Nothing ever touches a disk, so when a session ends there is nothing left to find. It is a readable reference for bare-metal kernel components: MMU, scheduler, syscalls, EL0 isolation, a network stack, and a from-scratch TLS 1.3 client.
 
 **[Live demo](https://pavanchow.github.io/aurora/)** · MIT licensed · pure Rust, no_std, zero crates
@@ -20,17 +22,19 @@ Secrets live encrypted in RAM. The session key exists only in registers and memo
 
 - **Runs entirely in RAM.** No disk, no swap, no persistent log. A single guard sits in front of any storage path and refuses every durable write, and the kernel will tell you the count is zero.
 - **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's hardware RNG when it has one (ARMv8.5 RNDR), and it falls back to timer jitter only when there is no hardware source, telling you which it used.
-- **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, and the free part of the kernel stack, and it times itself in CPU cycles. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
+- **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, the network buffers, the whole kernel heap and the static command history, and the free part of the kernel stack, and times itself in CPU cycles. The ordinary wipe rebuilds the heap so the shell can keep running; the fault path is lock-free. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
 - **Runs untrusted code safely.** It embeds Kindling, a small language written from scratch (lexer, parser, compiler, stack VM, garbage collector), sandboxed so a program can only compute and print, gated by a capability. Resource limits stop a runaway or hostile program cold with a clean error instead of taking the kernel down, and the shell keeps answering.
-- **Isolates at the hardware level.** Agent code runs at EL0 and simply cannot read or write the vault, the key, or kernel memory. Try and it faults, the kernel notes it and carries on, while real syscalls still work. Every syscall that takes a user pointer validates the whole range against the caller's own memory first.
-- **Talks to the internet, when you let it.** A from-scratch virtio-net driver and a full stack up through Ethernet, ARP, IPv4, ICMP, UDP, DNS, TCP, and HTTP/1.0 give an agent a real path to pull bytes off the wire, behind a capability that is off by default and revocable. Every network buffer, including the fetched body, lives in the region the wipe scrubs.
-- **Authenticates who it is talking to.** `fetch https://host/path` runs a from-scratch TLS 1.3 client that verifies the server's certificate chain up to a trusted root, checks the signature is bound to the leaf, and matches the host name. Ed25519, ECDSA P-256, and RSA signature verification, all written by hand on a from-scratch big-integer core and checked against the standard vectors.
+- **Isolates at the hardware level.** EL0 tasks run in private TTBR0 address spaces with a high user VA, RX code, RW data/stack and their own page tables; two spaces mapping the same VA resolve to distinct physical pages. The scheduler switches roots, supports preemptive timer context switches and voluntary yield, reuses exited slots, and kills only a faulting user task. EL0 FP/SIMD traps rather than leaking unsaved vector state, and a default syscall allowlist blocks session and capability operations. A user task cannot read or write the vault, the key, or kernel memory.
+- **Talks to the internet, when you let it.** A from-scratch virtio-net driver and a full stack up through Ethernet, ARP, IPv4, ICMP, UDP, DNS, TCP, and HTTP/1.1 give an agent a real path to pull bytes off the wire, behind a capability that is off by default and revocable. Every network buffer, including the fetched body, lives in the region the wipe scrubs.
+- **Authenticates who it is talking to.** `fetch https://host/path` runs a from-scratch TLS 1.3 client that verifies the server's certificate chain to a public Mozilla root or the test-gated local root, checks the signature is bound to the leaf, checks the host name and RTC-backed validity dates, and enforces X.509 constraints, key usage, EKU and critical-extension policy. Ed25519, ECDSA P-256/P-384, and RSA signature verification are written by hand on a from-scratch big-integer core and checked against the standard vectors. TLS offers ChaCha20-Poly1305 and AES-128-GCM with X25519 or P-384 ECDHE. The public anchor table is generated from a pinned Mozilla bundle, with its source hash in the file.
+- **Runs signed ephemeral workloads.** `bundle <signature> <code> [data]` verifies an Ed25519 signature over the flat AArch64 image, lengths and data, then loads it into a fresh EL0 address space. The task runs on the scheduler, exits or is killed, and its code/data/stack tables and frames are destroyed. Replaying the same signed bundle is rejected until a wipe clears the one-shot table. The shipped signing key is a `test-anchors` test key; a deployment replaces it with its own provisioning key.
+- **Uses a secret without revealing it.** A `vault grant` binds a vault key to one host and port. `fetch-with <key> <https-url>` has the kernel decrypt the value, build an `Authorization: Bearer` header, make the authenticated request, and return only the response. The plaintext never goes to the serial console or caller.
 
 Under all of that sits a full aarch64 kernel: boot from EL2 down to EL1, a PL011 UART console, an exception vector table with ESR and FAR decode, an MMU with caches on, a bitmap physical frame allocator, a free-list heap, GICv2 with a 100 Hz generic timer, a preemptive round-robin scheduler with an assembly context switch, and SVC syscalls.
 
 ## The one claim that matters
 
-Everything rests on a single promise: a wipe really erases the session. So Aurora proves it on every build. The boot test starts a session, puts a distinctive secret in the vault and reads it back, scatters that secret across memory, wipes, then scans all the RAM it manages plus the free kernel stack and asserts the secret appears zero times. It is present before the wipe and gone after. If that check ever failed, the build would fail.
+Everything rests on a single promise: a wipe really erases the session. So Aurora proves it on every build. The boot test starts a session, puts a distinctive secret in the vault and reads it back, scatters that secret across the frame pool and the heap, wipes, then scans the managed RAM, the heap and the free kernel stack and asserts the secret appears zero times. A separate shell-level probe types a secret, checks that it is present in command history, runs an ordinary `wipe`, then proves the byte pattern is absent from vault, frames, netbuf, heap, stacks and history. If that check ever failed, the build would fail.
 
 ## How it got hard to break
 
@@ -110,26 +114,32 @@ Start a session, do some math in the sandbox, grant the network, resolve a name,
 | `vault put <k> <v>` | encrypt a secret into the in-RAM vault              |
 | `vault get <k>`     | decrypt and read a secret back                       |
 | `vault list`        | list stored secret names (values stay encrypted)    |
-| `cap net`           | grant the revocable network capability              |
-| `cap revoke net`    | revoke the network capability                       |
+| `vault grant <k> <host[:port]>` | bind this vault key to one HTTPS destination for `fetch-with` |
+| `vault revoke <k>`  | remove that host-bound secret-use grant              |
+| `cap net`           | grant the revocable broad network capability        |
+| `cap net host <host[:port]>` | grant `fetch` to one exact host/port without broad CAP_NET |
+| `cap revoke net`    | revoke broad and all scoped network grants          |
 | `net <msg>`         | ICMP echo round-trip over the network (needs CAP_NET) |
-| `fetch [-k] <url>`  | GET `http://` or TLS 1.3 `https://` `host[:port]/path`, print the body (needs CAP_NET), `-k` is the insecure self-test mode |
+| `fetch [-k] [-L] <url>`  | GET `http://` or TLS 1.3 `https://` `host[:port]/path`, print the body (needs CAP_NET or a matching `cap net host` grant); `-k` is insecure self-test, `-L` follows up to 5 relative/absolute redirects with per-host authorization |
+| `fetch-with <k> <https-url>` | inject a granted vault secret as a Bearer header; return only the response |
+| `bundle <sig> <code> [data]` | verify and run a signed ephemeral EL0 workload from the host console |
 | `tlsinfo [-k] <host>` | TLS 1.3 handshake, print group, cipher suite, cert subject, and validation level (needs CAP_NET) |
 | `resolve <name> [ns [port]]` | live DNS A-record lookup (needs CAP_NET)   |
 | `netamnesia [-k] <url>` | fetch a URL, fingerprint the real bytes, wipe, and prove that fingerprint (incl. decrypted TLS plaintext) is gone |
 | `el0test`           | run an EL0 user task that must fault on kernel RAM   |
-| `wipe`              | scrub the key, vault, frames, network buffers, and free stack to zero |
+| `residue <hex>`     | scan all wipe-managed memory for raw bytes (end-to-end wipe verification) |
+| `wipe`              | scrub the key, vault, frames, net buffers, heap, history, and free stack; rebuild the heap and continue |
 | `panic`             | trigger a panic, which wipes before halting          |
 | `faulttest`         | raise a deliberate fatal fault, proving the handler wipes before halting |
 | `exit`              | wipe and power the machine off cleanly               |
 
-The line editor does insert-anywhere editing, left and right movement, delete, and up and down arrow history. History is a bounded ring of the last 128 lines, each length-capped, so its memory stays constant no matter how much you type.
+The line editor does insert-anywhere editing, left and right movement, delete, and up and down arrow history. History is a fixed, bounded ring of the last 128 lines, each length-capped and held in static scrubbable storage, so it is not a heap copy that outlives a wipe.
 
 The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-line program can define functions, loop, and print. A program that sums the primes below 1000 prints 76127, and one that factors 561 confirms it is a Carmichael number. It is sandboxed hard: a program that recurses forever, grows a value without bound, or prints in a loop gets a clean limit error or a truncated-output notice instead of crashing the kernel, and calling a function with the wrong number of arguments is caught rather than reading past the stack.
 
 ## Test
 
-Two layers, both run in CI.
+Two layers, both run in CI. The v0.2.0 records are **231 host tests passed, 0 failed** and **156 boot-gate assertions passed, 0 missing, 0 bad**; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 
@@ -137,9 +147,9 @@ The real proof is the boot test. It builds the kernel, boots it headless in QEMU
 ./scripts/boot-test.sh
 ```
 
-That gate also stands up a local TLS 1.3 server serving a deterministic ECDSA P-256 chain (root, intermediate, leaf) whose root is embedded in the kernel trust store, and asserts Aurora completes a real handshake, verifies the chain, reaches validation level `authenticated`, and returns the exact payload. Three sibling servers present an untrusted root, a tampered signature, and a wrong-name leaf, and each fetch is rejected cleanly while the shell keeps answering. Separate short runs replay the ChangeCipherSpec flood, the slow-dribble slowloris, a never-answering DNS server, and a command-history flood, and assert each is bounded instead of hanging or exhausting the core. Current results are in [TEST-RESULTS.md](TEST-RESULTS.md).
+That gate builds with the test-only anchor feature and stands up a local TLS 1.3 server serving a deterministic ECDSA P-256 chain whose test root is trusted only in that build. It asserts Aurora completes a real handshake, verifies the chain with the RTC date checks and strict X.509 profile, reaches validation level `authenticated`, and returns the exact payload. Three sibling servers present an untrusted root, a tampered signature, and a wrong-name leaf, and each fetch is rejected cleanly while the shell keeps answering. It also proves a host-bound secret is denied before grant, used once by `fetch-with`, and denied after revoke. Separate short runs replay the ChangeCipherSpec flood, the slow-dribble slowloris, a never-answering DNS server, and a command-history flood, and assert each is bounded instead of hanging or exhausting the core. Current results are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
-The second layer is host unit tests for the pure logic that can be checked without hardware. The ChaCha20 and Poly1305 vectors, the TLS 1.3 crypto against the published RFC vectors (RFC 8448 key schedule, RFC 7748 x25519, RFC 5869 HKDF, RFC 8032 Ed25519, RFC 4231 HMAC, and the NIST SHA-256 and SHA-512 vectors), the ECDSA P-256, RSA, and big-integer known-answer tests, the X.509 parser against real OpenSSL certificates, and the allocators, page-table math, and scheduler. These modules are the exact source the kernel compiles, pulled into a host crate:
+The second layer is host unit tests for the pure logic that can be checked without hardware. The ChaCha20 and Poly1305 vectors, the TLS 1.3 crypto against the published RFC vectors (RFC 8448 key schedule, RFC 7748 x25519, RFC 5869 HKDF, RFC 8032 Ed25519, RFC 4231 HMAC, and the NIST SHA-256/SHA-384/SHA-512 and AES/GCM vectors), the ECDSA P-256 and P-384, RSA, and big-integer known-answer tests, the X.509 parser against real OpenSSL certificates, and the allocators, page-table math, and scheduler. These modules are the exact source the kernel compiles, pulled into a host crate:
 
 ```sh
 cargo test --workspace
@@ -157,13 +167,22 @@ kernel/src/bigint.rs     from-scratch big-integer modular arithmetic
 kernel/src/ecdsa_p256.rs from-scratch ECDSA P-256 verify (vs NIST/RFC 6979 vectors)
 kernel/src/rsa.rs        from-scratch RSA PKCS#1 v1.5 and PSS verify
 kernel/src/certchain.rs  X.509 chain verification, and trust_store.rs holds the embedded root
-kernel/src/sha2.rs       from-scratch SHA-256, SHA-512, HMAC-SHA256
+kernel/src/sha2.rs       from-scratch SHA-256, SHA-384, SHA-512, HMAC-SHA256
+kernel/src/aes_gcm.rs    from-scratch AES-128-GCM (FIPS-197/NIST SP 800-38D)
+kernel/src/ecdsa_p384.rs from-scratch ECDSA P-384 verify and P-384 ECDHE
+kernel/src/aspace.rs     per-task EL0 page tables and active address-space switch
+kernel/src/broker.rs     host-bound vault-key secret-use grants
+kernel/src/bundle.rs     signed ephemeral EL0 host bundles
+kernel/src/rtc.rs        PL031 RTC date source for X.509 validity
 kernel/src/x25519.rs     from-scratch X25519 ECDH (vs RFC 7748)
 kernel/src/ed25519.rs    from-scratch Ed25519 verify (vs RFC 8032)
 kernel/src/x509.rs       from-scratch X.509 / ASN.1 DER certificate parser
 logic/                   host crate that re-includes the kernel's pure modules for cargo test
 scripts/                 boot-test.sh, the QEMU correctness gate, and the ECDSA test PKI
-docs/                    the browser visualization of the amnesic model
+docs/                    the browser visualization, hardening plan and hardware-security architecture
+docs/HARDENING-PLAN.md   public implementation status and open security work
+docs/HARDWARE-SECURITY.md  secure-boot/DMA/cold-RAM/SMP/PQ design and acceptance criteria
+CHANGELOG.md             versioned release and security notes
 DESIGN.md                how the kernel boots, encrypts, and wipes, and how the boot test proves it
 ```
 
@@ -171,11 +190,11 @@ DESIGN.md                how the kernel boots, encrypts, and wipes, and how the 
 
 I would rather tell you exactly what this is and is not than oversell it.
 
-Aurora enforces RAM-only operation, in-RAM authenticated encryption of vault secrets, a measured scrub of the key and session RAM and free stack, a hardware RNG key when the CPU has one, an EL0 boundary that faults on kernel access and validates every user pointer, and a boot-test proof that the secret is gone after a wipe. It does not defend against a physical attacker with bus or cold-RAM access, it does not encrypt RAM on the memory bus, and it does not do secure boot.
+Aurora enforces RAM-only operation, in-RAM authenticated encryption of vault secrets, a measured scrub of the key and session RAM, heap, history and free stack, a hardware RNG key when the CPU has one, an EL0 boundary that faults on kernel access and validates every user pointer, and a boot-test proof that the secret is gone after a wipe. The wipe cannot scrub the live stack frames and CPU registers while it is executing; those need a dedicated wipe stack and a register scrub. It does not defend against a physical attacker with bus or cold-RAM access, it does not encrypt RAM on the memory bus, and it does not do secure boot.
 
-Some edges worth naming plainly. EL0 tasks share one address space today, so the boundary is kernel versus user rather than per-task. Kindling values live on the kernel heap during a run, which the wipe covers but which is not zeroed the instant a value drops. The network stack is polled and drives one connection at a time, with no congestion control and minimal retransmit, enough to fetch bytes over a real handshake rather than a general socket layer.
+Some edges worth naming plainly. The scheduler-bound EL0 runtime executes built-in test images, not a general ELF loader or host workload. Uaccess now range-checks each pointer and walks the active task's page tables for read/write permission before forming a slice, so writes to RX code and reads from unmapped pages fail with EFAULT; the broad default kernel API still needs finer per-task capability grants. The original one-shot probe remains as a fault-boundary test. Kindling values live on the kernel heap during a run, which the wipe covers but which is not zeroed the instant a value drops. The network stack is polled and drives one connection at a time, with no congestion control and minimal retransmit, enough to fetch bytes over a real handshake rather than a general socket layer.
 
-The TLS 1.3 client is real but deliberately scoped. It authenticates a server by verifying the chain to an embedded trusted root, verifying the CertificateVerify against the leaf, and matching the host name, with from-scratch Ed25519, ECDSA P-256, and RSA verification checked against known-answer vectors. What it does not do: the trust store holds only the Aurora test root, so a public web site whose real root is not embedded is rejected rather than silently downgraded unless `-k` is used, there is no revocation check, there is no wall-clock date enforcement (Aurora has no real-time clock, so dates are parsed and shown but not compared to now), there is no TLS 1.2 fallback, and it offers one cipher suite and one group. DESIGN.md spells all of this out.
+The TLS 1.3 client is real but deliberately scoped. It authenticates a server by verifying its chain to a public Mozilla root (filtered to the signature algorithms Aurora can verify) or the test root only in a `test-anchors` build, matching the host name against SANs only, checking the PL031 RTC validity window, and enforcing basicConstraints/pathLenConstraint, keyUsage, server-auth EKU, critical-extension and duplicate-extension policy. The test CA's private key is public in this repo, so it is never trusted by a default release build. It supports ECDSA P-256/SHA-256, ECDSA P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chain signatures, with both P-256 and P-384 public anchors, and offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256 over x25519 or secp384r1 ECDHE; there is no revocation check and no TLS 1.2 fallback. Sites whose chains use P-521, PSS/SHA-512, or another unsupported key type, or that require AES-256 or another key-exchange group, are rejected. The PL031 counter is 32-bit and wraps in 2106. DESIGN.md and the public [hardening plan](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) spell this out; the hardware-gated designs and acceptance criteria are in [HARDWARE-SECURITY.md](https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md).
 
 ## License
 

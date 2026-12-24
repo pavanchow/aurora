@@ -11,12 +11,17 @@
 
 extern crate alloc;
 
+mod aes_gcm;
 mod amnesia;
+mod aspace;
 mod bigint;
 mod boot;
+mod bundle;
+mod broker;
 mod certchain;
 mod crypto;
 mod ecdsa_p256;
+mod ecdsa_p384;
 mod ed25519;
 mod entropy;
 mod exceptions;
@@ -27,12 +32,16 @@ mod history;
 mod isolation;
 mod kindling;
 mod mem;
+mod mmu;
 mod native_task;
 mod net;
-mod mmu;
+mod netcap;
 mod persistence;
 mod proto;
 mod ptable;
+mod public_roots;
+mod rsa;
+mod rtc;
 mod runqueue;
 mod sched;
 mod session;
@@ -41,7 +50,6 @@ mod shell;
 mod sync;
 mod syscall;
 mod timer;
-mod rsa;
 mod tls;
 mod trust_store;
 mod uaccess;
@@ -50,6 +58,7 @@ mod vault;
 mod wipe;
 mod x25519;
 mod x509;
+mod zeroize;
 
 use core::panic::PanicInfo;
 
@@ -62,11 +71,22 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Allocators first so the rest of the kernel can use the heap.
     mem::init();
-    println!("[boot] heap {} KiB, frame pool {} frames",
-        mem::heap_total() / 1024, mem::frames_total());
+    println!(
+        "[boot] heap {} KiB, frame pool {} frames",
+        mem::heap_total() / 1024,
+        mem::frames_total()
+    );
 
     // Virtual memory.
     mmu::init();
+    if rtc::init() {
+        println!(
+            "[rtc] PL031 online, unix time {}",
+            rtc::now_unix().unwrap_or(0)
+        );
+    } else {
+        println!("[rtc] PL031 absent: secure HTTPS will reject (no wall-clock date checks)");
+    }
     if mmu::is_enabled() {
         println!("[boot] MMU enabled (identity map, 1 GiB blocks, caches on)");
     } else {
@@ -105,7 +125,10 @@ pub extern "C" fn kernel_main() -> ! {
     while sched::runnable_count() > 1 {
         syscall::sys_yield();
     }
-    println!("[demo] both workers finished after {} ticks", timer::ticks());
+    println!(
+        "[demo] both workers finished after {} ticks",
+        timer::ticks()
+    );
 
     // Demonstrate a syscall round-trip from the running task.
     let t = syscall::sys_gettime();
@@ -118,6 +141,7 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Prove the EL0/EL1 hardware boundary: a user task faults on kernel RAM.
     isolation::run_el0_probe();
+    isolation::run_user_runtime_demo();
 
     // Hand off to the interactive shell. In headless boot tests, commands are
     // piped in over the UART and the `exit` command powers the machine off.
@@ -193,11 +217,15 @@ extern "C" fn worker(arg: usize) -> ! {
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
+    // A panic is a kill-switch trigger. Do the lock-free wipe first: the panic
+    // may have interrupted a vault, heap or UART operation and taking any of
+    // those locks here would deadlock before the secret-bearing memory is gone.
+    let scrubbed = wipe::wipe_forced();
     println!("\n[panic] {}", info);
-    // A panic is a kill-switch trigger: scrub session RAM before halting so a
-    // crash cannot leave secrets behind.
-    wipe::wipe_and_report();
-    println!("[panic] session RAM wiped, halting");
+    println!(
+        "[panic] session RAM wiped ({} bytes, forced lock-free), halting",
+        scrubbed
+    );
     loop {
         unsafe { core::arch::asm!("wfe") }
     }

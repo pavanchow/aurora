@@ -11,20 +11,10 @@
 #![allow(dead_code)]
 
 use crate::crypto::{self, KEY_LEN, NONCE_LEN, TAG_LEN};
+use crate::zeroize;
 
 pub const MAX_KEY: usize = 32;
 pub const MAX_VAL: usize = 192;
-
-/// Overwrite a buffer with zeros so a compiler cannot elide the scrub. Used to
-/// wipe transient plaintext staging buffers on the stack the instant a vault
-/// operation finishes, so decrypted secrets never outlive the call on the stack.
-#[inline(never)]
-pub(crate) fn zeroize(buf: &mut [u8]) {
-    for b in buf.iter_mut() {
-        unsafe { core::ptr::write_volatile(b as *mut u8, 0) };
-    }
-    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
-}
 
 // Record layout in the region: key_len(1) val_len(1) nonce(12) tag(16) key ct.
 const HDR: usize = 1 + 1 + NONCE_LEN + TAG_LEN;
@@ -49,7 +39,12 @@ impl<'a> Vault<'a> {
         for b in region.iter_mut() {
             *b = 0;
         }
-        Self { region, key, cursor: 0, count: 0 }
+        Self {
+            region,
+            key,
+            cursor: 0,
+            count: 0,
+        }
     }
 
     fn nonce_for(counter: u64) -> [u8; NONCE_LEN] {
@@ -60,7 +55,12 @@ impl<'a> Vault<'a> {
 
     /// Encrypt `val` under `key_str` and append it. Writes the ciphertext bytes
     /// into `ct_out` (for display) and returns the ciphertext length.
-    pub fn put(&mut self, key_str: &str, val: &[u8], ct_out: &mut [u8]) -> Result<usize, VaultError> {
+    pub fn put(
+        &mut self,
+        key_str: &str,
+        val: &[u8],
+        ct_out: &mut [u8],
+    ) -> Result<usize, VaultError> {
         let kb = key_str.as_bytes();
         if kb.len() > MAX_KEY {
             return Err(VaultError::KeyTooLong);
@@ -93,7 +93,7 @@ impl<'a> Vault<'a> {
         let n = ct.len();
         // Scrub the staging buffer: it held the plaintext before the in-place
         // seal, so nothing plaintext (or ciphertext) lingers on the stack.
-        zeroize(&mut buf);
+        zeroize::bytes(&mut buf);
         self.cursor += need;
         self.count += 1;
         Ok(n)
@@ -134,10 +134,10 @@ impl<'a> Vault<'a> {
         if crypto::aead_open(&self.key, &nonce, kb, &mut buf[..vl], &tag) {
             out[..vl].copy_from_slice(&buf[..vl]);
             // Scrub the decrypted plaintext from the stack staging buffer.
-            zeroize(&mut buf);
+            zeroize::bytes(&mut buf);
             Some(vl)
         } else {
-            zeroize(&mut buf);
+            zeroize::bytes(&mut buf);
             None
         }
     }
@@ -149,6 +149,26 @@ impl<'a> Vault<'a> {
 
     pub fn is_empty(&self) -> bool {
         self.count == 0
+    }
+
+    /// Names only: true if a record with this key exists. Used when creating a
+    /// host-bound secret-use grant, without decrypting any value.
+    pub fn has_key(&self, key_str: &str) -> bool {
+        let kb = key_str.as_bytes();
+        let mut off = 0;
+        while off + HDR <= self.cursor {
+            let kl = self.region[off] as usize;
+            let vl = self.region[off + 1] as usize;
+            let rec = HDR + kl + vl;
+            if off + rec > self.cursor {
+                break;
+            }
+            if kl == kb.len() && &self.region[off + HDR..off + HDR + kl] == kb {
+                return true;
+            }
+            off += rec;
+        }
+        false
     }
 
     /// Bytes of the region currently in use.
@@ -174,21 +194,15 @@ impl<'a> Vault<'a> {
     /// Zero the session key only. This is the very first action of a wipe: the
     /// key is the highest-value secret, so it dies before anything else.
     pub fn zero_key(&mut self) -> usize {
-        for b in self.key.iter_mut() {
-            *b = 0;
-        }
+        zeroize::bytes(&mut self.key);
         self.key.len()
     }
 
     /// Scrub the vault: zero the session key FIRST, then the whole region.
     /// Returns the number of bytes overwritten (key + region).
     pub fn wipe(&mut self) -> usize {
-        for b in self.key.iter_mut() {
-            *b = 0;
-        }
-        for b in self.region.iter_mut() {
-            *b = 0;
-        }
+        zeroize::bytes(&mut self.key);
+        zeroize::bytes(self.region);
         let n = self.key.len() + self.region.len();
         self.cursor = 0;
         self.count = 0;

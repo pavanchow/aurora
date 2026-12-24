@@ -43,7 +43,7 @@ run_with_timeout() {
 }
 
 info "[1/3] building kernel (release, aarch64-unknown-none)"
-( cd "$KERNEL_DIR" && cargo build --release ) || { red "build failed"; exit 2; }
+( cd "$KERNEL_DIR" && cargo build --release --features test-anchors ) || { red "build failed"; exit 2; }
 [ -f "$ELF" ] || { red "kernel ELF not found at $ELF"; exit 2; }
 
 OUT="$(mktemp)"
@@ -55,6 +55,7 @@ OUT="$(mktemp)"
 PAYLOAD='COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q'
 WWW_DIR="$(mktemp -d)"
 printf '%s\n' "$PAYLOAD" > "$WWW_DIR/collatz.txt"
+printf 'SCOPED-NET-OK-Q8v3\n' > "$WWW_DIR/scoped.txt"
 # The https server (openssl s_server -HTTP) serves a file verbatim, so bake a
 # complete HTTP/1.0 response whose body is the same known payload + sentinel.
 printf 'HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n%s\n' "$PAYLOAD" \
@@ -89,12 +90,26 @@ AUTH_PORT="$(free_port)"
 UNTRUST_PORT="$(free_port)"
 BROKEN_PORT="$(free_port)"
 WRONG_PORT="$(free_port)"
+AES_PORT="$(free_port)"
+P384_PORT="$(free_port)"
+CHUNKED_PORT="$(free_port)"
+REDIRECT_PORT="$(free_port)"
+BROKER_PORT="$(free_port)"
 
+REDIRECT_PID=""
 info "[server] starting local HTTP server on 127.0.0.1:${HTTP_PORT} serving collatz.txt"
 ( cd "$WWW_DIR" && exec python3 -m http.server "$HTTP_PORT" --bind 127.0.0.1 ) \
     >"$WWW_DIR/server.log" 2>&1 &
 HTTP_PID=$!
 disown "$HTTP_PID" 2>/dev/null || true
+
+# Local HTTP/1.1 chunked-transfer test server.
+python3 "$ROOT/scripts/chunked-test-server.py" "$CHUNKED_PORT" >"$WWW_DIR/chunked.log" 2>&1 &
+CHUNKED_PID=$!
+disown "$CHUNKED_PID" 2>/dev/null || true
+python3 "$ROOT/scripts/redirect-test-server.py" "$REDIRECT_PORT" >"$WWW_DIR/redirect.log" 2>&1 &
+REDIRECT_PID=$!
+disown "$REDIRECT_PID" 2>/dev/null || true
 
 # A local TLS 1.3 server for the deterministic HTTPS gate: a from-scratch client
 # needs a real TLS 1.3 peer. Use OpenSSL s_server with a self-signed Ed25519 leaf
@@ -129,7 +144,7 @@ fi
 # root, a tampered (broken) chain signature, and a wrong-name leaf.
 CHAIN_OK=0
 CHAIN_DIR=""
-AUTH_PID=""; UNTRUST_PID=""; BROKEN_PID=""; WRONG_PID=""
+AUTH_PID=""; UNTRUST_PID=""; BROKEN_PID=""; WRONG_PID=""; AES_PID=""; P384_PID=""; BROKER_PID=""
 if [ "$HTTPS_OK" -eq 1 ]; then
     CHAIN_DIR="$(mktemp -d)"
     if bash "$ROOT/scripts/gen-testchain.sh" "$CHAIN_DIR" >/dev/null 2>&1; then
@@ -142,9 +157,13 @@ fi
 # Start one TLS 1.3 s_server that serves secure.txt over an ECDSA leaf, sending
 # the given chain. $1 port, $2 leaf cert, $3 leaf key, $4 chain file.
 start_chain_server() {
+    local suite="${5:-TLS_CHACHA20_POLY1305_SHA256}"
+    local group="${6:-}"
+    local -a go=()
+    [ -n "$group" ] && go=(-groups "$group")
     ( cd "$WWW_DIR" && exec openssl s_server -accept "$1" -naccept 60 \
         -cert "$2" -key "$3" -cert_chain "$4" -tls1_3 \
-        -ciphersuites TLS_CHACHA20_POLY1305_SHA256 -HTTP ) \
+        -ciphersuites "$suite" "${go[@]}" -HTTP ) \
         >"$WWW_DIR/chain-$1.log" 2>&1 &
     echo $!
 }
@@ -158,17 +177,34 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     BROKEN_PID="$(start_chain_server "$BROKEN_PORT" "$CHAIN_DIR/brokenleaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt")"
     info "[server] starting wrong-name server on 127.0.0.1:${WRONG_PORT}"
     WRONG_PID="$(start_chain_server "$WRONG_PORT" "$CHAIN_DIR/leafwrong.crt" "$CHAIN_DIR/leafwrong.key" "$CHAIN_DIR/int.crt")"
-    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID"; do
+    info "[server] starting AES-128-GCM TLS 1.3 server on 127.0.0.1:${AES_PORT}"
+    AES_PID="$(start_chain_server "$AES_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_AES_128_GCM_SHA256)"
+    info "[server] starting P-384 ECDHE TLS 1.3 server on 127.0.0.1:${P384_PORT}"
+    P384_PID="$(start_chain_server "$P384_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_CHACHA20_POLY1305_SHA256 P-384)"
+    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID"; do
         disown "$p" 2>/dev/null || true
     done
+    # Local TLS 1.3 server that requires the broker-injected Authorization header
+    # and returns a marker without ever echoing the token.
+    cat "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/int.crt" > "$CHAIN_DIR/broker-chain.crt"
+    python3 "$ROOT/scripts/broker-test-server.py" \
+        --port "$BROKER_PORT" --cert "$CHAIN_DIR/broker-chain.crt" \
+        --key "$CHAIN_DIR/leaf.key" --token "s3cr3t-token-value" \
+        --count 8 --log "$WWW_DIR/broker.log" \
+        >"$WWW_DIR/broker-server.log" 2>&1 &
+    BROKER_PID=$!
+    disown "$BROKER_PID" 2>/dev/null || true
 fi
 
 cleanup() {
     kill "$HTTP_PID" >/dev/null 2>&1
+    [ -n "$CHUNKED_PID" ] && kill "$CHUNKED_PID" >/dev/null 2>&1
+    [ -n "$REDIRECT_PID" ] && kill "$REDIRECT_PID" >/dev/null 2>&1
     [ -n "$HTTPS_PID" ] && kill "$HTTPS_PID" >/dev/null 2>&1
-    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID"; do
+    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID"; do
         [ -n "$p" ] && kill "$p" >/dev/null 2>&1
     done
+    [ -n "$BROKER_PID" ] && kill "$BROKER_PID" >/dev/null 2>&1
     rm -f "$OUT"
     rm -rf "$WWW_DIR"
     [ -n "$CHAIN_DIR" ] && rm -rf "$CHAIN_DIR"
@@ -192,12 +228,30 @@ PY
     return 1
 }
 wait_port "$HTTP_PORT"
+wait_port "$REDIRECT_PORT"
 [ "$HTTPS_OK" -eq 1 ] && wait_port "$HTTPS_PORT"
 if [ "$CHAIN_OK" -eq 1 ]; then
     wait_port "$AUTH_PORT"
     wait_port "$UNTRUST_PORT"
     wait_port "$BROKEN_PORT"
     wait_port "$WRONG_PORT"
+    wait_port "$AES_PORT"
+    wait_port "$P384_PORT"
+    # Avoid wait_port here: a plain TCP probe would spend a server connection
+    # before the actual request. The server appends ready when it is listening.
+    for _ in $(seq 1 50); do
+        grep -q '^ready$' "$WWW_DIR/broker.log" 2>/dev/null && break
+        sleep 0.1
+    done
+fi
+
+# Signed ephemeral bundle fixture: the code is the same write/yield/exit EL0
+# program as the runtime demo; the signature covers code, data, lengths and entry.
+BUNDLE_SIG=""; BUNDLE_CODE=""; BUNDLE_DATA=""; BUNDLE_BAD_SIG=""; BUNDLE_OK=0
+if BUNDLE_OUT="$(python3 "$ROOT/scripts/make-bundle-fixture.py" 2>/dev/null)"; then
+    eval "$BUNDLE_OUT"
+    BUNDLE_BAD_SIG="00${BUNDLE_SIG:2}"
+    BUNDLE_OK=1
 fi
 
 info "[2/3] booting in QEMU (timeout ${TIMEOUT_SECS}s)"
@@ -230,6 +284,10 @@ shell_script() {
     # server (10.0.2.2 is the QEMU user-net host alias), and a best-effort live
     # DNS lookup via the built-in nameserver at 10.0.2.3.
     printf 'fetch http://10.0.2.2:%s/collatz.txt\n' "$HTTP_PORT"
+    # HTTP/1.1 response encoded with Transfer-Encoding: chunked and a trailer.
+    printf 'fetch http://10.0.2.2:%s/chunked\n' "$CHUNKED_PORT"
+    printf 'fetch -L http://10.0.2.2:%s/start\n' "$REDIRECT_PORT"
+    printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
     # TLS 1.3 AUTHENTICATED gate: a plain (no -k) https fetch against the local
     # ECDSA chain server. The chain must verify to the embedded root, the ECDSA
     # CertificateVerify must verify against the leaf, the host name must match the
@@ -237,6 +295,8 @@ shell_script() {
     # "authenticated". Then the negotiated-parameter dump.
     if [ "$CHAIN_OK" -eq 1 ]; then
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
+        printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
+        printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$P384_PORT"
         printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
         # Rejection cases: each must fail cleanly with a clear reason and leave the
         # shell alive (a distinctive compute answers after each).
@@ -246,6 +306,20 @@ shell_script() {
         printf 'compute 200 + 2\n'
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$WRONG_PORT"
         printf 'compute 200 + 3\n'
+        # Host-bound secret use. Before the grant the request is denied without a
+        # connection; after it the kernel injects Authorization and returns only
+        # the response; after revoke it is denied again.
+        printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
+        printf 'vault grant api-key 10.0.2.2:%s\n' "$BROKER_PORT"
+        printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
+        printf 'vault revoke api-key\n'
+        printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
+    fi
+    if [ "$BUNDLE_OK" -eq 1 ]; then
+        # Valid signed bundle, then a corrupted signature, then exact replay.
+        printf 'bundle %s %s %s\n' "$BUNDLE_SIG" "$BUNDLE_CODE" "$BUNDLE_DATA"
+        printf 'bundle %s %s %s\n' "$BUNDLE_BAD_SIG" "$BUNDLE_CODE" "$BUNDLE_DATA"
+        printf 'bundle %s %s %s\n' "$BUNDLE_SIG" "$BUNDLE_CODE" "$BUNDLE_DATA"
     fi
     # -k insecure self-test against the self-signed Ed25519 server: the full
     # handshake and record layer still run and return the payload.
@@ -253,6 +327,9 @@ shell_script() {
         printf 'fetch -k https://10.0.2.2:%s/secure.txt\n' "$HTTPS_PORT"
     fi
     printf 'fetch https://example.com/\n'
+    # Google's chain uses an RSA SHA-256 path and a P-256 leaf, so it exercises
+    # the public anchor bundle end to end when the host has internet access.
+    printf 'fetch https://google.com/\n'
     printf 'resolve example.com\n'
     # Multi-line Kindling program: sum of primes below 1000 (=76127), then
     # factor 561 and check Korselt's criterion (Carmichael number).
@@ -399,6 +476,25 @@ shell_script() {
     printf 'cap net\n'
     printf 'netamnesia http://example.com/\n'
     printf 'wipe\n'
+    # End-to-end wipe lifecycle through the actual shell input path. The secret
+    # is deliberately typed into command history, and the residue probe takes a
+    # hex encoding so its own command line does not contain the raw needle.
+    printf 'session start\n'
+    printf 'vault put wipe-probe Zx9Q-SECRET-WIPE-7f3a9c\n'
+    printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
+    printf 'wipe\n'
+    printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
+    printf 'session start\n'
+    printf 'compute 11 + 33\n'
+    # Host-scoped network capability: no broad CAP_NET in this fresh session.
+    # Initial and wrong-port fetch are denied; one exact grant allows it; revoke
+    # removes it again, and a wrong port never reaches the network.
+    printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
+    printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
+    printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
+    printf 'fetch http://10.0.2.2:1/scoped.txt\n'
+    printf 'cap revoke net\n'
+    printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
     printf 'ps\n'
     printf 'uptime\n'
     printf 'mem\n'
@@ -462,8 +558,23 @@ require "AMNESIA PROOF"          "[amnesia] PASS:"
 # Privacy hardening: real entropy source, and the kernel stack is scrubbed so a
 # decrypted vault secret does not survive a wipe on the stack.
 require "hardware entropy source"  "[entropy] source: RNDR (ARMv8.5 hardware RNG)"
-require "wipe covers the stack"    "key+vault+frames+net+stack"
+require "wipe covers heap+stack"   "key+vault+frames+net+heap+stack"
 require "kernel stack scrubbed"    "post-wipe kernel-stack scan: sentinel plaintext appears 0 times"
+require "ordinary wipe scrubs heap" "post-wipe heap scan: sentinel plaintext appears 0 times across"
+
+# End-to-end shell-path residue proof: before the wipe the typed secret must be
+# observable (at minimum in the static history); after it the scanner must
+# report total=0 across vault, frames, netbuf, heap, scanned stacks and history.
+if awk '
+    /^\[residue\]/ { n++; if (n == 1 && $0 ~ /history=[1-9]/) pre=1; if (n == 2 && $0 ~ /total=0([^0-9]|$)/) post=1 }
+    END { exit !(pre && post) }
+' "$OUT"; then
+    green "  ok   shell wipe residue: typed secret present before, zero everywhere after"
+else
+    red "  MISS shell wipe residue: expected history present before and total=0 after"
+    FAIL=1
+fi
+require "shell alive after full wipe" "-> 44"
 
 # Compute: the embedded Kindling interpreter, gated by CAP_COMPUTE.
 require "compute runs in-session"  "of Kindling in-session (CAP_COMPUTE"
@@ -532,6 +643,13 @@ require "shell alive after too-large" "-> 17"
 require "EL0 legit syscall works"  "EL0 user task ran a legit 'write' syscall"
 require "EL0 faults on vault"      "EL0 fault: data abort"
 require "EL0 access denied"        "DENIED: EL0 cannot read kernel/vault RAM"
+require "per-task address-space isolation" "per-task AS separation PASS"
+require "page-walk uaccess permissions"     "page-walk permission check PASS"
+require "EL0 scheduler/yield/exit runtime" "[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused"
+require "EL0 fault kills only the task"   "[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued"
+require "EL0 FP/SIMD trap kills only the task" "[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed"
+require "EL0 timer preempts busy loop"      "[runtime] PASS: EL0 busy loop was preempted by the timer and resumed"
+require "EL0 syscall allowlist denies session_start" "[runtime] PASS: EL0 session_start was denied by the syscall allowlist"
 
 # EL0 syscall pointer validation: an out-of-region pointer, an absurd length, and
 # a bad pointer to a message-family syscall must all be rejected cleanly at EL1 as
@@ -552,6 +670,9 @@ require "ICMP echo round trip"     "round trip complete: sent a task and receive
 # end-to-end proof of the UDP-free TCP path and the HTTP client.
 require "HTTP GET status 200"      "HTTP status: 200"
 require "fetch returned payload"   "$PAYLOAD"
+require "HTTP/1.1 chunked body decoded" "CHUNKED-OK-Zx9Q"
+require "fetch -L relative redirects"       "REDIRECT-OK-Zx9Q"
+require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 redirects)"
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is
 # present before the wipe and gone from the whole network scratch region after.
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
@@ -567,6 +688,18 @@ require "netamnesia PASS"          "[netamnesia] PASS:"
 # fail the fetch cleanly with a clear reason while the shell keeps answering.
 if [ "$CHAIN_OK" -eq 1 ]; then
     require "TLS 1.3 cipher suite"        "cipher suite: TLS_CHACHA20_POLY1305_SHA256"
+    require "TLS AES-128-GCM cipher suite" "cipher suite: TLS_AES_128_GCM_SHA256"
+    require "TLS P-384 ECDHE group"        "key exchange group: secp384r1"
+    require "scoped net host grant"         "[netcap] granted fetch to 10.0.2.2:${HTTP_PORT}"
+    require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
+    require "scoped net wrong port denied"  "[net] denied: no network capability for 10.0.2.2:1"
+    SCOPED_DENIES=$(grep -cF -- "no network capability for 10.0.2.2:${HTTP_PORT}" "$OUT" || true)
+    if [ "$SCOPED_DENIES" -eq 2 ]; then
+        green "  ok   scoped net host revoked"
+    else
+        red "  BAD  scoped net host revoked (expected 2 denies before grant and after revoke, saw ${SCOPED_DENIES})"
+        FAIL=1
+    fi
     require "TLS 1.3 x25519 exchange"     "key exchange group: x25519"
     require "TLS ECDSA CertVerify scheme" "server CertificateVerify scheme: ecdsa_secp256r1_sha256"
     require "TLS leaf signature verified" "leaf signature verified: true"
@@ -579,8 +712,33 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "shell alive after broken"    "-> 202"
     require "reject wrong host name"      "certificate rejected: host name does not match certificate"
     require "shell alive after wrongname" "-> 203"
+    require "broker denies before grant"  "no matching secret-use grant"
+    require "broker grant recorded"       "[broker] granted 'api-key'"
+    require "broker injected response"    "BROKER-OK-Zx9Q"
+    require "broker revoked"              "[broker] revoked 'api-key'"
+    DENIES=$(grep -c "no matching secret-use grant" "$OUT" || true)
+    AUTHORIZED=$(grep -c '^authorized$' "$WWW_DIR/broker.log" 2>/dev/null || true)
+    BAD_AUTH=$(grep -c '^denied$' "$WWW_DIR/broker.log" 2>/dev/null || true)
+    BROKER_BODY=$(grep '^\[broker\] body:' "$OUT" | tail -1)
+    if [ "$DENIES" -ge 2 ] && [ "$AUTHORIZED" -eq 1 ] && [ "$BAD_AUTH" -eq 0 ] \
+        && ! printf '%s' "$BROKER_BODY" | grep -q "s3cr3t-token-value"; then
+        green "  ok   broker: denied/denied + exactly one authorized request, no secret in response"
+    else
+        red "  BAD  broker boundary (denies=$DENIES authorized=$AUTHORIZED bad_auth=$BAD_AUTH body='$BROKER_BODY')"
+        FAIL=1
+    fi
 else
     red "  MISS authenticated TLS gate could not run (openssl or chain generation missing)"
+    FAIL=1
+fi
+if [ "$BUNDLE_OK" -eq 1 ]; then
+    require "bundle signature verified"    "[bundle] signature verified; EL0 task"
+    require "bundle signed workload ran"    "[bundle] signed EL0 workload ran"
+    require "bundle bad signature rejected" "[bundle] rejected: signature did not verify"
+    require "bundle replay rejected"        "[bundle] rejected: this exact signed bundle was already used"
+    require "bundle exit destroyed space"   "[bundle] workload exited; its EL0 address space was destroyed"
+else
+    red "  MISS signed bundle fixture could not be generated"
     FAIL=1
 fi
 # The -k insecure self-test against the self-signed Ed25519 server: the full
@@ -596,6 +754,14 @@ if grep -qE "GET https://example.com.* -> resolving" "$OUT"; then
         green "  ok   live HTTPS to example.com over the real internet (best-effort)"
     else
         info  "  note live HTTPS example.com not reached (offline / no ChaCha), not a gate failure"
+    fi
+fi
+
+if grep -qF "GET https://google.com:443/" "$OUT"; then
+    if awk '/GET https:\/\/google\.com:443\//{f=1} f&&/validation level: authenticated/{seen=1} seen{exit 0} END{exit !seen}' "$OUT"; then
+        green "  ok   live HTTPS to google.com authenticated via the public anchors (best-effort)"
+    else
+        info "  note live HTTPS google.com not authenticated (offline or unsupported negotiated suite), not a gate failure"
     fi
 fi
 
@@ -629,7 +795,9 @@ refute "no alloc failure"        "memory allocation of [0-9]+ bytes failed"
 refute "no halt on compute"      "\*\*\* halted \*\*\*"
 refute "no OOB value-stack read" "index out of bounds"
 refute "amnesia did not fail"    "\[amnesia\] FAIL"
-refute "netamnesia did not fail" "\[netamnesia\] FAIL"
+# The deterministic netamnesia runs are required above by their PASS markers.
+# The optional live-internet run prints a FAIL when offline; do not turn that
+# explicitly best-effort probe into a gate failure.
 
 # Interleaving: a task-B line must appear before the last task-A line AND a
 # task-A line before the last task-B line. That is only possible if the scheduler
@@ -988,7 +1156,7 @@ for i in range(30000):
     printf 'compute 2 + 2\n'
     printf 'mem\n'
     printf 'exit\n'
-} | run_with_timeout 180 \
+} | run_with_timeout 300 \
         "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \

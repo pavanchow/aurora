@@ -1,0 +1,168 @@
+# Hardware-rooted Aurora security architecture
+
+This document is deliberately separate from what the current QEMU kernel has
+implemented. QEMU can prove the software boundaries and the wipe loop; it cannot
+prove secure boot, DMA confinement, cold-RAM confidentiality, remote attestation,
+or silicon behaviour. Those need a named board and a hardware root of trust. The
+status table at the end says exactly what is real today.
+
+## Trust model and scope
+
+The software promises are:
+
+1. code runs with only the capabilities it was given;
+2. secrets exist only in session RAM and are scrubbed at session end;
+3. the host can submit a signed workload and receive a bounded result.
+
+The platform promises needed on real hardware are:
+
+- an immutable root verifies the first mutable code and its signing key;
+- all DMA-capable devices are fenced away from session RAM;
+- the session's CPU state is measured so a remote verifier can decide whether to
+  release a secret;
+- a cold-RAM or bus attacker cannot read session secrets.
+
+No claim below should be made from QEMU-only evidence.
+
+## Secure boot and measured launch
+
+A production board should use Arm Trusted Firmware-A Trusted Board Boot (TBB)
+or the board vendor's equivalent verified-boot chain. The sequence is:
+
+    immutable ROM/BL1
+      -> verify BL2 (hash anchored in one-time-programmable fuses)
+      -> verify BL31 + UEFI/Secure Monitor
+      -> verify and measure boot config, kernel and embedded public keys
+      -> verify a signed init/workload bundle before loading it
+
+The trust anchor is a public-key hash burned into OTP/fuses, not a mutable key
+stored beside the image. A key rotation is signed by the previous root and
+accepted only while a monotonic anti-rollback counter permits it. The
+verification result includes a measurement log of kernel, boot config and keys.
+Aurora's own `bundle` command's signature check is a *workload signature*, not a
+secure-boot chain: the current kernel embeds its test key in a feature-gated
+build and QEMU loads the ELF directly.
+
+## DMA and device isolation
+
+Every bus-mastering device gets an SMMUv3 stream translation. The boot policy is
+deny-by-default: the UART has no DMA; the NIC gets a stage-2 domain that maps
+only its descriptor rings, packet buffers and explicitly pinned bounce pages.
+Those pages must never overlap the vault or session key. The device is reset and
+its queues are torn down before those pages are released or wiped.
+
+The network driver now uses a dedicated reserved netbuf region and the wipe zeros
+it, but QEMU TCG does not enforce DMA isolation. That is a software convention,
+not evidence of an IOMMU boundary. A driver model should allocate through an
+IOMMU-aware API: a page must be declared to the device before it can appear in a
+descriptor, and revocation clears the SMMU entry before zeroing. Any device that
+cannot be confined must not be enabled while vault secrets exist.
+
+## Cold-RAM and memory-bus confidentiality
+
+Aurora runs entirely in RAM, which means a physical adversary who can freeze the
+chips or probe the memory bus sees exactly the secret session. Software wipe does
+not help against that attacker.
+
+The practical options are:
+
+- an Arm CCA realm (or a vendor equivalent confidential-VM boundary) whose RAM is
+  encrypted under a hardware key while a realm is active;
+- board-level memory encryption with keys provisioned by the secure world;
+- a threat-model decision that the device must be physically secured and the
+  attacker must not get RAM access.
+
+Wiping remains necessary even inside CCA: the hypervisor owns the physical pages
+after the realm is destroyed and could reuse them. The order should be: stop
+devices, scrub key first, revoke SMMU entries, destroy realm/session, then return
+pages to the allocator.
+
+## Attestation
+
+A remote verifier must supply a fresh nonce. The device's attestation token should
+include a hash of the boot chain, the policy/config hash, a digest of the loaded
+workload, the session public key, and an anti-rollback counter. Arm CCA provides a
+Realm Attestation Token whose claims can be verified against the realm's public
+key. For a non-CCA board, a DICE/measured-boot chain plus a TPM or verified-boot
+event log can provide a weaker but useful statement.
+
+No in-software claim can prove a RAM wipe after the fact. A remote verifier should
+release a secret only to an attested identity and should require a fresh nonce,
+not a static "wiped" certificate. Attestation is not implemented in Aurora today.
+
+## Real-board bring-up
+
+A first target should be an Armv8.5 board with an SMMU and a usable root of trust.
+Raspberry Pi 4/5 is a common choice but its secure-boot and DMA story is not the
+same as a server platform; an Arm reference/SBSA or a vendor confidential-computing
+board is a cleaner target. The board port must replace or parameterise:
+
+- UART, GIC, timer and RTC MMIO;
+- PL031 or equivalent RTC and its epoch/wrap behaviour;
+- hardware RNDR and a boot-time entropy health check;
+- cache geometry and DMA coherency;
+- PSCI CPU_ON/CPU_OFF and a secondary-core boot path;
+- virtio transport and any SMMU stream IDs;
+- flash/firmware layout for the verified-boot chain.
+
+Acceptance tests must run on the board: timer preemption, EL0 faults, invalid
+user pointers, the per-task address-space proof, a real RTC date rejection, the
+wipe under cache pressure, and a physical power-cut test on the scrub state
+machine.
+
+## SMP
+
+The current kernel parks secondary cores and is single-core by construction. SMP
+is a separate project because every global invariant changes:
+
+- one boot core brings up secondaries through PSCI; each has its own stack and
+  exception vectors;
+- locks become IRQ-safe per-CPU locks, with a documented ordering; scheduler and
+  allocator state cannot be protected by the current global spinlock alone;
+- TLB maintenance is broadcast with TLBI/DSB and IPIs;
+- a remote core may still execute EL0 while another core wipes: stop all CPUs,
+  enter a barrier, switch each TTBR0 to the kernel root, then scrub;
+- any hardware RNG and crypto scratch need per-CPU state;
+- timer and APIC/GIC affinity need explicit placement;
+- DMA/IOMMU revocation must be visible on every CPU before freeing pages.
+
+A useful first milestone is a two-core boot that proves per-CPU stacks, scheduler
+exclusion and TLB shootdown with the existing tests, then port the wipe barrier.
+Until then Aurora's honest statement is single-core only.
+
+## Post-quantum transport
+
+Harvest-now/decrypt-later is relevant to long-lived secrets even in 2026. TLS 1.3
+can carry a hybrid key exchange such as X25519MLKEM768. The implementation has to
+include ML-KEM (FIPS 203) key generation, encapsulation, decapsulation and
+implicit rejection, SHAKE/SHA-3, the hybrid shared-secret combiner, and negotiation
+of the hybrid group in `supported_groups` and `key_share`.
+
+Constraints for Aurora: a 768-byte ciphertext and a 1184-byte public key do not
+fit the current fixed handshake buffers as-is; the netbuf scratch and handshake
+bounds must be recalculated without giving a peer an amplification/DoS path.
+ML-KEM's 256 KiB-ish internal sampling tables can be regenerated or bounded, but
+must be tested under the same work budget. A hybrid is the safe transition: an
+X25519 share still protects against classical attackers while ML-KEM protects
+recorded traffic from a future quantum adversary. Signatures can later move to
+ML-DSA hybrid certificates; that is a separate, larger change.
+
+## Status
+
+| Control | Status |
+|---|---|
+| Software wipe, heap/history/frame scrub, QEMU proof | implemented and tested |
+| EL0 per-task page tables, fault kill, preemption | implemented and tested in QEMU |
+| Signed ephemeral host workloads | implemented over serial, tested in QEMU |
+| Public TLS trust, RTC dates, strict X.509 | implemented; some algorithms still unsupported |
+| Secure boot / measured boot | not implemented; needs board/fuses |
+| SMMU/IOMMU DMA confinement | not implemented; QEMU proof cannot show it |
+| Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
+| Remote attestation | not implemented; needs hardware root of trust |
+| Real-board bring-up | not started; no board target |
+| SMP | not implemented; secondary cores parked |
+| Post-quantum hybrid key exchange | not implemented |
+
+To change a row from "not implemented" to "verified", the corresponding hardware
+or a faithful emulator plus an acceptance test must be attached to the build. No
+QEMU-only result should move those rows.

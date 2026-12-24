@@ -43,9 +43,10 @@ _start:
     eret
 
 .Lin_el1:
-    // Enable FP/SIMD access at EL1/EL0 (CPACR_EL1.FPEN = 0b11); Rust codegen
-    // uses SIMD/FP registers, which trap (EC 0x07) unless enabled here.
-    mov     x0, #(3 << 20)
+    // Allow FP/SIMD at EL1 only (CPACR_EL1.FPEN = 0b01). The kernel's Rust code
+    // can use FP registers, but an EL0 task attempting FP/SIMD traps (EC 0x07)
+    // and is killed rather than leaking unsaved vector state across tasks.
+    mov     x0, #(1 << 20)
     msr     cpacr_el1, x0
     isb
 

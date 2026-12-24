@@ -3,8 +3,9 @@
 //! the Internet checksum. These exercise the exact `kernel/src/proto.rs` source.
 
 use aurora_logic::proto::{
-    self, build_dns_query, build_tcp, build_udp, ipv4_checksum, parse_dns_response,
-    parse_http_response, parse_tcp, parse_udp, transport_checksum, DnsResult,
+    self, build_dns_query, build_tcp, build_udp, decode_chunked_in_place, http_header_value,
+    ipv4_checksum, is_chunked_transfer, parse_dns_response, parse_http_response, parse_tcp,
+    parse_udp, resolve_http_location, transport_checksum, validate_http_headers, DnsResult,
 };
 
 #[test]
@@ -36,7 +37,10 @@ fn udp_build_parse_and_checksum_verifies() {
     // Verifying the checksum over the datagram that already carries it yields 0
     // (or 0xffff, the UDP all-ones convention).
     let v = transport_checksum(src, dst, proto::IP_PROTO_UDP, &out[..n]);
-    assert!(v == 0 || v == 0xffff, "udp checksum did not verify: {v:#06x}");
+    assert!(
+        v == 0 || v == 0xffff,
+        "udp checksum did not verify: {v:#06x}"
+    );
 }
 
 #[test]
@@ -73,7 +77,10 @@ fn dns_response_with_compression_pointer_parses() {
         0x00, 0x04, // rdlength
         93, 184, 216, 34, // rdata
     ];
-    assert_eq!(parse_dns_response(&msg, 0x1234), DnsResult::Ipv4([93, 184, 216, 34]));
+    assert_eq!(
+        parse_dns_response(&msg, 0x1234),
+        DnsResult::Ipv4([93, 184, 216, 34])
+    );
     // A wrong transaction id is rejected.
     assert_eq!(parse_dns_response(&msg, 0x0001), DnsResult::Invalid);
 }
@@ -91,7 +98,10 @@ fn dns_response_cname_then_a_record() {
         0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x10, 0x00, 0x04, 1, 2, 3,
         4, // answer2 A -> 1.2.3.4
     ];
-    assert_eq!(parse_dns_response(&msg, 0xabcd), DnsResult::Ipv4([1, 2, 3, 4]));
+    assert_eq!(
+        parse_dns_response(&msg, 0xabcd),
+        DnsResult::Ipv4([1, 2, 3, 4])
+    );
 }
 
 #[test]
@@ -101,8 +111,19 @@ fn tcp_build_parse_and_checksum_verifies() {
     let payload = b"GET / HTTP/1.0\r\n\r\n";
     let mut out = [0u8; 128];
     let flags = proto::TCP_PSH | proto::TCP_ACK;
-    let n = build_tcp(src, dst, 0xC123, 80, 0x1111_2222, 0x3333_4444, flags, 32768, payload, &mut out)
-        .unwrap();
+    let n = build_tcp(
+        src,
+        dst,
+        0xC123,
+        80,
+        0x1111_2222,
+        0x3333_4444,
+        flags,
+        32768,
+        payload,
+        &mut out,
+    )
+    .unwrap();
     assert_eq!(n, 20 + payload.len());
 
     let seg = parse_tcp(&out[..n]).unwrap();
@@ -116,14 +137,28 @@ fn tcp_build_parse_and_checksum_verifies() {
     assert_eq!(&out[seg.data_off..seg.data_off + seg.data_len], payload);
 
     // A correct TCP checksum verifies to zero.
-    assert_eq!(transport_checksum(src, dst, proto::IP_PROTO_TCP, &out[..n]), 0);
+    assert_eq!(
+        transport_checksum(src, dst, proto::IP_PROTO_TCP, &out[..n]),
+        0
+    );
 }
 
 #[test]
 fn tcp_flag_decoding() {
     let mut out = [0u8; 32];
-    let n = build_tcp([1, 1, 1, 1], [2, 2, 2, 2], 5, 6, 7, 8, proto::TCP_SYN, 1024, &[], &mut out)
-        .unwrap();
+    let n = build_tcp(
+        [1, 1, 1, 1],
+        [2, 2, 2, 2],
+        5,
+        6,
+        7,
+        8,
+        proto::TCP_SYN,
+        1024,
+        &[],
+        &mut out,
+    )
+    .unwrap();
     let seg = parse_tcp(&out[..n]).unwrap();
     assert_eq!(seg.flags & proto::TCP_SYN, proto::TCP_SYN);
     assert_eq!(seg.flags & proto::TCP_ACK, 0);
@@ -144,4 +179,106 @@ fn http_response_parsing() {
 
     // Not HTTP at all.
     assert!(parse_http_response(b"garbage").is_none());
+}
+
+#[test]
+fn http_location_header_lookup_is_case_insensitive_and_bounded() {
+    let resp = b"HTTP/1.1 302 Found\r\nLocation:   /next  \r\nSet-Cookie: a=b\r\n\r\nbody";
+    let (status, body_off) = parse_http_response(resp).unwrap();
+    assert_eq!(status, 302);
+    assert_eq!(
+        http_header_value(resp, body_off, b"location"),
+        Some(&b"/next"[..])
+    );
+    assert_eq!(
+        http_header_value(resp, body_off, b"Set-Cookie"),
+        Some(&b"a=b"[..])
+    );
+    assert_eq!(http_header_value(resp, body_off, b"missing"), None);
+    // The body is never searched, and a folded continuation is not accepted.
+    assert_eq!(
+        http_header_value(b"HTTP/1.1 302 X\r\n\r\nLocation: /x", 20, b"location"),
+        None
+    );
+    let folded = b"HTTP/1.1 302 X\r\nX-First: a\r\n /y\r\nLocation: /x\r\n\r\n";
+    assert_eq!(
+        http_header_value(folded, folded.len() - 2, b"location"),
+        None
+    );
+}
+
+#[test]
+fn http_location_resolution_covers_absolute_and_relative_forms() {
+    let base = "https://api.example.com:8443/a/b/page?x=1";
+    assert_eq!(
+        resolve_http_location(base, "https://other.example/x").as_deref(),
+        Some("https://other.example/x")
+    );
+    assert_eq!(
+        resolve_http_location(base, "//cdn.example/x").as_deref(),
+        Some("https://cdn.example/x")
+    );
+    assert_eq!(
+        resolve_http_location(base, "/root").as_deref(),
+        Some("https://api.example.com:8443/root")
+    );
+    assert_eq!(
+        resolve_http_location(base, "next").as_deref(),
+        Some("https://api.example.com:8443/a/b/next")
+    );
+    assert_eq!(
+        resolve_http_location(base, "?q=2").as_deref(),
+        Some("https://api.example.com:8443/a/b/page?q=2")
+    );
+    assert!(resolve_http_location(base, "x y").is_none());
+    assert!(resolve_http_location(base, "/x\r\nInjected: yes").is_none());
+    assert!(resolve_http_location(base, "#fragment").is_none());
+}
+
+#[test]
+fn malformed_response_headers_are_rejected_before_use() {
+    let good = b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Test: 1\r\n\r\nbody";
+    let off = parse_http_response(good).unwrap().1;
+    assert!(validate_http_headers(good, off));
+    // obs-fold
+    let folded = b"HTTP/1.1 200 OK\r\nX-A: one\r\n two\r\n\r\nbody";
+    let off = parse_http_response(folded).unwrap().1;
+    assert!(!validate_http_headers(folded, off));
+    // bare CR / NUL / bad field name / missing colon
+    for bad in [
+        &b"HTTP/1.1 200 OK\r\nX-A: one\rbad\r\n\r\nbody"[..],
+        &b"HTTP/1.1 200 OK\r\nX-A: one\0two\r\n\r\nbody"[..],
+        &b"HTTP/1.1 200 OK\r\nX A: one\r\n\r\nbody"[..],
+        &b"HTTP/1.1 200 OK\r\nNoColon\r\n\r\nbody"[..],
+    ] {
+        let off = parse_http_response(bad).unwrap().1;
+        assert!(!validate_http_headers(bad, off));
+    }
+}
+
+#[test]
+fn http_chunked_transfer_is_detected_and_decoded_in_place() {
+    let resp = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, Chunked\r\n\r\n";
+    assert_eq!(parse_http_response(resp).unwrap().1, resp.len());
+    assert!(is_chunked_transfer(resp, resp.len()));
+    let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHELLO";
+    assert!(!is_chunked_transfer(plain, plain.len() - 5));
+
+    let mut body = b"5\r\nHELLO\r\n7;ext=ignored\r\n, WORLD\r\n0\r\nX-Test: yes\r\n\r\n".to_vec();
+    assert_eq!(decode_chunked_in_place(&mut body), Some(12));
+    assert_eq!(&body[..12], b"HELLO, WORLD");
+}
+
+#[test]
+fn malformed_chunked_bodies_are_rejected() {
+    for mut body in [
+        b"5\r\nHELLO".to_vec(),
+        b"5\r\nHELLOXX".to_vec(),
+        b"Z\r\n".to_vec(),
+        b"5\r\nHELLO\r\n0\r\n".to_vec(),
+        b"5\r\nHELLO\r\n".to_vec(),
+        b"ffffffffffffffffffffffffffffffff\r\n".to_vec(),
+    ] {
+        assert!(decode_chunked_in_place(&mut body).is_none());
+    }
 }

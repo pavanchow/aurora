@@ -6,7 +6,7 @@
 
 use core::arch::global_asm;
 
-use crate::{gic, println, sched, syscall, timer};
+use crate::{aspace, gic, println, sched, syscall, timer};
 
 /// Saved integer context, laid out to match the assembly save order.
 #[repr(C)]
@@ -15,7 +15,7 @@ pub struct TrapFrame {
     pub x: [u64; 31], // x0..x30
     pub elr: u64,     // return address (ELR_EL1)
     pub spsr: u64,    // saved PSTATE (SPSR_EL1)
-    pub _pad: u64,    // keep the frame 16-byte aligned
+    pub sp_el0: u64,  // user stack pointer (restored before eret)
 }
 
 pub const TRAP_FRAME_BYTES: usize = core::mem::size_of::<TrapFrame>();
@@ -43,11 +43,15 @@ global_asm!(
     stp     x30, x9,  [sp, #16*15]
     mrs     x10, spsr_el1
     str     x10, [sp, #16*16]
+    mrs     x10, sp_el0
+    str     x10, [sp, #264]
 .endm
 
 .macro RESTORE_CTX
     ldr     x10, [sp, #16*16]
     msr     spsr_el1, x10
+    ldr     x10, [sp, #264]
+    msr     sp_el0, x10
     ldp     x30, x9, [sp, #16*15]
     msr     elr_el1, x9
     ldp     x0, x1,   [sp, #16*0]
@@ -255,7 +259,19 @@ extern "C" fn rust_lower_sync_handler(sp: usize) -> usize {
     if ec == 0b010101 {
         // SVC taken from EL0: an untrusted user task, every (ptr, len) validated.
         syscall::dispatch(sp, true)
+    } else if sched::current_aspace() < aspace::MAX_ASPACES {
+        // Scheduler-owned EL0 task faulted. Kill just this task and return the
+        // next task's frame to the assembly restore path; the kernel survives.
+        let far = far_el1();
+        println!(
+            "[isolation] EL0 task fault: ESR EC={:#04x} FAR={:#018x}; killing task",
+            ec, far
+        );
+        let (next, id) = sched::exit_current(sp);
+        println!("[isolation] EL0 task {} killed; scheduler continued", id);
+        next
     } else {
+        // The one-shot boot probe uses its own longjmp recovery path.
         crate::isolation::handle_el0_fault(esr, far_el1())
     }
 }
@@ -296,7 +312,7 @@ extern "C" fn rust_fault_handler(sp: usize, kind: u64) -> ! {
     // The kill-switch scrub already ran lock-free at entry; just report it.
     let remaining = crate::amnesia::fault_sentinel_count();
     println!(
-        "[wipe] scrubbed {} bytes (forced, lock-free: key+vault+frames+net+heap+stack), caches flushed",
+        "[wipe] scrubbed {} bytes (forced, lock-free: key+vault+frames+net+heap+stack+history), caches flushed",
         scrubbed
     );
     println!(

@@ -28,6 +28,7 @@ const SH_INNER: u64 = 0b11 << 8; // inner shareable
 const SH_NONE: u64 = 0b00 << 8;
 const AP_RW_EL1: u64 = 0b00 << 6; // read/write at EL1, no EL0
 const AP_RW_ALL: u64 = 0b01 << 6; // read/write at EL1 and EL0
+const AP_RO_ALL: u64 = 0b11 << 6; // read-only at EL1 and EL0
 const PXN: u64 = 1 << 53;
 const UXN: u64 = 1 << 54;
 
@@ -97,6 +98,47 @@ pub const fn page_4k(pa: usize, el0: bool, exec: bool) -> u64 {
         d |= UXN | PXN; // no execution at either level.
     }
     d
+}
+
+/// A user code page: read/execute, never writable at either EL0 or EL1. The
+/// loader temporarily installs a writable NX mapping, then uses break-before-make
+/// to switch back to this descriptor.
+pub const fn user_code_page(pa: usize) -> u64 {
+    ((pa as u64) & ADDR_4K_MASK)
+        | AF
+        | SH_INNER
+        | (ATTR_NORMAL << 2)
+        | AP_RO_ALL
+        | PXN
+        | TABLE
+        | VALID
+}
+
+/// A temporarily writable, non-executable user code page for the loader only.
+pub const fn user_code_page_writable(pa: usize) -> u64 {
+    ((pa as u64) & ADDR_4K_MASK)
+        | AF
+        | SH_INNER
+        | (ATTR_NORMAL << 2)
+        | AP_RW_ALL
+        | PXN
+        | UXN
+        | TABLE
+        | VALID
+}
+
+/// True when a level-3 leaf is present and maps at least read-only to EL0.
+pub const fn leaf_readable_el0(desc: u64) -> bool {
+    if desc & 0b11 != 0b11 {
+        return false;
+    }
+    let ap = (desc >> 6) & 0b11;
+    ap == 0b01 || ap == 0b11
+}
+
+/// True when a level-3 leaf is present and writable by EL0.
+pub const fn leaf_writable_el0(desc: u64) -> bool {
+    desc & 0b11 == 0b11 && (desc >> 6) & 0b11 == 0b01
 }
 
 /// MAIR_EL1 value pairing attr0 = normal write-back, attr1 = device nGnRnE.
@@ -187,13 +229,15 @@ mod tests {
         assert_eq!((k >> 6) & 0b11, 0b00, "kernel block is EL1-only");
         assert_ne!(k & UXN, 0, "kernel block is EL0 non-executable");
 
-        // A user code page is EL0 read/write (AP=01) and EL0-executable (UXN
-        // clear) but kernel-non-executable (PXN set).
-        let code = page_4k(0x4260_0000, true, true);
-        assert_eq!((code >> 6) & 0b11, 0b01, "user code page is EL0-accessible");
+        // A user code page is read-only/executable at EL0 and never writable.
+        let code = user_code_page(0x4260_0000);
+        assert_eq!((code >> 6) & 0b11, 0b11, "user code page is read-only");
         assert_eq!(code & UXN, 0, "user code page is EL0-executable");
         assert_ne!(code & PXN, 0, "user code page is kernel-non-executable");
         assert_eq!(code & 0b11, 0b11, "level-3 page descriptor low bits");
+        let loader = user_code_page_writable(0x4260_0000);
+        assert_eq!((loader >> 6) & 0b11, 0b01, "loader alias is writable");
+        assert_ne!(loader & UXN, 0, "loader alias is non-executable");
 
         // A user data/stack page is EL0 read/write but execute-never everywhere.
         let stack = page_4k(0x4260_1000, true, false);

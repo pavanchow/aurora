@@ -12,6 +12,9 @@ pub mod bigint;
 #[path = "../../kernel/src/crypto.rs"]
 pub mod crypto;
 
+#[path = "../../kernel/src/aes_gcm.rs"]
+pub mod aes_gcm;
+
 #[path = "../../kernel/src/sha2.rs"]
 pub mod sha2;
 
@@ -24,6 +27,9 @@ pub mod ed25519;
 #[path = "../../kernel/src/ecdsa_p256.rs"]
 pub mod ecdsa_p256;
 
+#[path = "../../kernel/src/ecdsa_p384.rs"]
+pub mod ecdsa_p384;
+
 #[path = "../../kernel/src/rsa.rs"]
 pub mod rsa;
 
@@ -32,6 +38,9 @@ pub mod x509;
 
 #[path = "../../kernel/src/trust_store.rs"]
 pub mod trust_store;
+
+#[path = "../../kernel/src/public_roots.rs"]
+mod public_roots;
 
 #[path = "../../kernel/src/certchain.rs"]
 pub mod certchain;
@@ -47,6 +56,15 @@ pub mod heap;
 
 #[path = "../../kernel/src/vault.rs"]
 pub mod vault;
+
+#[path = "../../kernel/src/broker.rs"]
+pub mod broker;
+
+#[path = "../../kernel/src/netcap.rs"]
+pub mod netcap;
+
+#[path = "../../kernel/src/zeroize.rs"]
+pub mod zeroize;
 
 #[path = "../../kernel/src/native_task.rs"]
 pub mod native_task;

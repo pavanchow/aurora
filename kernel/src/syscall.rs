@@ -6,9 +6,10 @@
 //! different stack pointer to restore.
 
 use core::arch::asm;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use crate::exceptions::TrapFrame;
-use crate::{mmu, println, sched, session, timer, uaccess, uart, wipe};
+use crate::{aspace, println, sched, session, timer, uaccess, uart, wipe};
 
 pub const SYS_WRITE: u64 = 0;
 pub const SYS_YIELD: u64 = 1;
@@ -25,6 +26,8 @@ pub const SYS_COMPUTE: u64 = 10;
 /// Error returned to EL0 when a supplied (ptr, len) fails validation. A large
 /// sentinel value, distinct from any legitimate byte count.
 const EFAULT: u64 = u64::MAX;
+const EPERM: u64 = u64::MAX - 1;
+static EL0_DENIED: AtomicU64 = AtomicU64::new(0);
 
 /// Upper bound on an EL0-supplied buffer length. The user region is only two 4
 /// KiB pages, so this sits far above any legitimate user buffer while still
@@ -37,14 +40,20 @@ const MAX_USER_LEN: usize = 64 * 1024;
 /// pointer. Only applied to syscalls entered from EL0; EL1 kernel callers pass
 /// trusted kernel pointers and are not checked.
 fn el0_range_ok(num: u64, ptr: usize, len: usize) -> bool {
-    let (start, end) = mmu::user_region_range();
-    if uaccess::range_in_region(ptr, len, start, end, MAX_USER_LEN) {
+    let (start, end) = aspace::active_range();
+    if uaccess::range_in_region(ptr, len, start, end, MAX_USER_LEN)
+        && aspace::access_ok(ptr, len, num == SYS_MSG_RECV)
+    {
         return true;
     }
     let reason = if len > MAX_USER_LEN {
         "length exceeds max"
-    } else {
+    } else if !uaccess::range_in_region(ptr, len, start, end, MAX_USER_LEN) {
         "range outside user region"
+    } else if num == SYS_MSG_RECV {
+        "write to user page not permitted"
+    } else {
+        "read from user page not permitted"
     };
     println!(
         "[uaccess] DENIED EL0 syscall {} ptr={:#x} len={}: {}, returning EFAULT",
@@ -61,6 +70,16 @@ fn el0_range_ok(num: u64, ptr: usize, len: usize) -> bool {
 pub fn dispatch(sp: usize, from_el0: bool) -> usize {
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
+    if from_el0 && !el0_allowed(num) {
+        EL0_DENIED.fetch_add(1, Ordering::Relaxed);
+        println!(
+            "[syscall] DENIED EL0 syscall {}: capability not granted",
+            num
+        );
+        frame.x[0] = EPERM;
+        return sp;
+    }
+
     match num {
         SYS_WRITE => {
             let ptr = frame.x[0] as *const u8;
@@ -154,6 +173,21 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
             sp
         }
     }
+}
+
+/// The default EL0 syscall surface. A user task can print, yield, read the tick,
+/// message, and exit; it cannot wipe/restart the session, request capabilities,
+/// run native tasks, start Kindling, or stack nested sessions without an explicit
+/// future grant mechanism.
+pub fn el0_denied_count() -> u64 {
+    EL0_DENIED.load(Ordering::Relaxed)
+}
+
+fn el0_allowed(num: u64) -> bool {
+    matches!(
+        num,
+        SYS_WRITE | SYS_YIELD | SYS_GETTIME | SYS_EXIT | SYS_MSG_SEND | SYS_MSG_RECV
+    )
 }
 
 fn str_arg<'a>(ptr: u64, len: u64) -> &'a str {

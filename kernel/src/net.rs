@@ -1,7 +1,7 @@
 //! A from-scratch virtio-net driver and a minimal network stack: Ethernet, ARP,
 //! IPv4, ICMP, and now the transport and resolver layers an agent needs to pull
 //! real bytes off the internet into the amnesic session: UDP, a DNS resolver, a
-//! one-shot TCP client, and an HTTP/1.0 client behind the `fetch` command.
+//! one-shot TCP client, and an HTTP/1.1 client behind the `fetch` command.
 //!
 //! The device is a modern (version 2) virtio-mmio virtio-net NIC on the QEMU
 //! `virt` machine, attached with `-netdev user,... -device virtio-net-device`.
@@ -20,15 +20,21 @@
 //!
 //! Zero external crates. Polling only (no NIC IRQ). Cache maintenance is elided
 //! because QEMU TCG has no cache between the CPU and the emulated DMA; barriers
-//! order the ring updates. Limits: one TCP connection at a time, HTTP/1.0 only
+//! order the ring updates. Limits: one TCP connection at a time, HTTP/1.1 only
 //! (no TLS/HTTPS), and no congestion control.
 
 use core::ptr::{addr_of, addr_of_mut};
 use core::sync::atomic::{compiler_fence, Ordering};
 
+use alloc::string::String;
+
 use crate::proto::{self, DnsResult};
 use crate::tls::{self, TrafficKeys};
-use crate::{certchain, ecdsa_p256, ed25519, entropy, mem, print, println, rsa, x25519, x509};
+use crate::vault::MAX_VAL;
+use crate::{
+    certchain, ecdsa_p256, ecdsa_p384, ed25519, entropy, mem, print, println, rsa, rtc, x25519,
+    x509, zeroize,
+};
 
 // virtio-mmio on QEMU virt: 32 slots, 0x200 bytes apart, from 0x0a00_0000.
 const MMIO_BASE: usize = 0x0a00_0000;
@@ -159,9 +165,11 @@ pub enum CertLevel {
 #[repr(C, align(4096))]
 struct TlsSession {
     priv_key: [u8; 32],
+    p384_priv: [u8; 48],
     client_random: [u8; 32],
     session_id: [u8; 32],
     server_pub: [u8; 32],
+    server_p384: [u8; 97],
     ks: tls::KeySchedule,
     c_hs_secret: [u8; 32],
     s_hs_secret: [u8; 32],
@@ -172,15 +180,16 @@ struct TlsSession {
     transcript: tls::Transcript,
     // Leaf-certificate facts captured while processing the handshake, used to
     // verify CertificateVerify and to report the validation level.
-    leaf_pub: [u8; 32],   // Ed25519 leaf public key
-    leaf_ec: [u8; 65],    // EC P-256 leaf public key (SEC1 uncompressed point)
+    leaf_pub: [u8; 32],              // Ed25519 leaf public key
+    leaf_ec: [u8; 65],               // EC P-256 leaf public key (SEC1 uncompressed point)
+    leaf_ec384: [u8; 97],            // EC P-384 leaf public key (SEC1 uncompressed point)
     leaf_rsa: [u8; TLS_RSA_KEY_MAX], // RSA leaf public key (DER RSAPublicKey)
     leaf_rsa_len: usize,
-    leaf_alg: u8,         // 0 ed25519, 1 ec-p256, 2 rsa, 3 other
-    th_cert: [u8; 32],    // transcript hash through the Certificate message
-    name_ok: bool,        // requested host matched the leaf SAN/CN
-    chain_ok: bool,       // presented chain verified to an embedded trusted root
-    leaf_verified: bool,  // CertificateVerify signature verified against the leaf
+    leaf_alg: u8,        // 0 ed25519, 1 ec-p256, 2 rsa, 4 ec-p384, 3 other
+    th_cert: [u8; 32],   // transcript hash through the Certificate message
+    name_ok: bool,       // requested host matched the leaf SAN/CN
+    chain_ok: bool,      // presented chain verified to an embedded trusted root
+    leaf_verified: bool, // CertificateVerify signature verified against the leaf
     cipher_suite: u16,
     group: u16,
     sig_scheme: u16,
@@ -390,7 +399,11 @@ pub fn init() -> bool {
         }
     }
 
-    wr(base, R_STATUS, S_ACK | S_DRIVER | S_FEATURES_OK | S_DRIVER_OK);
+    wr(
+        base,
+        R_STATUS,
+        S_ACK | S_DRIVER | S_FEATURES_OK | S_DRIVER_OK,
+    );
     mb();
 
     unsafe {
@@ -901,9 +914,9 @@ fn tcp_close(t: &mut Tcp, budget: &mut proto::RecvBudget) {
     }
 }
 
-// --- HTTP/1.0 client ---------------------------------------------------------
+// --- HTTP/1.1 client ---------------------------------------------------------
 
-/// Perform an HTTP/1.0 GET. The full response (status line, headers, body) is
+/// Perform an HTTP/1.1 GET. The full response (status line, headers, body) is
 /// assembled into the netbuf `body` region. Returns `(status, body_offset,
 /// total_len)` where the body is `body[body_offset..total_len]`.
 fn http_get(
@@ -912,20 +925,31 @@ fn http_get(
     port: u16,
     host: &str,
     path: &str,
+    header: Option<&[u8]>,
 ) -> Option<(u16, usize, usize)> {
     // One absolute budget covers the whole operation: connect, receive, close.
     let mut budget = new_recv_budget();
     let mut t = tcp_connect(dst_ip, dst_mac, port, &mut budget)?;
 
-    // Build the request. HTTP/1.0 with an explicit close: the server writes the
+    // Build the request. HTTP/1.1 with an explicit close: the server writes the
     // whole body then FINs, which is our clean end-of-body signal.
     let mut req = [0u8; 512];
     let mut w = ReqWriter::new(&mut req);
     w.put(b"GET ");
     w.put(path.as_bytes());
-    w.put(b" HTTP/1.0\r\nHost: ");
+    w.put(b" HTTP/1.1\r\nHost: ");
     w.put(host.as_bytes());
-    w.put(b"\r\nUser-Agent: aurora/1.0\r\nConnection: close\r\n\r\n");
+    w.put(b"\r\nUser-Agent: aurora/1.0\r\nConnection: close\r\n");
+    if let Some(h) = header {
+        w.put(h);
+        if !h.ends_with(b"\r\n") {
+            w.put(b"\r\n");
+        }
+    }
+    w.put(b"\r\n");
+    if w.overflowed() {
+        return None;
+    }
     let reqlen = w.len();
     tcp_send(&t, proto::TCP_PSH | proto::TCP_ACK, &req[..reqlen]);
     t.snd_nxt = t.snd_nxt.wrapping_add(reqlen as u32);
@@ -993,9 +1017,7 @@ fn http_get(
     let _ = got_fin;
     tcp_close(&mut t, &mut budget);
 
-    let resp = unsafe { &(&(*nb()).body)[..total] };
-    let (status, body_off) = proto::parse_http_response(resp)?;
-    Some((status, body_off, total))
+    finish_http_response(total)
 }
 
 // --- TLS 1.3 client ----------------------------------------------------------
@@ -1123,7 +1145,12 @@ fn tls_tcp_send(t: &mut Tcp, data: &[u8]) {
 /// `nb().tls.hs_buf`, updating the transcript and TLS state. Returns Some(true)
 /// once the server Finished has been verified, Some(false) if it needs more
 /// bytes, or None on a fatal handshake error.
-fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Option<bool> {
+fn tls_process_handshake(
+    hs_len: &mut usize,
+    host: &str,
+    insecure: bool,
+    now: Option<x509::DateTime>,
+) -> Option<bool> {
     loop {
         let (mtype, msg_total) = {
             let ts = unsafe { &*nb_tls() };
@@ -1162,6 +1189,7 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                 let mut leaf_alg = 3u8;
                 let mut leaf_pub = [0u8; 32];
                 let mut leaf_ec = [0u8; 65];
+                let mut leaf_ec384 = [0u8; 97];
                 let mut leaf_rsa = [0u8; TLS_RSA_KEY_MAX];
                 let mut leaf_rsa_len = 0usize;
                 let mut subj = [0u8; TLS_SUBJECT_MAX];
@@ -1170,13 +1198,17 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                 {
                     let ts = unsafe { &*nb_tls() };
                     let msg = &ts.hs_buf[..msg_total];
-                    match certchain::verify_message(msg) {
-                        Ok(_) => chain_ok = true,
-                        Err(e) => {
-                            if !insecure {
-                                reject = Some(e.as_str());
+                    if let Some(now) = now {
+                        match certchain::verify_message(msg, now) {
+                            Ok(_) => chain_ok = true,
+                            Err(e) => {
+                                if !insecure {
+                                    reject = Some(e.as_str());
+                                }
                             }
                         }
+                    } else if !insecure {
+                        reject = Some("system clock unavailable: PL031 RTC missing or invalid");
                     }
                     // The leaf is the first presented certificate; parse it for the
                     // name check, subject display, and the CertificateVerify key.
@@ -1209,6 +1241,12 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                                     }
                                     1
                                 }
+                                x509::SpkiAlg::EcP384 => {
+                                    if let Some(pt) = cert.ec_p384_point() {
+                                        leaf_ec384.copy_from_slice(pt);
+                                    }
+                                    4
+                                }
                                 x509::SpkiAlg::Rsa => {
                                     if cert.spki_key.len() <= TLS_RSA_KEY_MAX {
                                         leaf_rsa_len = cert.spki_key.len();
@@ -1237,6 +1275,7 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                     ts.session.leaf_alg = leaf_alg;
                     ts.session.leaf_pub = leaf_pub;
                     ts.session.leaf_ec = leaf_ec;
+                    ts.session.leaf_ec384 = leaf_ec384;
                     ts.session.leaf_rsa = leaf_rsa;
                     ts.session.leaf_rsa_len = leaf_rsa_len;
                     ts.session.subject[..subj_len].copy_from_slice(&subj[..subj_len]);
@@ -1254,7 +1293,7 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                 let mut sig_len = 0usize;
                 let mut leaf_rsa = [0u8; TLS_RSA_KEY_MAX];
                 let leaf_rsa_len = unsafe { (*nb_tls()).session.leaf_rsa_len };
-                let (th, leaf_pub, leaf_ec, alg, name_ok, chain_ok) = {
+                let (th, leaf_pub, leaf_ec, leaf_ec384, alg, name_ok, chain_ok) = {
                     let ts = unsafe { &*nb_tls() };
                     if let Some((sc, s)) = tls::parse_certificate_verify(&ts.hs_buf[..msg_total]) {
                         scheme = sc;
@@ -1266,6 +1305,7 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                         ts.session.th_cert,
                         ts.session.leaf_pub,
                         ts.session.leaf_ec,
+                        ts.session.leaf_ec384,
                         ts.session.leaf_alg,
                         ts.session.name_ok,
                         ts.session.chain_ok,
@@ -1288,11 +1328,25 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                     }
                     tls::SIG_ECDSA_P256_SHA256 if alg == 1 => {
                         let digest = crate::sha2::sha256(&content[..clen]);
-                        (true, ecdsa_p256::verify_der(&leaf_ec, &digest, &sig[..sig_len]))
+                        (
+                            true,
+                            ecdsa_p256::verify_der(&leaf_ec, &digest, &sig[..sig_len]),
+                        )
+                    }
+                    tls::SIG_ECDSA_P384_SHA384 if alg == 4 => {
+                        let digest = crate::sha2::sha384(&content[..clen]);
+                        (
+                            true,
+                            ecdsa_p384::verify_der(&leaf_ec384, &digest, &sig[..sig_len]),
+                        )
                     }
                     tls::SIG_RSA_PSS_RSAE_SHA256 if alg == 2 => (
                         true,
-                        rsa::verify_pss_sha256(&leaf_rsa[..leaf_rsa_len], &content[..clen], &sig[..sig_len]),
+                        rsa::verify_pss_sha256(
+                            &leaf_rsa[..leaf_rsa_len],
+                            &content[..clen],
+                            &sig[..sig_len],
+                        ),
                     ),
                     _ => (false, false),
                 };
@@ -1304,7 +1358,9 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
                     if verified && chain_ok && name_ok {
                         CertLevel::Authenticated
                     } else {
-                        println!("[tls] CertificateVerify signature did not verify against the leaf key");
+                        println!(
+                            "[tls] CertificateVerify signature did not verify against the leaf key"
+                        );
                         return None;
                     }
                 } else {
@@ -1356,7 +1412,7 @@ fn tls_process_handshake(hs_len: &mut usize, host: &str, insecure: bool) -> Opti
     }
 }
 
-/// Perform the full TLS 1.3 handshake and one HTTP/1.0 GET over the encrypted
+/// Perform the full TLS 1.3 handshake and one HTTP/1.1 GET over the encrypted
 /// channel. The decrypted response lands in the wiped `body` region; returns
 /// `(status, body_offset, total_len)`. `insecure` relaxes certificate policy for
 /// the deterministic local self-test (still runs the full handshake and record
@@ -1368,15 +1424,33 @@ fn https_get(
     host: &str,
     path: &str,
     insecure: bool,
+    header: Option<&[u8]>,
 ) -> Option<(u16, usize, usize)> {
     // Fresh ephemeral key material, all resident in the wiped netbuf session.
     let priv_key = entropy::session_key();
     let client_random = entropy::session_key();
     let session_id = entropy::session_key();
     let client_pub = x25519::x25519_base(&priv_key);
+    // TLS 1.3 allows a second key share in the same ClientHello. Generate a
+    // fresh P-384 scalar and its public point; the peer picks one group.
+    let mut p384_priv = [0u8; 48];
+    for _ in 0..8 {
+        let a = entropy::session_key();
+        let b = entropy::session_key();
+        let mut seed = [0u8; 64];
+        seed[..32].copy_from_slice(&a);
+        seed[32..].copy_from_slice(&b);
+        let d = crate::sha2::sha384(&seed);
+        if ecdsa_p384::scalar_valid(&d) {
+            p384_priv = d;
+            break;
+        }
+    }
+    let client_pub_p384 = ecdsa_p384::ecdh_public(&p384_priv)?;
     {
         let s = unsafe { &mut (*nb()).tls.session };
         s.priv_key = priv_key;
+        s.p384_priv = p384_priv;
         s.client_random = client_random;
         s.session_id = session_id;
         s.ks = tls::KeySchedule::new();
@@ -1397,12 +1471,22 @@ fn https_get(
     // record read regardless of how the peer paces or floods bytes. This is
     // separate from, and layered under, the round-7 HandshakeBudget below.
     let mut deadline = new_recv_budget();
+    // One wall-clock sample for the whole handshake. Every certificate in the
+    // chain is compared with this same instant.
+    let cert_now = rtc::now_unix().and_then(x509::DateTime::from_unix);
     let mut t = tcp_connect(dst_ip, dst_mac, port, &mut deadline)?;
     let mut stream_len = 0usize;
 
     // ClientHello, as a plaintext handshake record.
     let mut ch = [0u8; 512];
-    let chlen = tls::build_client_hello(&client_random, &session_id, &client_pub, host, &mut ch)?;
+    let chlen = tls::build_client_hello(
+        &client_random,
+        &session_id,
+        &client_pub,
+        &client_pub_p384,
+        host,
+        &mut ch,
+    )?;
     unsafe { (*nb()).tls.session.transcript.update(&ch[..chlen]) };
     let mut chrec = [0u8; 5 + 512];
     chrec[0] = tls::CT_HANDSHAKE;
@@ -1420,6 +1504,9 @@ fn https_get(
 
     // ServerHello (plaintext handshake record; skip any ChangeCipherSpec).
     let server_pub;
+    let server_p384;
+    let suite;
+    let group;
     loop {
         let total = tls_read_record(&mut t, &mut stream_len, &mut deadline)?;
         if !budget.charge(total) {
@@ -1439,20 +1526,35 @@ fn https_get(
         ts.session.cipher_suite = sh.cipher_suite;
         ts.session.group = sh.group;
         ts.session.server_pub = sh.server_pub;
+        ts.session.server_p384 = sh.server_p384;
         server_pub = sh.server_pub;
+        server_p384 = sh.server_p384;
+        suite = sh.cipher_suite;
+        group = sh.group;
         break;
     }
 
     // Handshake secrets from the ECDHE shared value and the CH..SH transcript.
-    let ecdhe = x25519::x25519(&priv_key, &server_pub);
+    let mut ecdhe = [0u8; 48];
+    let ecdhe_len = match group {
+        tls::GROUP_X25519 => {
+            ecdhe[..32].copy_from_slice(&x25519::x25519(&priv_key, &server_pub));
+            32
+        }
+        tls::GROUP_SECP384R1 => {
+            ecdhe = ecdsa_p384::ecdh_shared(&p384_priv, &server_p384)?;
+            48
+        }
+        _ => return None,
+    };
     {
         let s = unsafe { &mut (*nb()).tls.session };
-        s.ks.derive_handshake(&ecdhe);
+        s.ks.derive_handshake(&ecdhe[..ecdhe_len]);
         let th = s.transcript.hash();
         s.c_hs_secret = s.ks.client_hs_traffic(&th);
         s.s_hs_secret = s.ks.server_hs_traffic(&th);
-        s.c_hs = TrafficKeys::from_secret(&s.c_hs_secret);
-        s.s_hs = TrafficKeys::from_secret(&s.s_hs_secret);
+        s.c_hs = TrafficKeys::from_secret(&s.c_hs_secret, suite);
+        s.s_hs = TrafficKeys::from_secret(&s.s_hs_secret, suite);
     }
 
     // Read and process the encrypted handshake flight (EncryptedExtensions,
@@ -1488,7 +1590,7 @@ fn https_get(
                 _ => return None,
             }
         }
-        done = tls_process_handshake(&mut hs_len, host, insecure)?;
+        done = tls_process_handshake(&mut hs_len, host, insecure, cert_now)?;
     }
 
     // Application traffic keys from the CH..server-Finished transcript.
@@ -1499,13 +1601,13 @@ fn https_get(
         th_sfin = s.transcript.hash();
         let cap = s.ks.client_ap_traffic(&th_sfin);
         let sap = s.ks.server_ap_traffic(&th_sfin);
-        s.c_ap = TrafficKeys::from_secret(&cap);
-        s.s_ap = TrafficKeys::from_secret(&sap);
+        s.c_ap = TrafficKeys::from_secret(&cap, suite);
+        s.s_ap = TrafficKeys::from_secret(&sap, suite);
     }
 
     // Build the whole client flight into one buffer and send it as a single TCP
     // write: a plaintext ChangeCipherSpec (middlebox compat), the encrypted
-    // client Finished under the client handshake keys, and the encrypted HTTP/1.0
+    // client Finished under the client handshake keys, and the encrypted HTTP/1.1
     // GET under the client application keys. Sending one segment instead of three
     // shrinks the surface for a dropped segment on the polled, no-data-retransmit
     // TCP client.
@@ -1527,13 +1629,28 @@ fn https_get(
     let mut w = ReqWriter::new(&mut req);
     w.put(b"GET ");
     w.put(path.as_bytes());
-    w.put(b" HTTP/1.0\r\nHost: ");
+    w.put(b" HTTP/1.1\r\nHost: ");
     w.put(host.as_bytes());
-    w.put(b"\r\nUser-Agent: aurora-tls/1.0\r\nConnection: close\r\n\r\n");
+    w.put(b"\r\nUser-Agent: aurora-tls/1.0\r\nConnection: close\r\n");
+    if let Some(h) = header {
+        w.put(h);
+        if !h.ends_with(b"\r\n") {
+            w.put(b"\r\n");
+        }
+    }
+    w.put(b"\r\n");
+    if w.overflowed() {
+        return None;
+    }
     let reqlen = w.len();
     {
         let k = unsafe { &mut (*nb()).tls.session.c_ap };
-        flen += tls::seal_record(k, tls::CT_APPLICATION_DATA, &req[..reqlen], &mut flight[flen..])?;
+        flen += tls::seal_record(
+            k,
+            tls::CT_APPLICATION_DATA,
+            &req[..reqlen],
+            &mut flight[flen..],
+        )?;
     }
     tls_tcp_send(&mut t, &flight[..flen]);
 
@@ -1577,9 +1694,27 @@ fn https_get(
 
     tcp_close(&mut t, &mut deadline);
 
-    let resp = unsafe { &(&(*nb()).body)[..total_body] };
-    let (status, body_off) = proto::parse_http_response(resp)?;
-    Some((status, body_off, total_body))
+    finish_http_response(total_body)
+}
+
+/// Parse the complete response, decoding an HTTP/1.1 chunked body in place when
+/// `Transfer-Encoding: chunked` is present. The returned total reflects the
+/// decoded body length.
+fn finish_http_response(total: usize) -> Option<(u16, usize, usize)> {
+    let (status, body_off, chunked) = {
+        let resp = unsafe { &(&(*nb()).body)[..total] };
+        let (status, body_off) = proto::parse_http_response(resp)?;
+        if !proto::validate_http_headers(resp, body_off) {
+            return None;
+        }
+        (status, body_off, proto::is_chunked_transfer(resp, body_off))
+    };
+    if !chunked {
+        return Some((status, body_off, total));
+    }
+    let body = unsafe { &mut (&mut (*nb()).body)[body_off..total] };
+    let decoded = proto::decode_chunked_in_place(body)?;
+    Some((status, body_off, body_off + decoded))
 }
 
 fn cert_level_str(l: CertLevel) -> &'static str {
@@ -1594,6 +1729,7 @@ fn sig_scheme_str(s: u16) -> &'static str {
     match s {
         tls::SIG_ED25519 => "ed25519",
         tls::SIG_ECDSA_P256_SHA256 => "ecdsa_secp256r1_sha256",
+        tls::SIG_ECDSA_P384_SHA384 => "ecdsa_secp384r1_sha384",
         tls::SIG_RSA_PSS_RSAE_SHA256 => "rsa_pss_rsae_sha256",
         tls::SIG_RSA_PKCS1_SHA256 => "rsa_pkcs1_sha256",
         0 => "none",
@@ -1604,12 +1740,16 @@ fn sig_scheme_str(s: u16) -> &'static str {
 /// Print the negotiated TLS parameters recorded on the last handshake.
 fn print_tls_info() {
     let s = unsafe { &(*nb()).tls.session };
-    let suite = if s.cipher_suite == tls::TLS_CHACHA20_POLY1305_SHA256 {
-        "TLS_CHACHA20_POLY1305_SHA256"
-    } else {
-        "unknown"
+    let suite = match s.cipher_suite {
+        tls::TLS_CHACHA20_POLY1305_SHA256 => "TLS_CHACHA20_POLY1305_SHA256",
+        tls::TLS_AES_128_GCM_SHA256 => "TLS_AES_128_GCM_SHA256",
+        _ => "unknown",
     };
-    let group = if s.group == tls::GROUP_X25519 { "x25519" } else { "unknown" };
+    let group = match s.group {
+        tls::GROUP_X25519 => "x25519",
+        tls::GROUP_SECP384R1 => "secp384r1",
+        _ => "unknown",
+    };
     println!("[tls] version: TLS 1.3");
     println!("[tls] cipher suite: {} ({:#06x})", suite, s.cipher_suite);
     println!("[tls] key exchange group: {} ({:#06x})", group, s.group);
@@ -1717,62 +1857,243 @@ fn scan_netbuf(needle: &[u8]) -> u64 {
 /// `https://` URL runs the from-scratch TLS 1.3 client over TCP 443; `-k` selects
 /// the insecure/pinned mode for the deterministic local self-test.
 pub fn shell_fetch(args: &str) {
+    let mut insecure = false;
+    let mut follow = false;
+    let mut rest = args;
+    loop {
+        if let Some(r) = rest.strip_prefix("-k") {
+            insecure = true;
+            rest = r.trim_start();
+            continue;
+        }
+        if let Some(r) = rest.strip_prefix("-L") {
+            follow = true;
+            rest = r.trim_start();
+            continue;
+        }
+        break;
+    }
+    const MAX_REDIRECTS: u8 = 5;
+    let mut redirects_left = if follow { MAX_REDIRECTS } else { 0 };
+    let mut current = String::from(rest);
+    loop {
+        let url = current.as_str();
+        let (is_tls, host, port, path) = match parse_url_scheme(url) {
+            Some(x) => x,
+            None => {
+                println!("[fetch] bad url (expected http(s)://host[:port]/path)");
+                return;
+            }
+        };
+        if !crate::session::net_allowed(host, port) {
+            println!(
+                "[net] denied: no network capability for {}:{} (try 'cap net' or 'cap net host {})",
+                host, port, host
+            );
+            return;
+        }
+        if !init() {
+            println!("[net] device unavailable");
+            return;
+        }
+        let scheme = if is_tls { "https" } else { "http" };
+        print!(
+            "[fetch] GET {}://{}:{}{} -> resolving {} ... ",
+            scheme, host, port, path, host
+        );
+        let ip = match resolve_host(host) {
+            Some(ip) => {
+                print_ip(ip);
+                println!();
+                ip
+            }
+            None => {
+                println!("FAILED (dns)");
+                return;
+            }
+        };
+        let mac = match next_hop_mac(ip) {
+            Some(m) => m,
+            None => {
+                println!("[fetch] ARP failed for next hop");
+                return;
+            }
+        };
+        let result = if is_tls {
+            https_get(ip, mac, port, host, path, insecure, None)
+        } else {
+            http_get(ip, mac, port, host, path, None)
+        };
+        match result {
+            Some((status, body_off, total)) => {
+                if follow && (300..400).contains(&status) {
+                    if redirects_left == 0 {
+                        println!(
+                            "[fetch] redirect limit reached ({} redirects); not following {}",
+                            MAX_REDIRECTS, current
+                        );
+                    } else {
+                        // Copy the Location value into an owned String before the
+                        // next request can overwrite the shared netbuf body.
+                        let next = {
+                            let resp = unsafe { &(&(*nb()).body)[..total] };
+                            proto::http_header_value(resp, body_off, b"location")
+                                .and_then(|v| core::str::from_utf8(v).ok())
+                                .and_then(|loc| proto::resolve_http_location(url, loc))
+                        };
+                        match next {
+                            Some(next_url) => {
+                                println!("[fetch] redirect {} -> {}", status, next_url);
+                                redirects_left -= 1;
+                                current = next_url;
+                                continue;
+                            }
+                            None => println!("[fetch] redirect without a usable Location header"),
+                        }
+                    }
+                }
+                if is_tls {
+                    print_tls_info();
+                }
+                let body_len = total.saturating_sub(body_off);
+                println!("[fetch] HTTP status: {}, body {} bytes", status, body_len);
+                // Print a bounded slice of the body so a large response cannot flood
+                // the console. The body lives in the netbuf region, scrubbed on wipe.
+                let show = core::cmp::min(body_len, 1024);
+                print!("[fetch] body: ");
+                let body = unsafe { &(&(*nb()).body)[body_off..body_off + show] };
+                match core::str::from_utf8(body) {
+                    Ok(s) => print!("{}", s),
+                    Err(_) => {
+                        for b in body {
+                            print!("{:02x}", b);
+                        }
+                    }
+                }
+                println!();
+                return;
+            }
+            None => {
+                if is_tls && insecure {
+                    println!("[fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)");
+                } else {
+                    println!("[fetch] request failed (no response / TLS or HTTP error)");
+                }
+                return;
+            }
+        }
+    }
+}
+
+/// `fetch-with <vault-key> <https-url>`: the only path that turns a vault entry
+/// into an outbound credential. The session must hold CAP_NET + CAP_VAULT and a
+/// grant for this exact host/port. The caller receives the response; the secret
+/// is never printed or returned. `-k` is deliberately not accepted.
+pub fn shell_brokered_fetch(args: &str) {
     if !crate::session::has_net() {
-        println!("[net] denied: session inactive or missing CAP_NET (try 'cap net')");
+        println!("[broker] denied: missing CAP_NET");
         return;
     }
-    if !init() {
-        println!("[net] device unavailable");
-        return;
-    }
-    let (insecure, url) = match args.strip_prefix("-k") {
-        Some(rest) => (true, rest.trim_start()),
-        None => (false, args),
-    };
-    let (is_tls, host, port, path) = match parse_url_scheme(url) {
-        Some(x) => x,
+    let mut it = args.split_whitespace();
+    let key = match it.next() {
+        Some(k) => k,
         None => {
-            println!("[fetch] bad url (expected http(s)://host[:port]/path)");
+            println!("usage: fetch-with <vault-key> <https-url>");
             return;
         }
     };
-    let scheme = if is_tls { "https" } else { "http" };
-    print!("[fetch] GET {}://{}:{}{} -> resolving {} ... ", scheme, host, port, path, host);
-    let ip = match resolve_host(host) {
-        Some(ip) => {
-            print_ip(ip);
-            println!();
-            ip
-        }
+    let url = match it.next() {
+        Some(u) => u,
         None => {
+            println!("usage: fetch-with <vault-key> <https-url>");
+            return;
+        }
+    };
+    if it.next().is_some() {
+        println!("usage: fetch-with <vault-key> <https-url>");
+        return;
+    }
+    let (is_tls, host, port, path) = match parse_url_scheme(url) {
+        Some(x) => x,
+        None => {
+            println!("[broker] bad https url");
+            return;
+        }
+    };
+    if !is_tls {
+        println!("[broker] denied: secret-use requires HTTPS");
+        return;
+    }
+
+    // Read the secret only after the exact host/port grant is checked. This
+    // zeroizing stack buffer is the only plaintext copy used to build the
+    // request header.
+    let mut secret = [0u8; MAX_VAL];
+    let n = match crate::session::copy_authorized_secret(key, host, port, &mut secret) {
+        Some(n) => n,
+        None => {
+            println!("[broker] denied: no matching secret-use grant for this host and port");
+            return;
+        }
+    };
+    // A credential is an HTTP header token here. Reject CR/LF and controls so a
+    // vault value can never inject a second header or request.
+    if !secret[..n].iter().all(|&b| (0x20..0x7f).contains(&b)) {
+        zeroize::bytes(&mut secret);
+        println!("[broker] denied: secret is not a single-line printable token");
+        return;
+    }
+    let mut header = [0u8; 256];
+    let prefix = b"Authorization: Bearer ";
+    let suffix = b"\r\n";
+    let total = prefix.len() + n + suffix.len();
+    if total > header.len() {
+        zeroize::bytes(&mut secret);
+        println!("[broker] denied: secret too large for a request header");
+        return;
+    }
+    header[..prefix.len()].copy_from_slice(prefix);
+    header[prefix.len()..prefix.len() + n].copy_from_slice(&secret[..n]);
+    header[prefix.len() + n..total].copy_from_slice(suffix);
+    zeroize::bytes(&mut secret);
+
+    if !init() {
+        zeroize::bytes(&mut header);
+        println!("[net] device unavailable");
+        return;
+    }
+    print!(
+        "[broker] GET https://{}:{}{} with {} (value hidden) -> resolving ... ",
+        host, port, path, key
+    );
+    let ip = match resolve_host(host) {
+        Some(ip) => ip,
+        None => {
+            zeroize::bytes(&mut header);
             println!("FAILED (dns)");
             return;
         }
     };
+    print_ip(ip);
+    println!();
     let mac = match next_hop_mac(ip) {
         Some(m) => m,
         None => {
-            println!("[fetch] ARP failed for next hop");
+            zeroize::bytes(&mut header);
+            println!("[broker] ARP failed for next hop");
             return;
         }
     };
-    let result = if is_tls {
-        https_get(ip, mac, port, host, path, insecure)
-    } else {
-        http_get(ip, mac, port, host, path)
-    };
+    let result = https_get(ip, mac, port, host, path, false, Some(&header[..total]));
+    zeroize::bytes(&mut header);
     match result {
         Some((status, body_off, total)) => {
-            if is_tls {
-                print_tls_info();
-            }
+            print_tls_info();
             let body_len = total.saturating_sub(body_off);
-            println!("[fetch] HTTP status: {}, body {} bytes", status, body_len);
-            // Print a bounded slice of the body so a large response cannot flood
-            // the console. The body lives in the netbuf region, scrubbed on wipe.
+            println!("[broker] HTTP status: {}, body {} bytes", status, body_len);
             let show = core::cmp::min(body_len, 1024);
-            print!("[fetch] body: ");
             let body = unsafe { &(&(*nb()).body)[body_off..body_off + show] };
+            print!("[broker] body: ");
             match core::str::from_utf8(body) {
                 Ok(s) => print!("{}", s),
                 Err(_) => {
@@ -1783,13 +2104,7 @@ pub fn shell_fetch(args: &str) {
             }
             println!();
         }
-        None => {
-            if is_tls && insecure {
-                println!("[fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer that offers TLS_CHACHA20_POLY1305_SHA256 with x25519 (the bundled local self-test server provides one)");
-            } else {
-                println!("[fetch] request failed (no response / TLS or HTTP error)");
-            }
-        }
+        None => println!("[broker] request failed"),
     }
 }
 
@@ -1839,7 +2154,7 @@ pub fn shell_tlsinfo(args: &str) {
             return;
         }
     };
-    match https_get(ip, mac, port, host, path, insecure) {
+    match https_get(ip, mac, port, host, path, insecure, None) {
         Some((status, _off, _total)) => {
             print_tls_info();
             println!("[tlsinfo] handshake ok, server answered HTTP {}", status);
@@ -1924,9 +2239,9 @@ pub fn shell_netamnesia(args: &str) {
         }
     };
     let result = if is_tls {
-        https_get(ip, mac, port, host, path, insecure)
+        https_get(ip, mac, port, host, path, insecure, None)
     } else {
-        http_get(ip, mac, port, host, path)
+        http_get(ip, mac, port, host, path, None)
     };
     if is_tls {
         println!("[netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region");
@@ -1987,16 +2302,28 @@ pub fn shell_netamnesia(args: &str) {
 struct ReqWriter<'a> {
     buf: &'a mut [u8],
     pos: usize,
+    overflow: bool,
 }
 
 impl<'a> ReqWriter<'a> {
     fn new(buf: &'a mut [u8]) -> Self {
-        Self { buf, pos: 0 }
+        Self {
+            buf,
+            pos: 0,
+            overflow: false,
+        }
     }
     fn put(&mut self, bytes: &[u8]) {
-        let n = core::cmp::min(bytes.len(), self.buf.len() - self.pos);
-        self.buf[self.pos..self.pos + n].copy_from_slice(&bytes[..n]);
-        self.pos += n;
+        let remain = self.buf.len().saturating_sub(self.pos);
+        if bytes.len() > remain {
+            self.overflow = true;
+            return;
+        }
+        self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
+        self.pos += bytes.len();
+    }
+    fn overflowed(&self) -> bool {
+        self.overflow
     }
     fn len(&self) -> usize {
         self.pos
@@ -2014,7 +2341,10 @@ pub fn shell_roundtrip(msg: &str) {
         println!("[net] device unavailable");
         return;
     }
-    println!("[net] resolving gateway {}.{}.{}.{} via ARP...", GW_IP[0], GW_IP[1], GW_IP[2], GW_IP[3]);
+    println!(
+        "[net] resolving gateway {}.{}.{}.{} via ARP...",
+        GW_IP[0], GW_IP[1], GW_IP[2], GW_IP[3]
+    );
     let gw = match arp_resolve(GW_IP) {
         Some(g) => {
             println!(
@@ -2034,7 +2364,10 @@ pub fn shell_roundtrip(msg: &str) {
             let n = core::cmp::min(token.len(), 16);
             let ok = echoed[..n] == token[..n];
             let text = core::str::from_utf8(&echoed[..n]).unwrap_or("<binary>");
-            println!("[net] ICMP echo reply received: \"{}\" (payload match: {})", text, ok);
+            println!(
+                "[net] ICMP echo reply received: \"{}\" (payload match: {})",
+                text, ok
+            );
             if ok {
                 println!("[net] round trip complete: sent a task and received the result back");
             }

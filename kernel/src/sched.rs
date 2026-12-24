@@ -9,9 +9,11 @@
 
 use core::ptr;
 
+use crate::aspace;
 use crate::exceptions::{TrapFrame, TRAP_FRAME_BYTES};
 use crate::runqueue::{RunQueue, State, MAX_TASKS};
 use crate::sync::SpinLock;
+use crate::zeroize;
 
 const STACK_SIZE: usize = 64 * 1024;
 
@@ -19,13 +21,20 @@ const STACK_SIZE: usize = 64 * 1024;
 #[allow(dead_code)]
 struct Stack([u8; STACK_SIZE]);
 
-static mut STACKS: [Stack; MAX_TASKS] =
-    [const { Stack([0; STACK_SIZE]) }; MAX_TASKS];
+static mut STACKS: [Stack; MAX_TASKS] = [const { Stack([0; STACK_SIZE]) }; MAX_TASKS];
 
 #[derive(Clone, Copy)]
 struct Tcb {
     sp: usize,
+    /// `aspace::MAX_ASPACES` means the kernel root; otherwise an EL0 space id.
+    aspace: usize,
 }
+
+const KERNEL_ASPACE: usize = aspace::MAX_ASPACES;
+const EMPTY_TCB: Tcb = Tcb {
+    sp: 0,
+    aspace: KERNEL_ASPACE,
+};
 
 struct Scheduler {
     rq: RunQueue,
@@ -35,7 +44,7 @@ struct Scheduler {
 
 static SCHED: SpinLock<Scheduler> = SpinLock::new(Scheduler {
     rq: RunQueue::new(),
-    tcb: [Tcb { sp: 0 }; MAX_TASKS],
+    tcb: [EMPTY_TCB; MAX_TASKS],
     started: false,
 });
 
@@ -51,17 +60,66 @@ pub fn init_boot_task() {
     debug_assert_eq!(id, 0);
     s.rq.set_running(id);
     s.tcb[id].sp = 0;
+    s.tcb[id].aspace = KERNEL_ASPACE;
     s.started = true;
 }
 
 /// Create a new kernel task that begins executing `entry(arg)`.
 pub fn spawn(entry: extern "C" fn(usize) -> !, arg: usize) -> usize {
-    let mut s = SCHED.lock();
-    let id = s.rq.add().expect("out of task slots");
-    let top = unsafe { (ptr::addr_of!(STACKS[id]) as usize) + STACK_SIZE };
-    let sp = unsafe { build_initial_frame(top, entry as usize, arg as u64) };
-    s.tcb[id].sp = sp;
-    id
+    crate::exceptions::without_irqs(|| {
+        let mut s = SCHED.lock();
+        let id = s.rq.add().expect("out of task slots");
+        clear_task_stack(id);
+        let top = unsafe { (ptr::addr_of!(STACKS[id]) as usize) + STACK_SIZE };
+        let sp = unsafe { build_initial_frame(top, entry as usize, arg as u64) };
+        s.tcb[id].sp = sp;
+        s.tcb[id].aspace = KERNEL_ASPACE;
+        id
+    })
+}
+
+fn clear_task_stack(id: usize) {
+    unsafe {
+        let base = ptr::addr_of_mut!(STACKS[id]) as *mut u8;
+        zeroize::bytes(core::slice::from_raw_parts_mut(base, STACK_SIZE));
+    }
+}
+
+/// Create a schedulable EL0 task using an already-populated address space.
+/// `entry` and `stack_top` are user VAs; `arg0`/`arg1` become x0/x1.
+pub fn spawn_user(
+    aspace_id: usize,
+    entry: usize,
+    stack_top: usize,
+    arg0: usize,
+    arg1: usize,
+    arg2: usize,
+) -> Option<usize> {
+    if aspace_id >= aspace::MAX_ASPACES {
+        return None;
+    }
+    crate::exceptions::without_irqs(|| {
+        let mut s = SCHED.lock();
+        let id = s.rq.add()?;
+        clear_task_stack(id);
+        let top = unsafe { (ptr::addr_of!(STACKS[id]) as usize) + STACK_SIZE };
+        let sp = unsafe { build_initial_frame(top, entry, arg0 as u64) };
+        let f = sp as *mut TrapFrame;
+        unsafe {
+            // EL0t with DAIF unmasked: the timer can preempt user code.
+            (*f).spsr = 0;
+            (*f).sp_el0 = stack_top as u64;
+            (*f).x[0] = arg0 as u64;
+            (*f).x[1] = arg1 as u64;
+            (*f).x[2] = arg2 as u64;
+            // User code is expected to issue SYS_EXIT; returning to a null x30
+            // faults cleanly into the EL0 fault path instead of re-entering EL1.
+            (*f).x[30] = 0;
+        }
+        s.tcb[id].sp = sp;
+        s.tcb[id].aspace = aspace_id;
+        Some(id)
+    })
 }
 
 unsafe fn build_initial_frame(stack_top: usize, entry: usize, arg: u64) -> usize {
@@ -69,7 +127,12 @@ unsafe fn build_initial_frame(stack_top: usize, entry: usize, arg: u64) -> usize
     let f = sp as *mut TrapFrame;
     ptr::write(
         f,
-        TrapFrame { x: [0; 31], elr: entry as u64, spsr: TASK_SPSR, _pad: 0 },
+        TrapFrame {
+            x: [0; 31],
+            elr: entry as u64,
+            spsr: TASK_SPSR,
+            sp_el0: 0,
+        },
     );
     (*f).x[0] = arg;
     // If a task ever returns, land in the exit trampoline instead of garbage.
@@ -90,6 +153,7 @@ pub fn switch(current_sp: usize) -> usize {
     let cur = s.rq.current();
     s.tcb[cur].sp = current_sp;
     let next = s.rq.schedule();
+    install_aspace(s.tcb[cur].aspace, s.tcb[next].aspace);
     s.tcb[next].sp
 }
 
@@ -106,11 +170,43 @@ pub fn exit_current(current_sp: usize) -> (usize, usize) {
     s.tcb[cur].sp = current_sp;
     s.rq.exit(cur);
     let next = s.rq.schedule();
+    install_aspace(s.tcb[cur].aspace, s.tcb[next].aspace);
+    let cur_aspace = s.tcb[cur].aspace;
+    if next != cur {
+        if cur_aspace < aspace::MAX_ASPACES {
+            aspace::destroy(cur_aspace);
+        }
+        if cur != 0 {
+            s.rq.reclaim(cur);
+            s.tcb[cur] = EMPTY_TCB;
+        }
+    }
     (s.tcb[next].sp, cur)
+}
+
+/// Install the next task's root only when the privilege/address-space domain
+/// actually changes. Both roots contain the kernel identity map, so code and
+/// the per-task kernel stack stay reachable in either case.
+fn install_aspace(from: usize, to: usize) {
+    if from == to {
+        return;
+    }
+    if to < aspace::MAX_ASPACES {
+        aspace::activate(to);
+    } else {
+        aspace::deactivate();
+    }
 }
 
 pub fn current_id() -> usize {
     crate::exceptions::without_irqs(|| SCHED.lock().rq.current())
+}
+
+pub fn current_aspace() -> usize {
+    crate::exceptions::without_irqs(|| {
+        let s = SCHED.lock();
+        s.tcb[s.rq.current()].aspace
+    })
 }
 
 pub fn task_count() -> usize {

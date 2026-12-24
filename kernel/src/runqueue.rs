@@ -27,7 +27,11 @@ pub struct RunQueue {
 
 impl RunQueue {
     pub const fn new() -> Self {
-        Self { state: [State::Unused; MAX_TASKS], count: 0, current: 0 }
+        Self {
+            state: [State::Unused; MAX_TASKS],
+            count: 0,
+            current: 0,
+        }
     }
 
     /// Register a new task in the lowest free slot, returning its id.
@@ -81,6 +85,18 @@ impl RunQueue {
 
     pub fn exit(&mut self, id: usize) {
         self.state[id] = State::Exited;
+    }
+
+    /// Release an exited slot so a later spawn can reuse it. The task's stack is
+    /// cleared by the scheduler before the next spawn uses the slot.
+    pub fn reclaim(&mut self, id: usize) -> bool {
+        if self.state[id] == State::Exited {
+            self.state[id] = State::Unused;
+            self.count -= 1;
+            true
+        } else {
+            false
+        }
     }
 
     /// Pick the next runnable task after `current`, round-robin. The outgoing
@@ -195,5 +211,20 @@ mod tests {
             assert!(rq.add().is_some());
         }
         assert!(rq.add().is_none(), "cannot exceed MAX_TASKS");
+    }
+
+    #[test]
+    fn reclaim_makes_an_exited_slot_available_again() {
+        let mut rq = RunQueue::new();
+        let a = rq.add().unwrap();
+        let b = rq.add().unwrap();
+        rq.set_running(a);
+        rq.exit(b);
+        assert_eq!(rq.task_count(), 2);
+        assert!(rq.reclaim(b));
+        assert_eq!(rq.state_of(b), State::Unused);
+        assert_eq!(rq.task_count(), 1);
+        assert_eq!(rq.add(), Some(b));
+        assert!(!rq.reclaim(a));
     }
 }

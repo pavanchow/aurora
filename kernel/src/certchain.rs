@@ -14,10 +14,11 @@
 //! and RSA PKCS#1 v1.5 with SHA-256, all from the in-tree from-scratch verifiers.
 
 use crate::ecdsa_p256;
+use crate::ecdsa_p384;
 use crate::ed25519;
 use crate::sha2;
 use crate::trust_store::{self, TrustedRoot};
-use crate::x509::{self, Cert, SigAlg, SpkiAlg};
+use crate::x509::{self, Cert, DateTime, ExtError, ExtensionFacts, SigAlg, SpkiAlg};
 
 /// The maximum number of certificates accepted in a presented chain. A real leaf
 /// plus a handful of intermediates never approaches this; the bound stops a peer
@@ -40,6 +41,28 @@ pub enum ChainError {
     IssuerNotCa,
     /// A chain link used a signature algorithm Aurora cannot verify.
     UnsupportedSig,
+    /// A certificate is not yet inside its validity window.
+    NotYetValid,
+    /// A certificate is past notAfter.
+    Expired,
+    /// A critical extension is not understood by this strict profile.
+    UnsupportedCriticalExtension,
+    /// A certificate contains a duplicate extension OID.
+    DuplicateExtension,
+    /// An issuer's basicConstraints pathLenConstraint was exceeded.
+    PathLenExceeded,
+    /// An issuer's basicConstraints extension is not marked critical.
+    BasicConstraintsNotCritical,
+    /// A presented issuer is not allowed to sign certificates.
+    MissingKeyCertSign,
+    /// The leaf (or a constrained CA) is not valid for TLS server auth.
+    MissingServerAuth,
+    /// The leaf lacks the digitalSignature key usage.
+    MissingDigitalSignature,
+    /// The leaf asserts CA basicConstraints.
+    LeafIsCa,
+    /// Certificate entries in the TLS message are not in issuer order.
+    BadChainOrder,
 }
 
 impl ChainError {
@@ -52,15 +75,30 @@ impl ChainError {
             ChainError::BadSignature => "a chain signature did not verify",
             ChainError::IssuerNotCa => "an issuer certificate is not a CA",
             ChainError::UnsupportedSig => "unsupported chain signature algorithm",
+            ChainError::NotYetValid => "a certificate is not yet valid",
+            ChainError::Expired => "a certificate has expired",
+            ChainError::UnsupportedCriticalExtension => {
+                "certificate has an unsupported critical extension"
+            }
+            ChainError::DuplicateExtension => "certificate has a duplicate extension",
+            ChainError::PathLenExceeded => "certificate path length constraint exceeded",
+            ChainError::BasicConstraintsNotCritical => "issuer basicConstraints is not critical",
+            ChainError::MissingKeyCertSign => "issuer is not permitted to sign certificates",
+            ChainError::MissingServerAuth => "certificate is not valid for server authentication",
+            ChainError::MissingDigitalSignature => {
+                "leaf key usage does not permit digital signatures"
+            }
+            ChainError::LeafIsCa => "leaf certificate asserts CA basicConstraints",
+            ChainError::BadChainOrder => "certificate chain entries are not in issuer order",
         }
     }
 }
 
 /// Verify the certificate chain presented in a TLS 1.3 Certificate handshake
 /// message (`msg` includes the 4-byte handshake header) against the embedded
-/// trust store. Returns the leaf certificate DER on success so the caller can
-/// bind the CertificateVerify signature and check the host name against it.
-pub fn verify_message(msg: &[u8]) -> Result<&[u8], ChainError> {
+/// trust store at a caller-supplied time. The clock is mandatory: there is no
+/// legacy overload that silently skips certificate validity checks.
+pub fn verify_message(msg: &[u8], now: DateTime) -> Result<&[u8], ChainError> {
     let mut ders: [&[u8]; MAX_CHAIN] = [&[]; MAX_CHAIN];
     let (count, overflow) = split_certs(msg, &mut ders).ok_or(ChainError::BadEncoding)?;
     if count == 0 {
@@ -69,13 +107,26 @@ pub fn verify_message(msg: &[u8]) -> Result<&[u8], ChainError> {
     if overflow {
         return Err(ChainError::TooLong);
     }
-    verify_ders(&ders[..count], trust_store::roots())?;
-    Ok(ders[0])
+    let public_result = verify_ders(&ders[..count], trust_store::roots(), now);
+    if public_result.is_ok() {
+        return Ok(ders[0]);
+    }
+    // The test CA's private key is committed to the repository. It is therefore
+    // only an acceptable anchor in builds explicitly enabled for the boot gate.
+    #[cfg(any(test, feature = "test-anchors"))]
+    if verify_ders(&ders[..count], trust_store::test_roots(), now).is_ok() {
+        return Ok(ders[0]);
+    }
+    Err(public_result.err().unwrap_or(ChainError::UntrustedRoot))
 }
 
 /// Verify an already-split chain (`ders[0]` = leaf, then intermediates) against
-/// `roots`. The core routine, exercised directly by the host known-answer tests.
-pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot]) -> Result<(), ChainError> {
+/// `roots` at `now`. The core routine, exercised directly by host tests.
+///
+/// The TLS Certificate message order is authoritative: each entry must be the
+/// issuer of the one before it. This avoids an unbounded path-building search
+/// and lets the pathLenConstraint count be computed directly from the order.
+pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot], now: DateTime) -> Result<(), ChainError> {
     if ders.is_empty() {
         return Err(ChainError::Empty);
     }
@@ -83,51 +134,123 @@ pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot]) -> Result<(), ChainErr
         return Err(ChainError::TooLong);
     }
     let mut certs: [Option<Cert>; MAX_CHAIN] = core::array::from_fn(|_| None);
+    let mut facts = [ExtensionFacts::default(); MAX_CHAIN];
     for (i, d) in ders.iter().enumerate() {
         certs[i] = Some(x509::parse_certificate(d).ok_or(ChainError::BadEncoding)?);
     }
     let n = ders.len();
 
-    // Walk from the leaf up. At each step, prefer anchoring to an embedded root
-    // (issuer Name matches a trust anchor); otherwise the issuer must be another
-    // presented certificate that is a CA. A cycle cannot outlast `n` steps.
-    let mut cur = 0usize;
-    for _ in 0..n {
-        let cert = certs[cur].as_ref().ok_or(ChainError::BadEncoding)?;
-
-        if let Some(root) = roots.iter().find(|r| r.subject == cert.issuer) {
-            if verify_cert_sig(cert, root.spki_alg, root.key) {
-                return Ok(());
-            }
-            return Err(ChainError::BadSignature);
+    // Validate every presented certificate's time and extensions once. The
+    // strict profile requires explicit key usage and server-auth EKU on the leaf,
+    // and explicit CA/keyCertSign on every presented issuer.
+    for i in 0..n {
+        let cert = certs[i].as_ref().ok_or(ChainError::BadEncoding)?;
+        if now < cert.not_before {
+            return Err(ChainError::NotYetValid);
         }
+        if now > cert.not_after {
+            return Err(ChainError::Expired);
+        }
+        let f = cert.inspect_extensions().map_err(ext_error)?;
+        facts[i] = f;
 
-        // Find a presented issuer by exact Subject == Issuer DER match.
-        let mut issuer_idx = None;
-        for (j, c) in certs.iter().enumerate().take(n) {
-            if j == cur {
-                continue;
+        if i == 0 {
+            if f.basic_constraints.map(|b| b.ca).unwrap_or(false) {
+                return Err(ChainError::LeafIsCa);
             }
-            if let Some(cj) = c {
-                if cj.subject_raw == cert.issuer {
-                    issuer_idx = Some(j);
-                    break;
+            if !f.key_usage.map(|k| k.digital_signature).unwrap_or(false) {
+                return Err(ChainError::MissingDigitalSignature);
+            }
+            if !f.extended_key_usage.map(|e| e.server_auth).unwrap_or(false) {
+                return Err(ChainError::MissingServerAuth);
+            }
+        } else {
+            let bc = f.basic_constraints.ok_or(ChainError::IssuerNotCa)?;
+            if !bc.ca {
+                return Err(ChainError::IssuerNotCa);
+            }
+            if !f.basic_constraints_critical {
+                return Err(ChainError::BasicConstraintsNotCritical);
+            }
+            if !f.key_usage.map(|k| k.key_cert_sign).unwrap_or(false) {
+                return Err(ChainError::MissingKeyCertSign);
+            }
+            if let Some(eku) = f.extended_key_usage {
+                if !(eku.server_auth || eku.any) {
+                    return Err(ChainError::MissingServerAuth);
                 }
             }
         }
-        let j = issuer_idx.ok_or(ChainError::UntrustedRoot)?;
-        let issuer = certs[j].as_ref().ok_or(ChainError::BadEncoding)?;
-        if !issuer.is_ca() {
-            return Err(ChainError::IssuerNotCa);
+    }
+
+    // Trusted Transport Layer Security certificate_list order: leaf, then its
+    // issuer, and so on. Every presented link must match the adjacent entry.
+    for i in 0..n.saturating_sub(1) {
+        let cert = certs[i].as_ref().ok_or(ChainError::BadEncoding)?;
+        let issuer = certs[i + 1].as_ref().ok_or(ChainError::BadEncoding)?;
+        if cert.issuer != issuer.subject_raw {
+            return Err(ChainError::BadChainOrder);
         }
         if !verify_cert_sig(cert, issuer.spki_alg, issuer.spki_key) {
             return Err(ChainError::BadSignature);
         }
-        cur = j;
     }
 
-    // Ran out of presented certificates without reaching a trust anchor.
-    Err(ChainError::UntrustedRoot)
+    // pathLenConstraint counts non-self-issued intermediate CAs below a CA,
+    // excluding the leaf. With ordered entries this is a simple look-behind.
+    for j in 1..n {
+        let _ca = certs[j].as_ref().ok_or(ChainError::BadEncoding)?;
+        if let Some(limit) = facts[j].basic_constraints.and_then(|b| b.path_len) {
+            let mut below = 0usize;
+            for c in certs.iter().take(j).skip(1) {
+                let c = c.as_ref().ok_or(ChainError::BadEncoding)?;
+                if c.issuer != c.subject_raw {
+                    below += 1;
+                }
+            }
+            if below > limit as usize {
+                return Err(ChainError::PathLenExceeded);
+            }
+        }
+    }
+
+    // The top presented certificate must be signed by an anchor. Try every
+    // matching anchor: two roots can legitimately share a Subject Name and only
+    // the second may be the right key. Do not return early on the first miss.
+    let top = certs[n - 1].as_ref().ok_or(ChainError::BadEncoding)?;
+    let mut subject_matched = false;
+    // Some servers send a root certificate itself, often a cross-signed copy.
+    // If that certificate's Subject and SPKI equal a configured anchor, it is
+    // the anchor; its outer issuer signature is not a path input.
+    for root in roots {
+        if root.subject == top.subject_raw
+            && root.spki_alg == top.spki_alg
+            && root.key == top.spki_key
+        {
+            return Ok(());
+        }
+    }
+    for root in roots {
+        if root.subject == top.issuer {
+            subject_matched = true;
+            if verify_cert_sig(top, root.spki_alg, root.key) {
+                return Ok(());
+            }
+        }
+    }
+    if subject_matched {
+        Err(ChainError::BadSignature)
+    } else {
+        Err(ChainError::UntrustedRoot)
+    }
+}
+
+fn ext_error(e: ExtError) -> ChainError {
+    match e {
+        ExtError::Malformed => ChainError::BadEncoding,
+        ExtError::DuplicateExtension => ChainError::DuplicateExtension,
+        ExtError::UnsupportedCriticalExtension => ChainError::UnsupportedCriticalExtension,
+    }
 }
 
 /// Verify `cert`'s signature over its TBSCertificate using an issuer public key
@@ -143,8 +266,17 @@ fn verify_cert_sig(cert: &Cert, issuer_alg: SpkiAlg, issuer_key: &[u8]) -> bool 
             let digest = sha2::sha256(cert.tbs);
             ecdsa_p256::verify_der(issuer_key, &digest, cert.signature)
         }
+        SigAlg::EcdsaP384Sha384 => {
+            if issuer_alg != SpkiAlg::EcP384 || issuer_key.len() != 97 || issuer_key[0] != 0x04 {
+                return false;
+            }
+            let digest = sha2::sha384(cert.tbs);
+            ecdsa_p384::verify_der(issuer_key, &digest, cert.signature)
+        }
         SigAlg::Ed25519 => {
-            if issuer_alg != SpkiAlg::Ed25519 || issuer_key.len() != 32 || cert.signature.len() != 64
+            if issuer_alg != SpkiAlg::Ed25519
+                || issuer_key.len() != 32
+                || cert.signature.len() != 64
             {
                 return false;
             }
@@ -227,17 +359,31 @@ mod tests {
     const BROKENLEAF: &[u8] = include_bytes!("../../logic/testdata/brokenleaf.der");
     const LEAFWRONG: &[u8] = include_bytes!("../../logic/testdata/leafwrong.der");
 
+    fn test_now() -> DateTime {
+        DateTime {
+            year: 2030,
+            month: 1,
+            day: 1,
+            hour: 0,
+            min: 0,
+            sec: 0,
+        }
+    }
+
     #[test]
     fn trusted_chain_accepts() {
         // leaf -> intermediate -> (issuer is the embedded test root): accepted.
-        assert_eq!(verify_ders(&[LEAF, INT], trust_store::roots()), Ok(()));
+        assert_eq!(
+            verify_ders(&[LEAF, INT], trust_store::test_roots(), test_now()),
+            Ok(())
+        );
     }
 
     #[test]
     fn untrusted_root_rejected() {
         // A structurally valid chain whose root is not embedded must be rejected.
         assert_eq!(
-            verify_ders(&[ULEAF, UINT], trust_store::roots()),
+            verify_ders(&[ULEAF, UINT], trust_store::test_roots(), test_now()),
             Err(ChainError::UntrustedRoot)
         );
     }
@@ -247,7 +393,7 @@ mod tests {
         // The trusted intermediate signs the leaf, but the leaf signature bytes
         // were tampered: the intermediate->leaf link must fail to verify.
         assert_eq!(
-            verify_ders(&[BROKENLEAF, INT], trust_store::roots()),
+            verify_ders(&[BROKENLEAF, INT], trust_store::test_roots(), test_now()),
             Err(ChainError::BadSignature)
         );
     }
@@ -255,14 +401,180 @@ mod tests {
     #[test]
     fn leaf_alone_is_untrusted() {
         // The leaf's issuer (the intermediate) is neither presented nor a root.
-        assert_eq!(verify_ders(&[LEAF], trust_store::roots()), Err(ChainError::UntrustedRoot));
+        assert_eq!(
+            verify_ders(&[LEAF], trust_store::test_roots(), test_now()),
+            Err(ChainError::UntrustedRoot)
+        );
     }
 
     #[test]
     fn wrong_name_leaf_still_chains() {
         // The wrong-name leaf is a valid chain link (name matching is a separate
         // check the TLS layer performs); the chain itself must verify.
-        assert_eq!(verify_ders(&[LEAFWRONG, INT], trust_store::roots()), Ok(()));
+        assert_eq!(
+            verify_ders(&[LEAFWRONG, INT], trust_store::test_roots(), test_now()),
+            Ok(())
+        );
+    }
+
+    const NEG_INT: &[u8] = include_bytes!("../../logic/testdata/neg_int.der");
+    const NEG_GOOD: &[u8] = include_bytes!("../../logic/testdata/neg_good.der");
+    const NEG_NOEKU: &[u8] = include_bytes!("../../logic/testdata/neg_noeku.der");
+    const NEG_NOKU: &[u8] = include_bytes!("../../logic/testdata/neg_noku.der");
+    const NEG_CLIENTEKU: &[u8] = include_bytes!("../../logic/testdata/neg_clienteku.der");
+    const NEG_LEAFCA: &[u8] = include_bytes!("../../logic/testdata/neg_leafca.der");
+    const NEG_BADCRIT: &[u8] = include_bytes!("../../logic/testdata/neg_badcrit.der");
+    const NEG_NOSANS: &[u8] = include_bytes!("../../logic/testdata/neg_nosans.der");
+    const NEG_NONCRIT_CA: &[u8] = include_bytes!("../../logic/testdata/neg_noncrit_ca.der");
+    const NEG_NONCRIT_LEAF: &[u8] = include_bytes!("../../logic/testdata/neg_noncrit_leaf.der");
+    const NEG_NOKEYSIGN_CA: &[u8] = include_bytes!("../../logic/testdata/neg_nokeysign_ca.der");
+    const NEG_NOKEYSIGN_LEAF: &[u8] = include_bytes!("../../logic/testdata/neg_nokeysign_leaf.der");
+    const NEG_PL0_CA: &[u8] = include_bytes!("../../logic/testdata/neg_pl0_ca.der");
+    const NEG_PL0_LEAF: &[u8] = include_bytes!("../../logic/testdata/neg_pl0_leaf.der");
+    const NEG_PL0_SUB: &[u8] = include_bytes!("../../logic/testdata/neg_pl0_sub.der");
+    const NEG_PL0_SUB_LEAF: &[u8] = include_bytes!("../../logic/testdata/neg_pl0_sub_leaf.der");
+
+    #[test]
+    fn strict_profile_accepts_fully_constrained_chain() {
+        assert_eq!(
+            verify_ders(&[NEG_GOOD, NEG_INT], trust_store::test_roots(), test_now()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn extension_policy_rejects_missing_and_wrong_usage() {
+        let roots = trust_store::test_roots();
+        let now = test_now();
+        assert_eq!(
+            verify_ders(&[NEG_NOEKU, NEG_INT], roots, now),
+            Err(ChainError::MissingServerAuth)
+        );
+        assert_eq!(
+            verify_ders(&[NEG_NOKU, NEG_INT], roots, now),
+            Err(ChainError::MissingDigitalSignature)
+        );
+        assert_eq!(
+            verify_ders(&[NEG_CLIENTEKU, NEG_INT], roots, now),
+            Err(ChainError::MissingServerAuth)
+        );
+        assert_eq!(
+            verify_ders(&[NEG_LEAFCA, NEG_INT], roots, now),
+            Err(ChainError::LeafIsCa)
+        );
+        assert_eq!(
+            verify_ders(&[NEG_BADCRIT, NEG_INT], roots, now),
+            Err(ChainError::UnsupportedCriticalExtension)
+        );
+        assert_eq!(
+            verify_ders(&[NEG_NONCRIT_LEAF, NEG_NONCRIT_CA], roots, now),
+            Err(ChainError::BasicConstraintsNotCritical)
+        );
+        assert_eq!(
+            verify_ders(&[NEG_NOKEYSIGN_LEAF, NEG_NOKEYSIGN_CA], roots, now),
+            Err(ChainError::MissingKeyCertSign)
+        );
+    }
+
+    #[test]
+    fn path_len_zero_allows_leaf_but_not_a_subordinate_ca() {
+        let roots = trust_store::test_roots();
+        let now = test_now();
+        assert_eq!(verify_ders(&[NEG_PL0_LEAF, NEG_PL0_CA], roots, now), Ok(()));
+        assert_eq!(
+            verify_ders(&[NEG_PL0_SUB_LEAF, NEG_PL0_SUB, NEG_PL0_CA], roots, now),
+            Err(ChainError::PathLenExceeded)
+        );
+    }
+
+    #[test]
+    fn validity_window_is_enforced() {
+        let roots = trust_store::test_roots();
+        let early = DateTime {
+            year: 2000,
+            month: 1,
+            day: 1,
+            hour: 0,
+            min: 0,
+            sec: 0,
+        };
+        let late = DateTime {
+            year: 2200,
+            month: 1,
+            day: 1,
+            hour: 0,
+            min: 0,
+            sec: 0,
+        };
+        assert_eq!(
+            verify_ders(&[LEAF, INT], roots, early),
+            Err(ChainError::NotYetValid)
+        );
+        assert_eq!(
+            verify_ders(&[LEAF, INT], roots, late),
+            Err(ChainError::Expired)
+        );
+    }
+
+    #[test]
+    fn cn_only_cert_never_matches_a_dns_host() {
+        let int = x509::parse_certificate(NEG_INT).expect("negative intermediate parses");
+        // This cert's CN is "Aurora Negative Test CA" and it has no SAN.
+        assert!(!int.matches_dns("Aurora Negative Test CA"));
+        let no_sans = x509::parse_certificate(NEG_NOSANS).expect("CN-only leaf parses");
+        assert!(!no_sans.matches_dns("neg.aurora.test"));
+    }
+
+    #[test]
+    fn all_matching_anchors_are_tried() {
+        let good = [rsa_anchor()];
+        let mixed = [
+            TrustedRoot {
+                subject: good[0].subject,
+                spki_alg: SpkiAlg::Rsa,
+                key: &[0u8; 32],
+            },
+            TrustedRoot {
+                subject: good[0].subject,
+                spki_alg: SpkiAlg::Rsa,
+                key: good[0].key,
+            },
+        ];
+        assert_eq!(verify_ders(&[RSALEAF, RSAINT], &mixed, test_now()), Ok(()));
+    }
+
+    const P384LEAF: &[u8] = include_bytes!("../../logic/testdata/p384leaf.der");
+    const P384INT: &[u8] = include_bytes!("../../logic/testdata/p384int.der");
+    const P384ROOT: &[u8] = include_bytes!("../../logic/testdata/p384root.der");
+
+    #[test]
+    fn p384_sha384_chain_accepts_under_its_own_anchor() {
+        let root = x509::parse_certificate(P384ROOT).expect("P-384 root fixture parses");
+        assert_eq!(root.spki_alg, SpkiAlg::EcP384);
+        let leaf = x509::parse_certificate(P384LEAF).expect("P-384 leaf parses");
+        assert_eq!(leaf.sig_alg, SigAlg::EcdsaP384Sha384);
+        assert!(leaf.ec_p384_point().is_some());
+        let anchor = [TrustedRoot {
+            subject: root.subject_raw,
+            spki_alg: root.spki_alg,
+            key: root.spki_key,
+        }];
+        assert_eq!(
+            verify_ders(&[P384LEAF, P384INT], &anchor, test_now()),
+            Ok(())
+        );
+        let early = DateTime {
+            year: 2000,
+            month: 1,
+            day: 1,
+            hour: 0,
+            min: 0,
+            sec: 0,
+        };
+        assert_eq!(
+            verify_ders(&[P384LEAF, P384INT], &anchor, early),
+            Err(ChainError::NotYetValid)
+        );
     }
 
     // RSA PKCS#1 v1.5 chain links: an all-RSA chain (leaf -> intermediate) anchored
@@ -270,48 +582,28 @@ mod tests {
     // embeds only the ECDSA test root), exercising the RSA chain-signature path.
     const RSALEAF: &[u8] = include_bytes!("../../logic/testdata/rsaleaf.der");
     const RSAINT: &[u8] = include_bytes!("../../logic/testdata/rsaint.der");
-    const RSAROOT_SUBJECT: &[u8] = &[
-        0x30, 0x1f, 0x31, 0x1d, 0x30, 0x1b, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x14, 0x41, 0x75,
-        0x72, 0x6f, 0x72, 0x61, 0x20, 0x52, 0x53, 0x41, 0x20, 0x54, 0x65, 0x73, 0x74, 0x20, 0x52,
-        0x6f, 0x6f, 0x74,
-    ];
-    // DER RSAPublicKey of the RSA test root.
-    const RSAROOT_KEY: &[u8] = &[
-        0x30, 0x82, 0x01, 0x0a, 0x02, 0x82, 0x01, 0x01, 0x00, 0x92, 0x95, 0xca, 0x44, 0xb5, 0xff,
-        0x0f, 0x5e, 0x9f, 0x56, 0xa6, 0x82, 0x34, 0x03, 0xd9, 0xbf, 0x7b, 0x09, 0x76, 0xc6, 0x15,
-        0x70, 0x3d, 0x4f, 0x14, 0x73, 0xa8, 0x9b, 0xa2, 0x86, 0x5d, 0x48, 0x4c, 0xfe, 0x19, 0xa3,
-        0xf3, 0xb4, 0x09, 0x2f, 0x3a, 0x64, 0xe7, 0xe4, 0x67, 0xe7, 0xfd, 0xe8, 0x61, 0xe9, 0x38,
-        0xc7, 0x65, 0xe7, 0x1f, 0x9c, 0xc3, 0xef, 0xdc, 0x19, 0xb3, 0x46, 0xa6, 0xae, 0x71, 0x76,
-        0x34, 0x6c, 0xbc, 0xe6, 0x92, 0x20, 0xec, 0xe1, 0xb0, 0x6a, 0xc6, 0x27, 0x40, 0xc5, 0x64,
-        0x82, 0xde, 0x09, 0x3b, 0xa3, 0x41, 0x6d, 0xb7, 0x61, 0xed, 0xdd, 0x90, 0x7e, 0xb8, 0x75,
-        0x6b, 0x14, 0x95, 0xbe, 0x99, 0x00, 0x72, 0xdd, 0x39, 0xc1, 0x6a, 0x94, 0xa7, 0xb5, 0xd3,
-        0xe6, 0xec, 0x4e, 0xdd, 0x99, 0x79, 0x02, 0xa1, 0xfa, 0x9d, 0xbd, 0xe0, 0xf2, 0xc3, 0xdc,
-        0xdc, 0xf3, 0x6b, 0x11, 0xb2, 0x85, 0x0a, 0xe4, 0x88, 0x73, 0x0c, 0xa3, 0x0c, 0x50, 0xed,
-        0x62, 0x3d, 0x92, 0x2a, 0x3a, 0x63, 0x2a, 0x4a, 0x71, 0x0f, 0x5f, 0x8b, 0x6a, 0x12, 0x13,
-        0xd5, 0x86, 0x0f, 0x19, 0x85, 0x26, 0x87, 0x8a, 0x69, 0x9e, 0x9f, 0x06, 0x12, 0x3e, 0x3b,
-        0x59, 0x21, 0x37, 0x1e, 0x9f, 0xbc, 0x64, 0x35, 0xb4, 0xb9, 0x4b, 0xcb, 0x72, 0x17, 0x06,
-        0x38, 0x3f, 0x99, 0xe9, 0x6d, 0xae, 0x0a, 0xa7, 0x55, 0xad, 0x63, 0x16, 0x2e, 0x66, 0xa3,
-        0xe3, 0x50, 0x35, 0x09, 0x2a, 0x2e, 0x06, 0x2f, 0xd6, 0x33, 0x66, 0xc1, 0x4a, 0xbd, 0xbd,
-        0x4b, 0xeb, 0x97, 0x3b, 0x5a, 0x8d, 0x58, 0x02, 0x4d, 0xd3, 0x55, 0xef, 0xd2, 0x15, 0xbe,
-        0xea, 0x72, 0x9a, 0xd6, 0xb7, 0x0d, 0xb2, 0xc7, 0x24, 0xa4, 0x7c, 0x7a, 0x95, 0x74, 0x49,
-        0xc0, 0xa3, 0x86, 0x53, 0x00, 0xab, 0x02, 0x40, 0xb8, 0xcb, 0x02, 0x03, 0x01, 0x00, 0x01,
-    ];
+    const RSAROOT: &[u8] = include_bytes!("../../logic/testdata/rsaroot.der");
+
+    fn rsa_anchor() -> TrustedRoot {
+        let c = x509::parse_certificate(RSAROOT).expect("RSA root fixture parses");
+        TrustedRoot {
+            subject: c.subject_raw,
+            spki_alg: c.spki_alg,
+            key: c.spki_key,
+        }
+    }
 
     #[test]
     fn rsa_chain_accepts() {
-        let anchor = [TrustedRoot {
-            subject: RSAROOT_SUBJECT,
-            spki_alg: SpkiAlg::Rsa,
-            key: RSAROOT_KEY,
-        }];
-        assert_eq!(verify_ders(&[RSALEAF, RSAINT], &anchor), Ok(()));
+        let anchor = [rsa_anchor()];
+        assert_eq!(verify_ders(&[RSALEAF, RSAINT], &anchor, test_now()), Ok(()));
     }
 
     #[test]
     fn rsa_chain_wrong_anchor_rejected() {
         // The RSA chain must not verify against the ECDSA production root.
         assert_eq!(
-            verify_ders(&[RSALEAF, RSAINT], trust_store::roots()),
+            verify_ders(&[RSALEAF, RSAINT], trust_store::test_roots(), test_now()),
             Err(ChainError::UntrustedRoot)
         );
     }

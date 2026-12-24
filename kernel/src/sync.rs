@@ -16,7 +16,10 @@ unsafe impl<T: Send> Send for SpinLock<T> {}
 
 impl<T> SpinLock<T> {
     pub const fn new(data: T) -> Self {
-        Self { locked: AtomicBool::new(false), data: UnsafeCell::new(data) }
+        Self {
+            locked: AtomicBool::new(false),
+            data: UnsafeCell::new(data),
+        }
     }
 
     pub fn lock(&self) -> SpinGuard<'_, T> {
@@ -37,6 +40,7 @@ impl<T> SpinLock<T> {
     ///
     /// # Safety
     /// Caller must guarantee no concurrent access (the halting fault path).
+    #[allow(clippy::mut_from_ref)] // interior mutability is the point of a lock
     pub unsafe fn force_access(&self) -> &mut T {
         &mut *self.data.get()
     }

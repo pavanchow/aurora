@@ -30,11 +30,14 @@ jobs:
           rustup update stable
           rustup default stable
           rustup target add aarch64-unknown-none
+          rustup component add clippy
       - name: Install QEMU
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-arm
       - name: Build the kernel (aarch64-unknown-none, release)
-        run: cd kernel && cargo build --release
+        run: cd kernel && cargo build --release --features test-anchors
+      - name: Clippy (aarch64 kernel)
+        run: cd kernel && cargo clippy --release --target aarch64-unknown-none --features test-anchors -- -D warnings
       - name: Boot test (correctness gate)
         run: ./scripts/boot-test.sh

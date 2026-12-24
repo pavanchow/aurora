@@ -1,0 +1,158 @@
+# Aurora hardening and integration plan
+
+This is the working sequence for closing the gaps named in the README. The
+security-defining work comes before feature breadth, and every new boundary gets
+both a positive and a negative test.
+
+## 1. Make the wipe promise cover the real lifecycle
+
+- [x] Scrub the heap on the ordinary wipe path, not only the forced fault path.
+- [x] Put shell history in fixed static storage and scrub it with volatile stores.
+- [x] Reinitialise the heap after the scrub so the shell can continue.
+- [x] Make starting a session over an active session perform a wipe first.
+- [x] Make every secret clear use one volatile primitive (vault key, mailbox,
+      decrypted output, heap region, stack region, history).
+- [x] Include a heap sentinel in the ordinary-wipe boot proof.
+- [x] Add a shell-level `residue <hex>` probe proving a typed secret is present
+      in history before the ordinary `wipe` and absent from all wipe-managed
+      memory afterwards.
+- [x] Move panic wiping to the lock-free forced path and cover history there too.
+- [ ] Extend the residue proof to the live stack that is executing the wipe and
+      to CPU registers/caches on real hardware (needs a dedicated wipe stack and
+      an architecture-specific register scrub).
+- [ ] Assert the complete RAM range, not a list of known regions, once page-table
+      ownership is per task and all kernel RAM has a single allocator owner.
+
+## 2. Trust the public web without trusting the test key
+
+- [x] Put the public Mozilla anchors (filtered to algorithms Aurora can verify)
+      in a generated anchor table with source hash and generation script.
+- [x] Gate the committed Aurora test root behind `test-anchors`; enable that
+      feature only for the QEMU gate.
+- [x] Enforce SAN-only hostname matching; remove the subject-CN fallback.
+- [x] Strict UTCTime/GeneralizedTime parsing, calendar validation, and a PL031
+      RTC-backed validity check for every presented certificate.
+- [x] Require leaf keyUsage digitalSignature and explicit serverAuth EKU.
+- [x] Require CA basicConstraints (critical), keyCertSign, and EKU constraints.
+- [x] Reject unknown critical extensions and duplicate extension OIDs.
+- [x] Enforce pathLenConstraint over the ordered TLS chain.
+- [x] Require TLS Certificate list order and try every anchor sharing a Subject.
+- [x] Accept a presented root certificate when it directly matches a configured
+      anchor's Subject and SPKI (handles cross-signed roots such as Google's).
+- [x] Add serverAuth EKU to the generated ECDSA and RSA test chains.
+- [x] Add generated negative fixtures for extension, key-usage, EKU, pathLen,
+      and validity-window rules, plus a deterministic host mutation-fuzz smoke
+      test (`logic/tests/x509_mutation.rs`).
+- [ ] Add stapled-OCSP revocation as an explicitly optional policy; do not make
+      an unverified claim. Online OCSP would leak the visited host.
+- [x] Widen certificate-signature verifier coverage to P-384/SHA-384 and include
+      P-384 anchors in the public bundle; P-384 CertificateVerify support is wired.
+- [x] Add TLS_AES_128_GCM_SHA256 with a QEMU gate. P-384 ECDHE is tracked in
+      section 5 and marked implemented below.
+
+## 3. Secret-use capability broker
+
+- [x] Add host-bound vault-key grants (key -> host + port) and a host-testable
+      policy table.
+- [x] Perform an HTTPS request with the secret injected inside the kernel and
+      return only the response. The caller never receives the decrypted value.
+- [x] Add a host-scoped fetch capability (`cap net host host:port`): exact
+      host/port allowlist, revocable, QEMU-proven deny/grant/allow/wrong-port/revoke.
+- [ ] Add method/header-operation/byte-quota policy and make every network
+      operation use host scoping instead of the still-broad CAP_NET.
+- [x] Unit-test denied hosts/ports, wrong key, re-granting, revoke, and bounded
+      table; the QEMU gate proves denied-before-grant, one authorized injected
+      request, and denied-after-revoke.
+- [ ] Add the remaining method/header/byte-quota and replay cases.
+
+## 4. Per-task EL0 isolation and a real host interface
+
+- [x] Split the kernel root from per-task user roots; move the user window to
+      its own high VA range; allocate page tables and pages per task.
+- [x] Make the existing EL0 code page RX (no W+X), with a non-executable
+      temporary loader mapping and break-before-make permission switch.
+- [x] Stacks/data RW+NX and separate TTBR0 per task, with a same-VA / distinct-PA
+      two-root QEMU separation proof.
+- [x] Save/restore SP_EL0; trap EL0 FP/SIMD (FPEN=0b01) until a vector-state save area exists.
+- [x] Recycle task slots, scrub per-task stacks on reuse, kill a faulting task
+      without halting the kernel, and prove EL0 timer preemption on a busy loop.
+- [x] Add a syscall allow-mask so untrusted EL0 work gets only WRITE/YIELD/TIME/
+      EXIT plus MSG; SYS_SESSION_START is proven denied from EL0.
+- [x] Add per-task uaccess page-walk validation (reads and writes separately),
+      with a QEMU proof that RX code writes and guard/unmapped reads are denied.
+- [x] Add scheduler-owned per-task roots with preemption, yield, exit cleanup,
+      slot reuse, and root switch on every context change. The original one-shot
+      probe remains as a fault-boundary regression test.
+- [x] Add a serial host `bundle` command with a signed flat-AArch64 workload
+      format (Ed25519 over code/data/lengths), a compiled test-only trust key,
+      one-shot replay tracking, EL0 address-space loading and exit cleanup.
+- [ ] Add a dedicated virtio-console control driver with framed HELLO/CHALLENGE,
+      per-session nonce freshness, and bounded output (the serial shell is the
+      current control channel).
+- [x] Wipe switches TTBR0 back to the kernel root before scrubbing frame-backed
+      user memory; both normal and forced paths do this. Bundle replay state and
+      control-adjacent data are cleared by `bundle::on_wipe`.
+
+## 5. Network and TLS breadth
+
+- [x] HTTP/1.1 GET (Connection: close), chunked response decoding including
+      extensions and trailers, clear rejection of malformed chunk framing, plus
+      an end-to-end QEMU server gate.
+- [x] Bounded redirect following (`fetch -L`, five Location hops, relative and
+      absolute forms, per-host re-authorization) with a QEMU gate.
+- [x] Validate response headers before use: bounded 16 KiB head / 64 lines,
+      token-only field names, required colon, no obs-fold, no NUL/bare CR.
+- [ ] POST/other methods, request bodies, and broader request-header policy.
+- [ ] Multiple connections or nonblocking socket state, retransmission/RTO,
+      receive-window handling and congestion control.
+- [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
+- [x] P-384 ECDHE key exchange (x25519 kept), with a QEMU server gate.
+- [ ] Further cipher suites and key-exchange groups.
+- [ ] Post-quantum hybrid KEX (e.g. X25519MLKEM768) once its curve arithmetic
+      and transcript code can be audited in the same style as X25519.
+
+## 6. Physical and platform security
+
+These cannot be honestly implemented by firmware alone in QEMU; they are design
+commitments for a real target:
+
+- [ ] Secure boot chain on a named board (verify bootloader + kernel + boot config
+      against a ROM/fuse key; no mutable trusted store). A self-hash inside the
+      same unsigned kernel is not secure boot.
+- [ ] Disable or IOMMU-confine DMA for all devices before session secrets exist;
+      treat the NIC and any console as DMA-capable attackers.
+- [ ] Memory encryption/confidential-compute boundary (e.g. an Arm CCA realm) to
+      address bus/cold-RAM attackers. Without that hardware, keep the honest
+      limit.
+- [ ] Emit attestation only when a hardware root of trust supports it; do not
+      claim an in-software wipe is proof to a remote party.
+- [ ] Real-board bring-up (Raspberry Pi or Arm reference platform): PL031 or
+      equivalent RTC, RNDR, cache maintenance, MMU and wipe timing on silicon.
+- [ ] SMP: secondary cores, per-CPU locks, TLB shootdown, and only then claims
+      about concurrency. Keep the single-core build as the reference.
+- [ ] Optional zeroizing GC: make Kindling values zero at drop by owner tracking;
+      otherwise the session wipe remains the guarantee.
+
+The hardware-gated design and acceptance criteria are detailed in
+[`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md).
+
+## Validation gate
+
+Run on every change:
+
+```sh
+./scripts/boot-test.sh
+cargo test --workspace
+( cd kernel && cargo build --release --features test-anchors )
+( cd kernel && cargo clippy --release --target aarch64-unknown-none -- -D warnings )
+```
+
+The QEMU gate builds with `test-anchors`; a release/default build must not contain
+the test CA's SubjectPublicKeyInfo. The public CA bundle hash is recorded in the
+generated anchor table and in `scripts/gen-public-roots.py` provenance.
+
+## Non-goals
+
+Aurora must not claim that software can defeat a physical bus attacker, a cold-RAM
+attacker, unavailable hardware entropy, or missing secure boot. Those require
+platform controls named above. The honest boundary is the measured one.
