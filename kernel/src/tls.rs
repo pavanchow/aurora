@@ -186,7 +186,12 @@ pub fn hkdf_extract(salt: &[u8], ikm: &[u8]) -> [u8; HASH_LEN] {
 
 /// HKDF-Expand into `out` (length up to 255*32). T(0)=empty, T(i)=HMAC(PRK,
 /// T(i-1) || info || i).
-pub fn hkdf_expand(prk: &[u8; HASH_LEN], info: &[u8], out: &mut [u8]) {
+#[must_use]
+pub fn hkdf_expand(prk: &[u8; HASH_LEN], info: &[u8], out: &mut [u8]) -> bool {
+    if out.len() > 255 * HASH_LEN {
+        crate::zeroize::bytes(out);
+        return false;
+    }
     let mut t = [0u8; HASH_LEN];
     let mut t_len = 0usize;
     let mut done = 0usize;
@@ -201,13 +206,29 @@ pub fn hkdf_expand(prk: &[u8; HASH_LEN], info: &[u8], out: &mut [u8]) {
         let take = core::cmp::min(HASH_LEN, out.len() - done);
         out[done..done + take].copy_from_slice(&t[..take]);
         done += take;
-        counter = counter.wrapping_add(1);
+        if done == out.len() {
+            return true;
+        }
+        counter = match counter.checked_add(1) {
+            Some(c) => c,
+            None => return false,
+        };
     }
+    true
 }
 
 /// HKDF-Expand-Label (RFC 8446 7.1) into `out`. The label is prefixed "tls13 ".
-pub fn hkdf_expand_label(secret: &[u8; HASH_LEN], label: &str, context: &[u8], out: &mut [u8]) {
+/// Returns false (and clears `out`) if any length would not fit its wire field
+/// or the 255-block HKDF limit.
+#[must_use]
+pub fn hkdf_expand_label(secret: &[u8; HASH_LEN], label: &str, context: &[u8], out: &mut [u8]) -> bool {
     // HkdfLabel: uint16 length; opaque label<7..255>; opaque context<0..255>.
+    if label.is_empty() || label.len() > 255 - 6 || context.len() > 255
+        || out.len() > u16::MAX as usize || out.len() > 255 * HASH_LEN
+    {
+        crate::zeroize::bytes(out);
+        return false;
+    }
     let mut info = [0u8; 2 + 1 + 255 + 1 + 255];
     let mut n = 0;
     info[n..n + 2].copy_from_slice(&(out.len() as u16).to_be_bytes());
@@ -223,7 +244,7 @@ pub fn hkdf_expand_label(secret: &[u8; HASH_LEN], label: &str, context: &[u8], o
     n += 1;
     info[n..n + context.len()].copy_from_slice(context);
     n += context.len();
-    hkdf_expand(secret, &info[..n], out);
+    hkdf_expand(secret, &info[..n], out)
 }
 
 /// Derive-Secret(secret, label, transcript_hash) = HKDF-Expand-Label(secret,
@@ -235,7 +256,8 @@ pub fn derive_secret(
     transcript_hash: &[u8],
 ) -> [u8; HASH_LEN] {
     let mut out = [0u8; HASH_LEN]; // CodeQL reviewed false positive: output buffer is filled by hkdf_expand_label before use
-    hkdf_expand_label(secret, label, transcript_hash, &mut out);
+    let ok = hkdf_expand_label(secret, label, transcript_hash, &mut out);
+    debug_assert!(ok, "internal TLS label and context lengths are in range");
     out
 }
 
@@ -313,8 +335,9 @@ impl TrafficKeys {
             TLS_AES_128_GCM_SHA256 => 16,
             _ => KEY_LEN,
         };
-        hkdf_expand_label(secret, "key", &[], &mut key[..key_len]);
-        hkdf_expand_label(secret, "iv", &[], &mut iv);
+        let key_ok = hkdf_expand_label(secret, "key", &[], &mut key[..key_len]);
+        let iv_ok = hkdf_expand_label(secret, "iv", &[], &mut iv);
+        debug_assert!(key_ok && iv_ok, "internal TLS label and context lengths are in range");
         Self {
             key,
             iv,
@@ -338,7 +361,8 @@ impl TrafficKeys {
 /// finished_key = HKDF-Expand-Label(traffic_secret, "finished", "", Hash.len).
 pub fn finished_key(traffic_secret: &[u8; HASH_LEN]) -> [u8; HASH_LEN] {
     let mut out = [0u8; HASH_LEN];
-    hkdf_expand_label(traffic_secret, "finished", &[], &mut out);
+    let ok = hkdf_expand_label(traffic_secret, "finished", &[], &mut out);
+    debug_assert!(ok, "internal TLS label and context lengths are in range");
     out
 }
 
@@ -380,6 +404,11 @@ impl Default for Transcript {
 
 // --- Record layer (RFC 8446 5.2) ---------------------------------------------
 
+/// RFC 8446 TLSPlaintext.length limit.
+pub const MAX_PLAINTEXT_LEN: usize = 1 << 14;
+/// RFC 8446 TLSCiphertext.length limit (plaintext + type/padding + tag).
+pub const MAX_CIPHERTEXT_LEN: usize = (1 << 14) + 256;
+
 /// Encrypt one TLS 1.3 record. `plaintext` is the inner content (a handshake
 /// message or application data), `content_type` its real type. The full record
 /// (5-byte header + ciphertext + 16-byte tag) is written to `out`; returns its
@@ -390,8 +419,14 @@ pub fn seal_record(
     plaintext: &[u8],
     out: &mut [u8],
 ) -> Option<usize> {
+    if plaintext.len() > MAX_PLAINTEXT_LEN || keys.seq == u64::MAX {
+        return None;
+    }
     let inner_len = plaintext.len() + 1; // content || content_type (no padding)
     let cipher_len = inner_len + crypto::TAG_LEN;
+    if cipher_len > MAX_CIPHERTEXT_LEN {
+        return None;
+    }
     let total = 5 + cipher_len;
     if out.len() < total {
         return None;
@@ -417,7 +452,7 @@ pub fn seal_record(
         _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len]),
     };
     out[5 + inner_len..total].copy_from_slice(&tag);
-    keys.seq = keys.seq.wrapping_add(1);
+    keys.seq = keys.seq.checked_add(1)?;
     Some(total)
 }
 
@@ -429,7 +464,9 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
         return None;
     }
     let cipher_len = u16::from_be_bytes([record[3], record[4]]) as usize;
-    if 5 + cipher_len > record.len() || cipher_len < crypto::TAG_LEN + 1 {
+    if keys.seq == u64::MAX || cipher_len > MAX_CIPHERTEXT_LEN
+        || 5 + cipher_len > record.len() || cipher_len < crypto::TAG_LEN + 1
+    {
         return None;
     }
     let mut aad = [0u8; 5];
@@ -451,7 +488,7 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
     if !ok {
         return None;
     }
-    keys.seq = keys.seq.wrapping_add(1);
+    keys.seq = keys.seq.checked_add(1)?;
     // Strip trailing zero padding, then the one content-type byte.
     let mut end = inner_len;
     while end > 0 && record[5 + end - 1] == 0 {
@@ -917,7 +954,7 @@ mod tests {
             &hex("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")[..]
         );
         let mut okm = [0u8; 42];
-        hkdf_expand(&prk, &info, &mut okm);
+        assert!(hkdf_expand(&prk, &info, &mut okm));
         assert_eq!(
             &okm[..],
             &hex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")[..]
@@ -934,11 +971,28 @@ mod tests {
             &hex("19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04")[..]
         );
         let mut okm = [0u8; 42];
-        hkdf_expand(&prk, &[], &mut okm);
+        assert!(hkdf_expand(&prk, &[], &mut okm));
         assert_eq!(
             &okm[..],
             &hex("8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8")[..]
         );
+    }
+
+    #[test]
+    fn hkdf_length_fields_and_block_limit_are_enforced() {
+        let prk = hkdf_extract(&[], &[0x0bu8; 22]);
+        let mut out = [0u8; HASH_LEN];
+        let long_label = "x".repeat(250);
+        assert!(!hkdf_expand_label(&prk, &long_label, &[], &mut out));
+        assert!(out.iter().all(|&b| b == 0), "invalid label clears output");
+        let long_context = [0u8; 256];
+        assert!(!hkdf_expand_label(&prk, "key", &long_context, &mut out));
+        assert!(out.iter().all(|&b| b == 0), "invalid context clears output");
+        let mut max_out = [0u8; 255 * HASH_LEN];
+        assert!(hkdf_expand(&prk, &[], &mut max_out));
+        let mut too_long = [0u8; 255 * HASH_LEN + 1];
+        assert!(!hkdf_expand(&prk, &[], &mut too_long));
+        assert!(too_long.iter().all(|&b| b == 0), "over-limit output is cleared");
     }
 
     // The HKDF-Expand-Label info encoding must match RFC 8448's printed info for
@@ -1028,7 +1082,7 @@ mod tests {
         // key verbatim, proving the derivation even though Aurora's ChaCha suite
         // asks for 32 bytes.
         let mut aes_len_key = [0u8; 16];
-        hkdf_expand_label(&shs, "key", &[], &mut aes_len_key);
+        assert!(hkdf_expand_label(&shs, "key", &[], &mut aes_len_key));
         assert_eq!(
             &aes_len_key[..],
             &hex("3fce516009c21727d0f2e4e86ee403bc")[..],
@@ -1088,6 +1142,36 @@ mod tests {
             assert_eq!(wk.seq, 1);
             assert_eq!(rk.seq, 1);
         }
+    }
+
+    #[test]
+    fn record_limits_and_sequence_wrap_are_rejected() {
+        let secret = arr32("b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38");
+        let mut wk = TrafficKeys::from_secret(&secret, TLS_CHACHA20_POLY1305_SHA256);
+        let mut rk = TrafficKeys::from_secret(&secret, TLS_CHACHA20_POLY1305_SHA256);
+        let msg = b"limit";
+        let mut rec = [0u8; 128];
+        let n = seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).unwrap();
+        rk.seq = u64::MAX;
+        assert!(open_record(&mut rk, &mut rec[..n]).is_none(), "sequence must not wrap");
+        wk.seq = u64::MAX;
+        assert!(seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).is_none());
+        assert_eq!(wk.seq, u64::MAX, "rejected seal must not advance the sequence");
+        let mut wk = TrafficKeys::from_secret(&secret, TLS_AES_128_GCM_SHA256);
+        let mut at_limit = [0u8; 1 << 14];
+        let mut big_rec = [0u8; 5 + MAX_CIPHERTEXT_LEN];
+        let at_n = seal_record(&mut wk, CT_APPLICATION_DATA, &at_limit, &mut big_rec)
+            .expect("exactly TLSPlaintext limit is allowed");
+        let mut rk_limit = TrafficKeys::from_secret(&secret, TLS_AES_128_GCM_SHA256);
+        let (ct, plen) = open_record(&mut rk_limit, &mut big_rec[..at_n]).unwrap();
+        assert_eq!((ct, plen), (CT_APPLICATION_DATA, 1 << 14), "limit-sized record still opens");
+        let mut over_limit = [0u8; (1 << 14) + 1];
+        assert!(seal_record(&mut wk, CT_APPLICATION_DATA, &over_limit, &mut big_rec).is_none(), "one byte over TLSPlaintext limit");
+        let mut over_cipher = [0u8; 5 + MAX_CIPHERTEXT_LEN + 1];
+        over_cipher[0] = CT_APPLICATION_DATA;
+        over_cipher[1..3].copy_from_slice(&LEGACY_VERSION.to_be_bytes());
+        over_cipher[3..5].copy_from_slice(&((MAX_CIPHERTEXT_LEN + 1) as u16).to_be_bytes());
+        assert!(open_record(&mut rk, &mut over_cipher).is_none(), "ciphertext over RFC limit");
     }
 
     // Parse the exact ServerHello from RFC 8448 (section 3).

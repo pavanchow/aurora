@@ -45,6 +45,14 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
 7. **Low: `fetch-with` request bytes survived an overflow early return.** The
    fixed request writer now zeroes its buffer at overflow time, so every caller
    erases the partial Authorization header before returning.
+8. **Low: TLS record lengths and sequence numbers could wrap.** `seal_record`
+   now rejects plaintext over 2^14 bytes and ciphertext over 2^14+256, both
+   record APIs reject sequence u64::MAX before any crypto, and the receive
+   limit is the RFC ceiling. The dribble gate uses a still-valid-sized body.
+9. **Low: HKDF length fields were unchecked.** HKDF-Expand rejects outputs over
+   255 SHA-256 blocks (clearing the output), and Expand-Label rejects label,
+   context and output lengths that would truncate wire fields. RFC vectors and
+   boundary tests pass.
 
 ## Open findings
 
@@ -52,16 +60,11 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   selectable by a server. A cache/timing observer could in principle learn state
   bytes; no exploit was demonstrated. A constant-time implementation
   (AES/PMULL or bitslicing) or withdrawing AES-GCM would close it.
-- **Low: latent length/counter wrap guards are missing.** ChaCha20's block
-  counter, AES-GCM's inc32, and the TLS 64-bit sequence number use wrapping
-  arithmetic without enforcing RFC limits. Current caller lengths are small, but
-  the public helpers should reject over-limit operations before reuse.
-- **Low: TLS record length API is unchecked.** `seal_record` can wrap its
-  16-bit length field for a >~64 KiB plaintext, and the receive limit exceeds
-  the RFC 8446 ciphertext bound. Current callers are small.
-- **Low: HKDF length bounds are not enforced.** Current callers use fixed small
-  lengths; a future caller could wrap the 8-bit block counter or truncate a
-  label/context.
+- **Low: ChaCha20/AES-GCM primitive block counters remain unchecked.** The TLS
+  record length/sequence and HKDF guards are fixed above, but the lower-level
+  ChaCha20 and AES-GCM counter helpers still use wrapping arithmetic with no
+  RFC limit check. Current caller lengths are far below the limit; close these
+  by making the primitive seal APIs return failure at the block ceiling.
 - **Low: transient secret copies outside the netbuf wipe claim.** A follow-up
   pass wraps the identified HTTPS handshake copies in zeroizing guards, clears
   primitive keystream/tag-key/HMAC pad temporaries, and prevents hidden-input
@@ -87,8 +90,8 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   exponent bounds, ECDSA canonical DER and prior strict TLS length fixes hold.
 - Integration review found no transcript-binding, Finished/CertificateVerify
   ordering, downgrade, key-schedule, chain-order, expiry or name-check defect.
-- Host suite at this review revision: 259 tests. Full QEMU gate: 158 ok lines,
-  0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
+- Host suite after the bounds follow-up: 261 tests. Full QEMU gate: 158 ok
+  lines, 0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
 
 ## Limits
 

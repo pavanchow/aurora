@@ -986,8 +986,8 @@ rm -f "$COUT"
 
 # --- Slow-dribble receive-deadline gate --------------------------------------
 # A hostile TLS peer that accepts the connection, sends a record header claiming
-# a body just under TLS_REC_MAX, then dribbles that body ONE byte every ~50ms and
-# never completes the record. The record never completes, so HandshakeBudget is
+# a body just under the 16640-byte TLS ciphertext limit, then dribbles that body
+# ONE byte every ~50ms and never completes the record. The record never completes, so HandshakeBudget is
 # never charged, and tls_tcp_fill reports progress on every byte, so the idle
 # counter never trips. Before the fix this pinned the single core for 75s+ and
 # `fetch` never returned. The total per-fetch receive deadline (absolute, not
@@ -1002,12 +1002,13 @@ s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("127.0.0.1", port))
 s.listen(8)
-# A HANDSHAKE record header claiming a body just under TLS_REC_MAX (17408), then
-# the body one byte every 50ms, forever. The record never completes, so the
+# A HANDSHAKE record header claiming a valid-limit-adjacent body, then the
+# body one byte every 50ms, forever. It must still be below the 16640-byte
+# TLSCiphertext ceiling after the record-length guard was tightened. The record never completes, so the
 # handshake record/byte budget is never charged and the per-record idle counter
 # never trips (every byte looks like progress). Only an ABSOLUTE per-fetch
 # deadline can stop this.
-BODY = 17000
+BODY = 16000
 def handle(c):
     try:
         c.sendall(bytes([22, 0x03, 0x03, (BODY >> 8) & 0xff, BODY & 0xff]))

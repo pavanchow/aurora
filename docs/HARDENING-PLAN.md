@@ -262,9 +262,10 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High forgery found; P-384 ECDHE withdrawn, ECDSA DER limits,
       CertificateVerify/DER/Certificate framing and RSA-PSS leading-octet fixes,
       vault-history whitespace redaction and request-buffer zeroization fixed.
-    Remaining low findings (AES S-box timing, length/counter/HKDF guards,
-    local secret copies, sigalg offer mismatch, non-pathLen anchor constraints)
-    stay open in that report.
+    Follow-up fixes cover TLS record/sequence wraps and HKDF length fields.
+    Still open: AES S-box timing, primitive ChaCha/AES-GCM block counters,
+    sigalg offer mismatch, and non-pathLen anchor constraints; some secret-stack
+    limits remain in their dedicated review.
 
 - [x] Secret-lifecycle follow-up: zeroizing guard for HTTPS handshake stack
       copies, primitive keystream/Poly1305/HMAC temporary clears, AES key-copy
@@ -282,3 +283,9 @@ platform controls named above. The honest boundary is the measured one.
       default, and a two-worktree comparison script in CI. Same-host/same-toolchain
       artifacts match; cross-host reconstruction remains open (v0.4.4 ELF did not
       reproduce on macOS), recorded in docs/REPRODUCIBILITY.md.
+
+- [x] Enforce TLS 1.3 plaintext/ciphertext record ceilings, reject u64::MAX
+      sequence numbers before encryption/decryption, and check HKDF label,
+      context and 255-block output limits (clearing output on failure).
+- [ ] Primitive ChaCha20/AES-GCM block-counter ceilings still need checked
+      seal APIs; current callers are far below them.
