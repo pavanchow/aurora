@@ -18,6 +18,8 @@ default = []
 test-anchors = []
 # QEMU raspi4b: BCM2711 UART/GIC addresses, EL3 bootstrap, PM watchdog off.
 raspi4 = []
+# Real BCM2711 RNG200. QEMU raspi4b does not map this device.
+raspi4-rng200 = ["raspi4"]
 
 [profile.dev]
 panic = "abort"
