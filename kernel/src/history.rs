@@ -15,6 +15,17 @@ pub const HISTORY_CAP: usize = 128;
 /// cap; history deliberately keeps a small fixed amount.
 pub const HISTORY_MAX_LINE: usize = 256;
 
+/// True for the inline vault-put form only (`vault put <key> <value>`), allowing
+/// any whitespace. The dispatch uses `split_whitespace`, so a single-space prefix
+/// check would let `vault  put key secret` bypass history redaction.
+pub fn is_vault_put_inline(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    matches!(
+        (words.next(), words.next(), words.next(), words.next()),
+        (Some("vault"), Some("put"), Some(_), Some(_))
+    )
+}
+
 #[derive(Clone, Copy)]
 struct Entry {
     bytes: [u8; HISTORY_MAX_LINE],
@@ -235,4 +246,14 @@ mod tests {
             .iter()
             .all(|e| e.len == 0 && e.bytes.iter().all(|&b| b == 0)));
     }
+
+    #[test]
+    fn whitespace_does_not_bypass_vault_history_redaction() {
+        assert!(is_vault_put_inline("vault put api-key super-secret-value"));
+        assert!(is_vault_put_inline("  vault   put   api-key   super-secret-value"));
+        assert!(is_vault_put_inline("vault\tput\tapi-key\tsecret"));
+        assert!(!is_vault_put_inline("vault put api-key"));
+        assert!(!is_vault_put_inline("echo vault put x y"));
+    }
+
 }

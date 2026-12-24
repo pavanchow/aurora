@@ -72,6 +72,10 @@ impl<'a> ReqWriter<'a> {
         let remain = self.buf.len().saturating_sub(self.pos);
         if bytes.len() > remain {
             self.overflow = true;
+            // This buffer can hold a Bearer header for fetch-with. Erase every
+            // partial byte immediately, not only at the normal path's cleanup:
+            // callers can return early as soon as they see the overflow flag.
+            crate::zeroize::bytes(self.buf);
             return;
         }
         self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);

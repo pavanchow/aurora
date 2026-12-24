@@ -526,7 +526,6 @@ pub fn build_client_hello(
     random: &[u8; 32],
     session_id: &[u8; 32],
     x25519_pub: &[u8; 32],
-    p384_pub: &[u8; 97],
     sni_host: &str,
     out: &mut [u8],
 ) -> Option<usize> {
@@ -560,12 +559,13 @@ pub fn build_client_hello(
     c.u8(2);
     c.u16(TLS_VERSION_13);
 
-    // supported_groups (10): x25519 and secp384r1.
+    // supported_groups (10): x25519 only. P-384 ECDHE was removed after the
+    // independent review found its scalar path was variable-time; P-384 is
+    // retained for certificate-signature verification (which uses public data).
     c.u16(10);
-    c.u16(6);
     c.u16(4);
+    c.u16(2);
     c.u16(GROUP_X25519);
-    c.u16(GROUP_SECP384R1);
 
     // signature_algorithms (13): the schemes Aurora can verify.
     c.u16(13);
@@ -576,16 +576,13 @@ pub fn build_client_hello(
     c.u16(SIG_ECDSA_P384_SHA384);
     c.u16(SIG_RSA_PSS_RSAE_SHA256);
 
-    // key_share (51): x25519 + secp384r1 entries.
+    // key_share (51): x25519 only.
     c.u16(51);
-    c.u16(2 + (2 + 2 + 32) + (2 + 2 + 97));
-    c.u16((2 + 2 + 32) + (2 + 2 + 97)); // client_shares length
+    c.u16(2 + 36);
+    c.u16(36); // client_shares length
     c.u16(GROUP_X25519);
     c.u16(32);
     c.bytes(x25519_pub);
-    c.u16(GROUP_SECP384R1);
-    c.u16(97);
-    c.bytes(p384_pub);
 
     // server_name / SNI (0).
     let host = sni_host.as_bytes();
@@ -614,7 +611,6 @@ pub struct ServerHello {
     pub cipher_suite: u16,
     pub group: u16,
     pub server_pub: [u8; 32],
-    pub server_p384: [u8; 97],
 }
 
 /// Parse a ServerHello handshake message (including its 4-byte header). Requires
@@ -672,7 +668,6 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
     }
     let mut group = 0u16;
     let mut server_pub = [0u8; 32];
-    let mut server_p384 = [0u8; 97];
     let mut have_share = false;
     let mut supported_version = 0u16;
     let mut seen_exts = [0u16; 32];
@@ -708,9 +703,6 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
             if group == GROUP_X25519 && klen == 32 && edata.len() == 4 + 32 {
                 server_pub.copy_from_slice(&edata[4..4 + 32]);
                 have_share = true;
-            } else if group == GROUP_SECP384R1 && klen == 97 && edata.len() == 4 + 97 {
-                server_p384.copy_from_slice(&edata[4..4 + 97]);
-                have_share = true;
             } else {
                 return None;
             }
@@ -728,7 +720,7 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
             TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256
         )
         || !have_share
-        || (group != GROUP_X25519 && group != GROUP_SECP384R1)
+        || group != GROUP_X25519
     {
         return None;
     }
@@ -736,7 +728,6 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
         cipher_suite,
         group,
         server_pub,
-        server_p384,
     })
 }
 
@@ -871,7 +862,7 @@ pub fn parse_certificate_verify(msg: &[u8]) -> Option<(u16, &[u8])> {
     }
     let scheme = u16::from_be_bytes([msg[4], msg[5]]);
     let sig_len = u16::from_be_bytes([msg[6], msg[7]]) as usize;
-    if 8 + sig_len != msg.len() {
+    if 8 + sig_len != msg.len() || sig_len > 512 {
         return None;
     }
     let sig = msg.get(8..8 + sig_len)?;
@@ -1120,9 +1111,8 @@ mod tests {
         let random = [7u8; 32];
         let sid = [9u8; 32];
         let pubk = [0x42u8; 32];
-        let pub384 = [0x43u8; 97];
         let mut out = [0u8; 1024];
-        let n = build_client_hello(&random, &sid, &pubk, &pub384, "example.com", &mut out).unwrap();
+        let n = build_client_hello(&random, &sid, &pubk, "example.com", &mut out).unwrap();
         // Handshake header: type 1, length matches.
         assert_eq!(out[0], HS_CLIENT_HELLO);
         let body_len = ((out[1] as usize) << 16) | ((out[2] as usize) << 8) | out[3] as usize;
@@ -1269,6 +1259,13 @@ mod tests {
         assert_eq!(parse_certificate_verify(&cv), Some((0x12, &[0xaa][..])));
         cv.push(0);
         assert!(parse_certificate_verify(&cv).is_none());
+        let mut oversized_cv = vec![HS_CERTIFICATE_VERIFY, 0, 0, 0, 0, 0x12, 0x02, 0x01];
+        oversized_cv.extend_from_slice(&[0u8; 513]);
+        let cv_body_len = oversized_cv.len() - 4;
+        oversized_cv[1] = (cv_body_len >> 16) as u8;
+        oversized_cv[2] = (cv_body_len >> 8) as u8;
+        oversized_cv[3] = cv_body_len as u8;
+        assert!(parse_certificate_verify(&oversized_cv).is_none(), "signature >512 must not be truncated");
 
         let mut fin = Vec::new();
         fin.extend_from_slice(&[HS_FINISHED, 0, 0, 32]);

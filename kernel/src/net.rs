@@ -20,8 +20,8 @@
 //!
 //! Zero external crates. Polling only (no NIC IRQ). Cache maintenance is elided
 //! because QEMU TCG has no cache between the CPU and the emulated DMA; barriers
-//! order the ring updates. Limits: one TCP connection at a time, HTTP/1.1 only
-//! (no TLS/HTTPS), and no congestion control.
+//! order the ring updates. Limits: one TCP connection at a time, HTTP/1.1 only,
+//! and no congestion control.
 
 use core::ptr::{addr_of, addr_of_mut};
 use core::sync::atomic::{compiler_fence, Ordering};
@@ -167,11 +167,9 @@ pub enum CertLevel {
 #[repr(C, align(4096))]
 struct TlsSession {
     priv_key: [u8; 32],
-    p384_priv: [u8; 48],
     client_random: [u8; 32],
     session_id: [u8; 32],
     server_pub: [u8; 32],
-    server_p384: [u8; 97],
     ks: tls::KeySchedule,
     hs_order: tls::ServerHandshakeOrder,
     c_hs_secret: [u8; 32],
@@ -1084,8 +1082,9 @@ fn http_get(
 // --- TLS 1.3 client ----------------------------------------------------------
 //
 // A from-scratch TLS 1.3 client (RFC 8446), one connection at a time, offering
-// only TLS_CHACHA20_POLY1305_SHA256 with x25519 key exchange so it reuses the
-// in-tree ChaCha20-Poly1305 AEAD, SHA-256/HKDF, and x25519. The pure protocol
+// TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256 with x25519 key
+// exchange. P-384 ECDHE was withdrawn after review; P-384 remains only for
+// certificate-signature verification. The pure protocol
 // logic (key schedule, record framing, message parse/build) lives in `tls.rs`
 // and is host-tested against the RFC 8448 trace; this drives it over the TCP
 // client above. All session secrets live in the wiped `netbuf` region.
@@ -1373,7 +1372,7 @@ fn tls_process_handshake(
                     let ts = unsafe { &*nb_tls() };
                     if let Some((sc, s)) = tls::parse_certificate_verify(&ts.hs_buf[..msg_total]) {
                         scheme = sc;
-                        sig_len = core::cmp::min(s.len(), sig.len());
+                        sig_len = s.len(); // parse_certificate_verify rejects >512
                         sig[..sig_len].copy_from_slice(&s[..sig_len]);
                     }
                     leaf_rsa[..leaf_rsa_len].copy_from_slice(&ts.session.leaf_rsa[..leaf_rsa_len]);
@@ -1520,22 +1519,6 @@ fn https_get(
     let client_random = entropy::session_key();
     let session_id = entropy::session_key();
     let client_pub = x25519::x25519_base(&priv_key);
-    // TLS 1.3 allows a second key share in the same ClientHello. Generate a
-    // fresh P-384 scalar and its public point; the peer picks one group.
-    let mut p384_priv = [0u8; 48];
-    for _ in 0..8 {
-        let a = entropy::session_key();
-        let b = entropy::session_key();
-        let mut seed = [0u8; 64];
-        seed[..32].copy_from_slice(&a);
-        seed[32..].copy_from_slice(&b);
-        let d = crate::sha2::sha384(&seed);
-        if ecdsa_p384::scalar_valid(&d) {
-            p384_priv = d;
-            break;
-        }
-    }
-    let client_pub_p384 = ecdsa_p384::ecdh_public(&p384_priv)?;
     if !entropy::last_key_was_hardware() || entropy::fallback_count() != fallback_before {
         println!("[tls] refusing handshake: hardware RNG unavailable for at least one ephemeral key (timer-jitter fallback is not used for TLS)");
         return None;
@@ -1543,7 +1526,6 @@ fn https_get(
     {
         let s = unsafe { &mut (*nb()).tls.session };
         s.priv_key = priv_key;
-        s.p384_priv = p384_priv;
         s.client_random = client_random;
         s.session_id = session_id;
         s.ks = tls::KeySchedule::new();
@@ -1577,7 +1559,6 @@ fn https_get(
         &client_random,
         &session_id,
         &client_pub,
-        &client_pub_p384,
         host,
         &mut ch,
     )?;
@@ -1598,7 +1579,6 @@ fn https_get(
 
     // ServerHello (plaintext handshake record; skip any ChangeCipherSpec).
     let server_pub;
-    let server_p384;
     let suite;
     let group;
     loop {
@@ -1620,9 +1600,7 @@ fn https_get(
         ts.session.cipher_suite = sh.cipher_suite;
         ts.session.group = sh.group;
         ts.session.server_pub = sh.server_pub;
-        ts.session.server_p384 = sh.server_p384;
         server_pub = sh.server_pub;
-        server_p384 = sh.server_p384;
         suite = sh.cipher_suite;
         group = sh.group;
         break;
@@ -1638,10 +1616,6 @@ fn https_get(
             }
             ecdhe[..32].copy_from_slice(&shared);
             32
-        }
-        tls::GROUP_SECP384R1 => {
-            ecdhe = ecdsa_p384::ecdh_shared(&p384_priv, &server_p384)?;
-            48
         }
         _ => return None,
     };
@@ -1845,7 +1819,6 @@ fn print_tls_info() {
     };
     let group = match s.group {
         tls::GROUP_X25519 => "x25519",
-        tls::GROUP_SECP384R1 => "secp384r1",
         _ => "unknown",
     };
     println!("[tls] version: TLS 1.3");

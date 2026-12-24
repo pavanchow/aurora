@@ -154,6 +154,12 @@ pub fn verify_pss_sha256(pubkey_der: &[u8], msg: &[u8], sig: &[u8]) -> bool {
     if rsavp1(&n, &e, sig, k, &mut full).is_none() {
         return false;
     }
+    // RFC 8017 8.1.2 step 5: when modBits-1 is not a multiple of 8, any octets
+    // before the emLen-byte EM must be zero (I2OSP must be exact). RSA-2049 is
+    // the common case. Dropping them would accept a non-conformant signature.
+    if full[..k - em_len].iter().any(|&b| b != 0) {
+        return false;
+    }
     let em = &full[k - em_len..k];
     em_buf[..em_len].copy_from_slice(em);
     let em = &mut em_buf[..em_len];
@@ -275,6 +281,16 @@ mod tests {
     #[test]
     fn pss_good() {
         assert!(verify_pss_sha256(&hexb(PUB), &hexb(MSG), &hexb(PSS_SIG)));
+    }
+
+    #[test]
+    fn pss_2049_bit_leading_octet_is_checked() {
+        let pubk = include_bytes!("../../logic/testdata/pss2049_pub.der");
+        let low = include_bytes!("../../logic/testdata/pss2049_sig_low.der");
+        let high = include_bytes!("../../logic/testdata/pss2049_sig_hi.der");
+        let msg = b"aurora pss leading-byte probe";
+        assert!(verify_pss_sha256(pubk, msg, low));
+        assert!(!verify_pss_sha256(pubk, msg, high));
     }
 
     #[test]

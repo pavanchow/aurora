@@ -47,8 +47,8 @@ both a positive and a negative test.
       an unverified claim. Online OCSP would leak the visited host.
 - [x] Widen certificate-signature verifier coverage to P-384/SHA-384 and include
       P-384 anchors in the public bundle; P-384 CertificateVerify support is wired.
-- [x] Add TLS_AES_128_GCM_SHA256 with a QEMU gate. P-384 ECDHE is tracked in
-      section 5 and marked implemented below.
+- [x] Add TLS_AES_128_GCM_SHA256 with a QEMU gate. P-384 ECDHE was later withdrawn
+      after the independent crypto review found a variable-time scalar path.
 
 ## 3. Secret-use capability broker
 
@@ -106,7 +106,7 @@ both a positive and a negative test.
 - [ ] Multiple connections or nonblocking socket state, retransmission/RTO,
       receive-window handling and congestion control.
 - [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
-- [x] P-384 ECDHE key exchange (x25519 kept), with a QEMU server gate.
+- [ ] P-384 ECDHE key exchange: withdrawn after a variable-time scalar review; x25519 kept, P-384 signature verification retained.
 - [ ] Further cipher suites and key-exchange groups.
 - [ ] Post-quantum hybrid KEX (e.g. X25519MLKEM768) once its curve arithmetic
       and transcript code can be audited in the same style as X25519.
@@ -256,3 +256,12 @@ platform controls named above. The honest boundary is the measured one.
       scrubbed by both wipe paths. Any failure latches the source unavailable
       and zeroes the destination. The physical Pi run still selected RNG200;
       no physical fault injection was performed.
+
+- [x] Independent three-pass read-only cryptographic review (symmetric,
+      asymmetric, TLS integration) recorded in docs/CRYPTO-REVIEW-v0.4.4.md:
+      no Critical/High forgery found; P-384 ECDHE withdrawn, ECDSA DER limits,
+      CertificateVerify/DER/Certificate framing and RSA-PSS leading-octet fixes,
+      vault-history whitespace redaction and request-buffer zeroization fixed.
+    Remaining low findings (AES S-box timing, length/counter/HKDF guards,
+    local secret copies, sigalg offer mismatch, non-pathLen anchor constraints)
+    stay open in that report.
