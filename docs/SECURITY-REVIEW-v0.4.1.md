@@ -116,6 +116,13 @@ hardware claim.
     presents the anchor root. The generated bundle has two constrained anchors
     (NetLock Arany, pathLen=4; Firmaprofesional, pathLen=1).
 
+17. **Low: container smoke tested a different build from the pushed digest.**
+    The build job now exports its digest and the smoke job has `needs: build`.
+    On push/tag runs it anonymously pulls that exact digest, verifies the
+    `RepoDigests` reference, and boots the scripted linux/amd64 session on it.
+    Pull-request runs still build and smoke a local candidate because there is
+    no pushed digest.
+
 ## Open findings and limits
 
 - **Medium: an unattested release window existed for v0.4.1.** The recipe
@@ -124,8 +131,6 @@ hardware claim.
   assets were recreated at 16:18:26Z. `docs/RELEASING.md` now creates and
   publishes an asset-free draft and lets CI build/attest into it; no local
   asset is uploaded. It still needs review while performing the next release.
-- **Low: container smoke tests a different build from the pushed digest.** The
-  build job does not export its digest; the smoke job rebuilds with `load:true`.
 - **Low: the release workflow uses the moving `stable` Rust channel** while the
   container pins rust 1.100.1; the release SBOM does not record compiler
   identity.
