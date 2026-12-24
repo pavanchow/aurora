@@ -11,6 +11,9 @@
 - Pin the release workflow to Rust 1.101.0 (the compiler in the v0.4.3 release
   log) instead of moving `stable`, and record the exact rustc/cargo versions in
   the SBOM root properties.
+- Add a 3 MiB cache-pressure wipe probe to the boot amnesia proof: thrash the
+  data cache, wipe, discard the cache lines without clean, then scan. 551 -> 0
+  sentinel occurrences in QEMU and on the physical Pi 4B selftest.
 
 ## [0.4.3] - 2026-12-24
 

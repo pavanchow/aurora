@@ -104,6 +104,16 @@ lines, uptime and `[shutdown] powering off (exit code 0)`, with no FAIL or
 panic marker. The final v0.4.3 run took 18 s to return to Linux. Both session starts reported
 `[entropy] source: RNG200 (BCM2711 hardware RNG)`.
 
+**Cache-pressure wipe probe (same physical build).** The boot selftest now
+allocates a 3 MiB heap buffer, plants the sentinel, scans it, and then dirties
+and reads every byte of the buffer twice to force the 1 MiB L2 out. After the
+wipe it discards the zeroed cache lines with `dc ivac` (without cleaning), so the
+following scan must read RAM: it reports 551 pre-wipe sentinel occurrences and
+0 afterwards across 38,797,312 bytes, then `[amnesia] PASS` and exit code 0.
+The [cache-pressure transcript](raspi4-cachepressure.log) records the result.
+The 3 MiB figure is larger than the Pi 4's per-cluster L2; it is a stress test,
+not a cache-coherence proof for other implementations.
+
 The tryboot configuration is a copy of `config.txt` with:
 
 ```
@@ -182,9 +192,10 @@ PM block. It runs in the boot-test CI job.
   are not part of the raspi4 smoke test.
 - There is no verified Boot ROM, fuse anchor, secure boot, SMMU or attestation
   chain; those remain hardware-rooted security work.
-- The physical selftest did not exercise networking, RTC dates, SMP, SMMU,
-  secure boot or attestation; there is no independent full-RAM canary scan on
-  the board yet. QEMU remains the default CI target.
+- The physical selftest exercises a cache-pressure wipe but not networking, RTC
+  dates, SMP, SMMU, secure boot or attestation; there is no independent full-RAM
+  canary scan or power-cut test on the board yet. QEMU remains the default CI
+  target.
 
 The first named-board boot now passes the headless selftest on silicon. "Real
 ARM64 hardware support" remains experimental until the omitted subsystems and a

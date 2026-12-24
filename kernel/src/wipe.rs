@@ -79,6 +79,20 @@ fn clean_invalidate(start: usize, end: usize) {
     unsafe { core::arch::asm!("dsb ish", "isb", options(nostack)) };
 }
 
+/// Drop the data-cache lines for `[start, end)` without writing them back.
+/// Used only by the post-wipe cache-pressure proof after `clean_invalidate`
+/// has already pushed zeros to RAM. If a range were not genuinely scrubbed,
+/// this exposes the old physical bytes instead of a cached zero line.
+pub fn discard_dcache_for_proof(start: usize, end: usize) {
+    const LINE: usize = 64;
+    let mut p = start & !(LINE - 1);
+    while p < end {
+        unsafe { core::arch::asm!("dc ivac, {}", in(reg) p, options(nostack)) };
+        p += LINE;
+    }
+    unsafe { core::arch::asm!("dsb ish", "isb", options(nostack)) };
+}
+
 pub struct WipeReport {
     pub bytes: usize,
     pub cycles: u64,

@@ -108,10 +108,12 @@ board is a cleaner target. The board port must replace or parameterise:
 Acceptance tests must run on the board: timer preemption, EL0 faults, invalid
 user pointers, the per-task address-space proof, a real RTC date rejection, the
 wipe under cache pressure, and a physical power-cut test on the scrub state
-machine. The experimental **raspi4** target now has both a QEMU raspi4b path and a first
-physical Raspberry Pi 4B boot (headless selftest with RNG200) recorded in
-[BOARD-PORT.md](BOARD-PORT.md). It has no RTC or network model, no SMP, SMMU or
-secure boot; the physical result does not change those hardware-rooted rows.
+machine. The experimental **raspi4** target now has both a QEMU raspi4b path and a
+first physical Raspberry Pi 4B boot (headless selftest with RNG200) recorded in
+[BOARD-PORT.md](BOARD-PORT.md). Its cache-pressure probe passed on that board:
+3 MiB of cache thrash, wipe, cleanless cache discard, sentinel 551 -> 0. It has
+no RTC or network model, no SMP, SMMU or secure boot; physical full-RAM scan and
+power-cut testing remain open.
 
 ## SMP
 
@@ -164,6 +166,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
 | Remote attestation | not implemented; needs hardware root of trust |
 | Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network/SMP, no secure boot/SMMU/attestation |
+| Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |
 | SMP | not implemented; secondary cores parked |
 | Post-quantum hybrid key exchange | not implemented |
 
