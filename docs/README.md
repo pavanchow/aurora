@@ -12,6 +12,7 @@ This index points to the v0.4.0 architecture, design, security and test records.
 | [Boot transcript](boot-test.log) | raw QEMU gate output |
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |
+| [v0.4.0 security review](SECURITY-REVIEW-v0.4.md) | independent PhD-level review and resolution |
 | [Code scanning triage](CODE-SCANNING.md) | 23 CodeQL findings reviewed and dismissed |
 | [Physical memory](PHYSICAL-MEMORY.md) | QEMU full-RAM canary test and its limits |
 | [Releasing](RELEASING.md) | draft-first release checklist and artifact upload |

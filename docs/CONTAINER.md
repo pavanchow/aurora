@@ -148,7 +148,7 @@ visibility to Public; an anonymous `docker run` will not pull it before that.
 - Networking is QEMU user-mode NAT only: the guest is 10.0.2.15, its gateway
   is 10.0.2.2 and DNS is 10.0.2.3. The guest can make outbound connections,
   but there is no published port into it.
-- Semihosting is enabled because Aurora's shutdown path uses `SYS_EXIT`;
-  the guest is the same kernel and shell you get from `scripts/demo.sh`.
+- QEMU semihosting is disabled. Shutdown uses PSCI `SYSTEM_OFF` over HVC.
+  The guest is the same kernel and shell you get from `scripts/demo.sh`.
 - This is the default build. The test anchors and the test root are absent,
   so commands that rely on the test PKI will fail; this is intentional.
