@@ -243,3 +243,8 @@ platform controls named above. The honest boundary is the measured one.
       than the Pi 4 L2, wipe, then explicitly discard cache lines without clean
       and rescan. Sentinel 551 -> 0 in QEMU and on physical Pi 4B. The physical
       full-RAM and power-cut oracles remain open.
+
+- [x] Post-reset physical full-RAM scan: system-RAM ranges from /proc/iomem
+      (8,442,081,280 bytes) scanned by a lab module after a fresh cache-pressure
+      selftest reset to Linux; 0 sentinel matches, positive control 3.
+- [ ] Immediate post-wipe physical oracle and physical power-cut acceptance test.

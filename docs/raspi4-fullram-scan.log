@@ -1,0 +1,11 @@
+# Physical Pi 4B post-reset full-RAM scan, 2026-12-24.
+# After a cache-pressure selftest wipe and warm reset, Linux booted. The reserved
+# log was cleared, page caches dropped, and the scanner loaded once for all five
+# top-level System RAM ranges from /proc/iomem (end-exclusive, page-aligned).
+[   23.437352] aurora_scan: ranges=5 scanned=8442081280 matches=0 reported=0 skipped_needle_pages=1
+# Positive control: a separate loaded module carrying the sentinel then scanned
+# with the same code. It found matches, so the zero scan is not vacuous.
+[   55.830927] aurora_scan: match phys=0x00000000436eb04c page_offset=0x4c
+[   56.029593] aurora_scan: match phys=0x00000000671fa04c page_offset=0x4c
+[   56.862389] aurora_scan: match phys=0x0000000124fb1105 page_offset=0x105
+[   57.786599] aurora_scan: ranges=5 scanned=8442081280 matches=3 reported=3 skipped_needle_pages=1

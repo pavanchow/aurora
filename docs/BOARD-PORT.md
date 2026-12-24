@@ -145,6 +145,17 @@ after the bootlog header returned to Linux after 32 s without manual action.
 QEMU CI keeps its raspi4 and raspi4-bootlog,raspi4-selftest runs; RNG200 and
 the early watchdog stay out because QEMU does not model RNG200 and its PM model
 treats a full reset as immediate.
+
+**Post-reset full-RAM residue scan.** After the selftest wipe reset the board to
+Linux, the reserved log was cleared, page caches dropped, and a lab kernel module
+scanned all five top-level System RAM ranges (8,442,081,280 bytes) for the
+amnesia sentinel: 0 matches. A positive control module containing the sentinel
+gave 3 matches with the same scanner, and the scanner skips its one decoded
+needle page. This is a post-reset scan, not an immediate post-wipe oracle: Linux
+had already booted. See [PHYSICAL-MEMORY.md](PHYSICAL-MEMORY.md) for the full
+record and [raspi4-fullram-scan.log](raspi4-fullram-scan.log) for the filtered
+output.
+
 ## QEMU raspi4b target (`raspi4` feature)
 
 QEMU's BCM2711 `raspi4b` machine requires `-m 2048`. Building the kernel with

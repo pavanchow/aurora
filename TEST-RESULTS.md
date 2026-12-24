@@ -75,6 +75,12 @@ again. QEMU and the physical Pi 4B both report 551 pre-wipe occurrences and 0
 post-wipe (`cache-pressure PASS`). The physical transcript is
 [raspi4-cachepressure.log](docs/raspi4-cachepressure.log).
 
+After a fresh selftest reset to Linux, a lab module scanned the five top-level
+System RAM ranges (8,442,081,280 bytes) for the sentinel: 0 matches. A positive
+control module carrying the sentinel gave 3 matches with the same scanner. This
+is a post-reset scan, not an immediate post-wipe oracle; see
+[docs/PHYSICAL-MEMORY.md](docs/PHYSICAL-MEMORY.md).
+
 ## Physical Raspberry Pi 4B (2026-12-24)
 
 A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.3
