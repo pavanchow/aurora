@@ -410,7 +410,9 @@ pub fn seal_record(
         TLS_AES_128_GCM_SHA256 => {
             let mut k = [0u8; 16];
             k.copy_from_slice(&keys.key[..16]);
-            crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len])
+            let tag = crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len]);
+            crate::zeroize::bytes(&mut k);
+            tag
         }
         _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len]),
     };
@@ -440,7 +442,9 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
         TLS_AES_128_GCM_SHA256 => {
             let mut k = [0u8; 16];
             k.copy_from_slice(&keys.key[..16]);
-            crate::aes_gcm::open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag)
+            let ok = crate::aes_gcm::open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
+            crate::zeroize::bytes(&mut k);
+            ok
         }
         _ => crypto::aead_open(&keys.key, &nonce, &aad, &mut record[5..5 + inner_len], &tag),
     };

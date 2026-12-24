@@ -62,11 +62,11 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
 - **Low: HKDF length bounds are not enforced.** Current callers use fixed small
   lengths; a future caller could wrap the 8-bit block counter or truncate a
   label/context.
-- **Low: transient secret copies remain outside the netbuf wipe claim.**
-  Several `https_get`/handshake locals (ECDHE scalar/shared values, traffic
-  secret copies, hidden-input Vec reallocations) are not zeroized immediately.
-  The later free-stack wipe covers them; this is a lifetime/claim issue, not a
-  post-wipe residue finding.
+- **Low: transient secret copies outside the netbuf wipe claim.** A follow-up
+  pass wraps the identified HTTPS handshake copies in zeroizing guards, clears
+  primitive keystream/tag-key/HMAC pad temporaries, and prevents hidden-input
+  Vec reallocations; the live stack above SP and some hash state objects remain
+  outside the guarantee. See [SECRET-LIFECYCLE-REVIEW-v0.4.4.md](SECRET-LIFECYCLE-REVIEW-v0.4.4.md).
 - **Low: signature_algorithms does not advertise RSA-PKCS1-SHA256** for
   certificate signatures while `verify_cert_sig` accepts it. That is a policy
   inconsistency (no authentication bypass), to be fixed with
@@ -93,7 +93,7 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
 ## Limits
 
 No formal verification, no remote timing exploit, no hardware fault injection.
-The AES table finding and the remaining length/secret-lifetime findings above are
-not claimed fixed. This review is not a substitute for an external human audit
+The AES table finding and the remaining length-bound findings above are not
+claimed fixed; the secret-lifecycle follow-up has its own fixed/residual record. This review is not a substitute for an external human audit
 and does not change the documented hardware-security limits (no secure boot,
 SMMU, hardware attestation, RTC or physical full-RAM/power-cut oracle).

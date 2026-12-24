@@ -261,6 +261,9 @@ impl HmacSha256 {
         inner.update(&ipad);
         let mut outer = Sha256::new();
         outer.update(&opad);
+        crate::zeroize::bytes(&mut block);
+        crate::zeroize::bytes(&mut ipad);
+        crate::zeroize::bytes(&mut opad);
         Self { inner, outer }
     }
 

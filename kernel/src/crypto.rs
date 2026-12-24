@@ -97,6 +97,7 @@ pub fn chacha20_xor(key: &[u8; KEY_LEN], counter: u32, nonce: &[u8; NONCE_LEN], 
         off += n;
         ctr = ctr.wrapping_add(1);
     }
+    crate::zeroize::bytes(&mut block);
 }
 
 // --- Poly1305 (RFC 8439 section 2.5) -----------------------------------------
@@ -323,6 +324,7 @@ fn poly_key(key: &[u8; KEY_LEN], nonce: &[u8; NONCE_LEN]) -> [u8; 32] {
     chacha20_block(key, 0, nonce, &mut block);
     let mut k = [0u8; 32];
     k.copy_from_slice(&block[..32]);
+    crate::zeroize::bytes(&mut block);
     k
 }
 
@@ -350,9 +352,11 @@ pub fn aead_seal(
     aad: &[u8],
     buf: &mut [u8],
 ) -> [u8; TAG_LEN] {
-    let otk = poly_key(key, nonce);
+    let mut otk = poly_key(key, nonce);
     chacha20_xor(key, 1, nonce, buf);
-    tag_over(&otk, aad, buf)
+    let tag = tag_over(&otk, aad, buf);
+    crate::zeroize::bytes(&mut otk);
+    tag
 }
 
 /// Verify `tag` and, if it matches, decrypt `buf` in place. Returns false and
@@ -364,13 +368,15 @@ pub fn aead_open(
     buf: &mut [u8],
     tag: &[u8; TAG_LEN],
 ) -> bool {
-    let otk = poly_key(key, nonce);
-    let expect = tag_over(&otk, aad, buf);
+    let mut otk = poly_key(key, nonce);
+    let mut expect = tag_over(&otk, aad, buf);
     // Constant-time compare.
     let mut diff = 0u8;
     for i in 0..TAG_LEN {
         diff |= expect[i] ^ tag[i];
     }
+    crate::zeroize::bytes(&mut otk);
+    crate::zeroize::bytes(&mut expect);
     if diff != 0 {
         return false;
     }
