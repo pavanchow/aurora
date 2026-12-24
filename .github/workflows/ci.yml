@@ -44,5 +44,5 @@ jobs:
       - name: One-command demo smoke test (default build)
         run: |
           ./scripts/demo.sh > /tmp/aurora-demo.log
-          grep -q '-> 42' /tmp/aurora-demo.log
+          grep -q -- '-> 42' /tmp/aurora-demo.log
           grep -q '\[shutdown\] powering off' /tmp/aurora-demo.log
