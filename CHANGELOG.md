@@ -6,7 +6,10 @@ Cryptographic review follow-up: withdraw secp384r1 ECDHE (variable-time scalar)
 while keeping P-384 signature verification; cap ECDSA DER integer sizes; reject
 oversized CertificateVerify signatures and malformed Certificate framing; check
 the RSA-PSS leading octet for modBits≡1 mod 8; tokenize vault-put history
-redaction; zero the request buffer on overflow. 259 host tests.
+redaction; zero the request buffer on overflow. Secret-lifecycle follow-up adds a
+zeroizing stack guard for HTTPS handshake copies, clears primitive keystream /
+Poly1305 / HMAC temporaries, and prevents hidden-input Vec reallocations.
+259 host tests.
 
 ## [0.4.4] - 2026-12-24
 

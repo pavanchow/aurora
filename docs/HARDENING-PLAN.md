@@ -265,3 +265,9 @@ platform controls named above. The honest boundary is the measured one.
     Remaining low findings (AES S-box timing, length/counter/HKDF guards,
     local secret copies, sigalg offer mismatch, non-pathLen anchor constraints)
     stay open in that report.
+
+- [x] Secret-lifecycle follow-up: zeroizing guard for HTTPS handshake stack
+      copies, primitive keystream/Poly1305/HMAC temporary clears, AES key-copy
+      clears, and preallocated hidden-input Vec. Live stack above SP and some
+      hash state objects remain outside the guarantee (documented in
+      docs/SECRET-LIFECYCLE-REVIEW-v0.4.4.md).

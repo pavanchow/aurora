@@ -118,7 +118,9 @@ pub(super) fn read_line(history: &History) -> String {
 /// no history, cursor redraw, or terminal echo of the value. Used by the
 /// `vault put <key>` form so Docker/host serial logs do not capture plaintext.
 pub(super) fn read_hidden() -> Vec<u8> {
-    let mut buf: Vec<u8> = Vec::new();
+    // Reserve the maximum once so the Vec never reallocates and leaves a
+    // secret prefix in a freed heap chunk. Callers zero the final buffer.
+    let mut buf: Vec<u8> = Vec::with_capacity(MAX_LINE);
     loop {
         let c = uart::getc();
         match c {

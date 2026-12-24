@@ -1459,7 +1459,10 @@ fn tls_process_handshake(
                         vd_len = core::cmp::min(v.len(), 32);
                         vd[..vd_len].copy_from_slice(&v[..vd_len]);
                     }
-                    (ts.session.transcript.hash(), ts.session.s_hs_secret)
+                    (
+                        ts.session.transcript.hash(),
+                        crate::zeroize::Zeroizing::new(ts.session.s_hs_secret),
+                    )
                 };
                 let expect = tls::finished_verify_data(&s_secret, &th_before);
                 let mut diff = 0u8;
@@ -1515,7 +1518,7 @@ fn https_get(
 ) -> Option<(u16, usize, usize)> {
     // Fresh ephemeral key material, all resident in the wiped netbuf session.
     let fallback_before = entropy::fallback_count();
-    let priv_key = entropy::session_key();
+    let priv_key = crate::zeroize::Zeroizing::new(entropy::session_key());
     let client_random = entropy::session_key();
     let session_id = entropy::session_key();
     let client_pub = x25519::x25519_base(&priv_key);
@@ -1525,7 +1528,7 @@ fn https_get(
     }
     {
         let s = unsafe { &mut (*nb()).tls.session };
-        s.priv_key = priv_key;
+        s.priv_key = *priv_key;
         s.client_random = client_random;
         s.session_id = session_id;
         s.ks = tls::KeySchedule::new();
@@ -1607,7 +1610,7 @@ fn https_get(
     }
 
     // Handshake secrets from the ECDHE shared value and the CH..SH transcript.
-    let mut ecdhe = [0u8; 48];
+    let mut ecdhe = crate::zeroize::Zeroizing::new([0u8; 48]);
     let ecdhe_len = match group {
         tls::GROUP_X25519 => {
             let shared = x25519::x25519(&priv_key, &server_pub);
@@ -1682,8 +1685,8 @@ fn https_get(
         let s = unsafe { &mut (*nb()).tls.session };
         s.ks.derive_master();
         th_sfin = s.transcript.hash();
-        let cap = s.ks.client_ap_traffic(&th_sfin);
-        let sap = s.ks.server_ap_traffic(&th_sfin);
+        let cap = crate::zeroize::Zeroizing::new(s.ks.client_ap_traffic(&th_sfin));
+        let sap = crate::zeroize::Zeroizing::new(s.ks.server_ap_traffic(&th_sfin));
         s.c_ap = TrafficKeys::from_secret(&cap, suite);
         s.s_ap = TrafficKeys::from_secret(&sap, suite);
     }
@@ -1699,7 +1702,7 @@ fn https_get(
     flight[..6].copy_from_slice(&[tls::CT_CHANGE_CIPHER_SPEC, 0x03, 0x03, 0x00, 0x01, 0x01]);
     flen += 6;
     {
-        let c_secret = unsafe { (*nb()).tls.session.c_hs_secret };
+        let c_secret = crate::zeroize::Zeroizing::new(unsafe { (*nb()).tls.session.c_hs_secret });
         let vd = tls::finished_verify_data(&c_secret, &th_sfin);
         let mut fin_msg = [0u8; 4 + 32];
         fin_msg[0] = tls::HS_FINISHED;
