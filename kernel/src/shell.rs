@@ -5,12 +5,16 @@
 //! scripted boot demo, so the commands are exercised either way.
 
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use crate::history::History;
 use crate::runqueue::{State, MAX_TASKS};
 use crate::sync::SpinLock;
-use crate::{mem, persistence, print, println, sched, session, syscall, timer, uart, wipe};
+use crate::{mem, persistence, print, println, sched, session, syscall, timer, wipe};
+
+mod editor;
+mod vault;
+
+use editor::{read_line, PROMPT};
 
 /// The live shell history belongs to the kernel, not to the stack, so every
 /// wipe can scrub it and history entries never live on the heap.
@@ -53,21 +57,6 @@ fn decode_hex(s: &str, out: &mut [u8]) -> Option<usize> {
     Some(b.len() / 2)
 }
 
-/// Extract the value part of `vault put <key> <value...>`, i.e. everything after
-/// the key token. Returns "" if the line is malformed.
-fn value_after<'a>(line: &'a str, key: &str) -> &'a str {
-    let after_put = match line.trim().strip_prefix("vault") {
-        Some(r) => match r.trim_start().strip_prefix("put") {
-            Some(s) => s.trim_start(),
-            None => return "",
-        },
-        None => return "",
-    };
-    match after_put.strip_prefix(key) {
-        Some(rest) => rest.trim_start(),
-        None => "",
-    }
-}
 
 fn state_name(s: State) -> &'static str {
     match s {
@@ -222,61 +211,7 @@ pub fn exec(line: &str) -> bool {
                 syscall::sys_compute(rest);
             }
         }
-        "vault" => match parts.next() {
-            Some("put") => {
-                if let Some(key) = parts.next() {
-                    let val = value_after(line, key);
-                    if val.is_empty() {
-                        println!("usage: vault put <key> <value>");
-                    } else {
-                        session::vault_put(key, val.as_bytes());
-                    }
-                } else {
-                    println!("usage: vault put <key> <value>");
-                }
-            }
-            Some("get") => match parts.next() {
-                Some(key) => {
-                    session::vault_get(key);
-                }
-                None => println!("usage: vault get <key>"),
-            },
-            Some("list") => session::vault_list(),
-            Some("grant") => {
-                let key = parts.next();
-                let dest = parts.next();
-                match (key, dest, parts.next()) {
-                    (Some(key), Some(dest), None) => {
-                        if let Some((host, port)) = split_host_port(dest) {
-                            if session::grant_secret_use(key, host, port) {
-                                println!(
-                                    "[broker] granted '{}' for https://{}:{}",
-                                    key, host, port
-                                );
-                            } else {
-                                println!("[broker] grant failed: secret missing, invalid host, or grant table full");
-                            }
-                        } else {
-                            println!("[broker] grant failed: host[:port] is invalid");
-                        }
-                    }
-                    _ => {
-                        println!("usage: vault grant <key> <host[:port]>");
-                    }
-                }
-            }
-            Some("revoke") => match parts.next() {
-                Some(key) if parts.next().is_none() => {
-                    if session::revoke_secret_use(key) {
-                        println!("[broker] revoked '{}'", key);
-                    } else {
-                        println!("[broker] no grant for '{}'", key);
-                    }
-                }
-                _ => println!("usage: vault revoke <key>"),
-            },
-            _ => println!("usage: vault put|get|list|grant|revoke ..."),
-        },
+        "vault" => vault::run(line, &mut parts),
         "cap" => match parts.next() {
             Some("net") => {
                 let sub = parts.next();
@@ -424,113 +359,6 @@ pub fn exec(line: &str) -> bool {
         }
     }
     true
-}
-
-const PROMPT: &str = "aurora> ";
-const MAX_LINE: usize = 4096;
-
-/// Redraw the whole prompt line and reposition the cursor. Used for edits that
-/// change the middle of the line and for history recall.
-fn redraw(buf: &[u8], cursor: usize) {
-    let s = core::str::from_utf8(buf).unwrap_or("");
-    // Return to column 0, erase the line, reprint prompt + content.
-    print!("\r\x1b[K{}{}", PROMPT, s);
-    // Reposition: back to column 0, then forward past the prompt and cursor.
-    let col = PROMPT.len() + cursor;
-    print!("\r");
-    if col > 0 {
-        print!("\x1b[{}C", col);
-    }
-}
-
-/// Read one edited line from the UART with history support. The prompt is
-/// already printed by the caller.
-fn read_line(history: &History) -> String {
-    let mut buf: Vec<u8> = Vec::new();
-    let mut cursor: usize = 0;
-    let mut hist_idx: Option<usize> = None;
-    loop {
-        let c = uart::getc();
-        match c {
-            b'\r' | b'\n' => {
-                println!();
-                break;
-            }
-            0x7f | 0x08 => {
-                if cursor > 0 {
-                    buf.remove(cursor - 1);
-                    cursor -= 1;
-                    redraw(&buf, cursor);
-                }
-            }
-            0x1b => {
-                if uart::getc() == b'[' {
-                    match uart::getc() {
-                        b'A' => {
-                            if !history.is_empty() {
-                                let idx = match hist_idx {
-                                    None => history.len() - 1,
-                                    Some(0) => 0,
-                                    Some(i) => i - 1,
-                                };
-                                hist_idx = Some(idx);
-                                buf = history.get(idx).unwrap_or("").as_bytes().to_vec();
-                                cursor = buf.len();
-                                redraw(&buf, cursor);
-                            }
-                        }
-                        b'B' => match hist_idx {
-                            Some(i) if i + 1 < history.len() => {
-                                hist_idx = Some(i + 1);
-                                buf = history.get(i + 1).unwrap_or("").as_bytes().to_vec();
-                                cursor = buf.len();
-                                redraw(&buf, cursor);
-                            }
-                            Some(_) => {
-                                hist_idx = None;
-                                buf.clear();
-                                cursor = 0;
-                                redraw(&buf, cursor);
-                            }
-                            None => {}
-                        },
-                        b'C' => {
-                            if cursor < buf.len() {
-                                cursor += 1;
-                                print!("\x1b[C");
-                            }
-                        }
-                        b'D' => {
-                            if cursor > 0 {
-                                cursor -= 1;
-                                print!("\x1b[D");
-                            }
-                        }
-                        b'3' => {
-                            let _ = uart::getc(); // consume the trailing '~'
-                            if cursor < buf.len() {
-                                buf.remove(cursor);
-                                redraw(&buf, cursor);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            c if (0x20..0x7f).contains(&c) && buf.len() < MAX_LINE => {
-                buf.insert(cursor, c);
-                cursor += 1;
-                if cursor == buf.len() {
-                    let one = [c];
-                    print!("{}", core::str::from_utf8(&one).unwrap_or("?"));
-                } else {
-                    redraw(&buf, cursor);
-                }
-            }
-            _ => {}
-        }
-    }
-    String::from_utf8_lossy(&buf).into_owned()
 }
 
 /// Interactive read-eval-print loop over the UART. Exits on the `exit` command.

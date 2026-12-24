@@ -36,6 +36,8 @@ use crate::{
     x509, zeroize,
 };
 
+mod http;
+
 // virtio-mmio on QEMU virt: 32 slots, 0x200 bytes apart, from 0x0a00_0000.
 const MMIO_BASE: usize = 0x0a00_0000;
 const MMIO_STRIDE: usize = 0x200;
@@ -975,7 +977,7 @@ fn http_get(
     // Build the request. HTTP/1.1 with an explicit close: the server writes the
     // whole body then FINs, which is our clean end-of-body signal.
     let mut req = [0u8; 512];
-    let mut w = ReqWriter::new(&mut req);
+    let mut w = http::ReqWriter::new(&mut req);
     w.put(b"GET ");
     w.put(path.as_bytes());
     w.put(b" HTTP/1.1\r\nHost: ");
@@ -1059,7 +1061,7 @@ fn http_get(
     let _ = got_fin;
     tcp_close(&mut t, &mut budget);
 
-    finish_http_response(total, false)
+    http::finish_http_response(total, false)
 }
 
 // --- TLS 1.3 client ----------------------------------------------------------
@@ -1708,7 +1710,7 @@ fn https_get(
         flen += tls::seal_record(k, tls::CT_HANDSHAKE, &fin_msg, &mut flight[flen..])?;
     }
     let mut req = [0u8; 512];
-    let mut w = ReqWriter::new(&mut req);
+    let mut w = http::ReqWriter::new(&mut req);
     w.put(b"GET ");
     w.put(path.as_bytes());
     w.put(b" HTTP/1.1\r\nHost: ");
@@ -1785,52 +1787,7 @@ fn https_get(
 
     tcp_close(&mut t, &mut deadline);
 
-    finish_http_response(total_body, saw_close_notify)
-}
-
-/// Parse the complete response, decoding an HTTP/1.1 chunked body in place when
-/// `Transfer-Encoding: chunked` is present. The returned total reflects the
-/// decoded body length.
-fn finish_http_response(total: usize, saw_close_notify: bool) -> Option<(u16, usize, usize)> {
-    let (status, body_off, chunked, declared_len) = {
-        let resp = unsafe { &(&(*nb()).body)[..total] };
-        let (status, body_off) = proto::parse_http_response(resp)?;
-        if !proto::validate_http_headers(resp, body_off) {
-            return None;
-        }
-        let declared_len = match proto::http_content_length(resp, body_off) {
-            None => None,
-            Some(Some(n)) => Some(n),
-            Some(None) => return None,
-        };
-        (
-            status,
-            body_off,
-            proto::is_chunked_transfer(resp, body_off),
-            declared_len,
-        )
-    };
-    if (100..200).contains(&status) {
-        // Interim responses are not implemented; never treat one as final.
-        return None;
-    }
-    if !chunked {
-        if let Some(n) = declared_len {
-            if total.saturating_sub(body_off) != n {
-                println!("[http] Content-Length does not match received body");
-                return None;
-            }
-        } else if status != 204 && status != 304 && !saw_close_notify {
-            // A bare FIN/RST/timeout cannot be distinguished from a truncated
-            // body. Only a TLS close_notify authenticates a close-delimited end.
-            println!("[http] refusing response without Content-Length, chunked framing, or TLS close_notify");
-            return None;
-        }
-        return Some((status, body_off, total));
-    }
-    let body = unsafe { &mut (&mut (*nb()).body)[body_off..total] };
-    let decoded = proto::decode_chunked_in_place(body)?;
-    Some((status, body_off, body_off + decoded))
+    http::finish_http_response(total_body, saw_close_notify)
 }
 
 fn cert_level_str(l: CertLevel) -> &'static str {
@@ -2440,38 +2397,6 @@ pub fn shell_netamnesia(args: &str) {
         println!("[netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone");
     } else {
         println!("[netamnesia] FAIL: fetched bytes survived the wipe");
-    }
-}
-
-/// Small fixed-buffer writer for building the HTTP request without the heap.
-struct ReqWriter<'a> {
-    buf: &'a mut [u8],
-    pos: usize,
-    overflow: bool,
-}
-
-impl<'a> ReqWriter<'a> {
-    fn new(buf: &'a mut [u8]) -> Self {
-        Self {
-            buf,
-            pos: 0,
-            overflow: false,
-        }
-    }
-    fn put(&mut self, bytes: &[u8]) {
-        let remain = self.buf.len().saturating_sub(self.pos);
-        if bytes.len() > remain {
-            self.overflow = true;
-            return;
-        }
-        self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
-        self.pos += bytes.len();
-    }
-    fn overflowed(&self) -> bool {
-        self.overflow
-    }
-    fn len(&self) -> usize {
-        self.pos
     }
 }
 
