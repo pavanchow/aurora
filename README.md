@@ -12,7 +12,23 @@ Built from scratch by [Pavan Nallamothu](https://pavanchow.github.io/) ([LinkedI
 
 It is a real kernel, not a simulation. Every line under `kernel/` is code the CPU runs at EL1. You build it for `aarch64-unknown-none-softfloat`, QEMU loads the ELF at `0x4008_0000`, and the machine comes up on its own: virtual memory, interrupts, a scheduler, syscalls, an encrypted vault, and an interactive shell on the serial port. It is written in Rust, `no_std`, `no_main`, with zero external crates, and is built for `aarch64-unknown-none-softfloat` so compiler-generated code cannot use FP/SIMD state that the exception path does not save. Every piece, the crypto, the network stack, the TLS client, and the little language it runs, was written from scratch and lives in this repo.
 
-For the module map, connector rules and migration order, read [docs/ARCHITECTURE.md](https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md).
+**Start here:** [run the one-command demo](#quick-demo) · [open the live model](https://pavanchow.github.io/aurora/) · [read the architecture](docs/ARCHITECTURE.md) · [browse the docs index](docs/README.md) · [contribute](CONTRIBUTING.md) · [good first issues](https://github.com/pavanchow/aurora/issues?q=label%3A%22good+first+issue%22) · [Discussions](https://github.com/pavanchow/aurora/discussions) · [report a vulnerability](SECURITY.md)
+
+AI agents can start with [llms.txt](docs/llms.txt) or [AGENTS.md](AGENTS.md).
+
+![Aurora module architecture: domains composed by connectors](docs/architecture.svg)
+
+The module map, connector rules and migration order are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Quick demo
+
+From a clone of the repository:
+
+```sh
+./scripts/demo.sh
+```
+
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency; `./scripts/boot-test.sh` runs the full 155-gate proof.
 
 ## Why it exists
 
@@ -58,7 +74,9 @@ brew install qemu
 
 Linux is the same, with QEMU installed via `apt-get install -y qemu-system-arm` (it provides `qemu-system-aarch64`).
 
-## Build
+## Build by hand
+
+If you want the bare commands rather than the demo script:
 
 ```sh
 cd kernel
@@ -67,9 +85,9 @@ cargo build --release
 
 The kernel ELF lands at `kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel`.
 
-## Run
+## Run by hand
 
-From `kernel/`, a cargo runner launches QEMU for you:
+The short path is `./scripts/demo.sh` or `./scripts/demo.sh --interactive`. From `kernel/`, a cargo runner launches QEMU for you:
 
 ```sh
 cd kernel
@@ -139,9 +157,23 @@ The line editor does insert-anywhere editing, left and right movement, delete, a
 
 The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-line program can define functions, loop, and print. A program that sums the primes below 1000 prints 76127, and one that factors 561 confirms it is a Carmichael number. It is sandboxed hard: a program that recurses forever, grows a value without bound, or prints in a loop gets a clean limit error or a truncated-output notice instead of crashing the kernel, and calling a function with the wrong number of arguments is caught rather than reading past the stack.
 
+## Release artifacts
+
+Every GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
+
+## Documentation
+
+- [Docs index](docs/README.md) — every design and process document
+- [Architecture](docs/ARCHITECTURE.md) — domains, connectors, diagram and split plan
+- [Design](DESIGN.md) — boot, memory, wipe, isolation and network internals
+- [Hardening plan](docs/HARDENING-PLAN.md) — implemented checks and open work
+- [Test results](TEST-RESULTS.md) — host totals and the boot-gate transcript
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+- [AGENTS.md](AGENTS.md) — short guide for AI coding agents
+
 ## Test
 
-Two layers, both run in CI. The v0.3.0 records are **234 host tests passed, 0 failed** and **155 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.3.1 records are **234 host tests passed, 0 failed** and **155 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 
@@ -192,9 +224,9 @@ DESIGN.md                how the kernel boots, encrypts, and wipes, and how the 
 
 I would rather tell you exactly what this is and is not than oversell it.
 
-Aurora enforces RAM-only operation, in-RAM authenticated encryption of vault secrets, a measured scrub of the key and session RAM, heap, history and free stack, a hardware RNG key when the CPU has one, an EL0 boundary that faults on kernel access and validates every user pointer, and a boot-test proof that the secret is gone after a wipe. The wipe cannot scrub the live stack frames and CPU registers while it is executing; those need a dedicated wipe stack and a register scrub. It does not defend against a physical attacker with bus or cold-RAM access, it does not encrypt RAM on the memory bus, and it does not do secure boot.
+Aurora enforces RAM-only operation, in-RAM authenticated encryption of vault secrets, a measured scrub of the key and session RAM, heap, history and free stack, a hardware RNG key when the CPU has one, an EL0 boundary that faults on kernel access and validates every user pointer, and a boot-test proof that the secret is gone after a wipe. The ordinary wipe cannot scrub the stack frame and registers of the function that is still executing it. The panic path switches to a dedicated 32 KiB wipe stack, clears general registers and scrubs the old stack; the normal wipe still leaves that live frame, and only the panic path has the register clear. It does not defend against a physical attacker with bus or cold-RAM access, it does not encrypt RAM on the memory bus, and it does not do secure boot.
 
-Some edges worth naming plainly. The scheduler-bound EL0 runtime executes built-in test images, not a general ELF loader or host workload. Uaccess now range-checks each pointer and walks the active task's page tables for read/write permission before forming a slice, so writes to RX code and reads from unmapped pages fail with EFAULT; the broad default kernel API still needs finer per-task capability grants. The original one-shot probe remains as a fault-boundary test. Kindling values live on the kernel heap during a run, which the wipe covers but which is not zeroed the instant a value drops. The network stack is polled and drives one connection at a time, with no congestion control and minimal retransmit, enough to fetch bytes over a real handshake rather than a general socket layer.
+Some edges worth naming plainly. The scheduler-bound EL0 runtime executes built-in test images, not a general ELF loader or host workload. Uaccess now range-checks each pointer and walks the active task's page tables for read/write permission before forming a slice, so writes to RX code and reads from unmapped pages fail with EFAULT; EL0 now carries a per-task capability mask (built-in tasks get message/time, bundles get time only), while the kernel-side shell still trusts the session-level capability mask. The original one-shot probe remains as a fault-boundary test. Kindling values live on the kernel heap during a run, which the wipe covers but which is not zeroed the instant a value drops. The network stack is polled and drives one connection at a time, with no congestion control and minimal retransmit, enough to fetch bytes over a real handshake rather than a general socket layer.
 
 The TLS 1.3 client is real but deliberately scoped. It authenticates a server by verifying its chain to a public Mozilla root (filtered to the signature algorithms Aurora can verify) or the test root only in a `test-anchors` build, matching the host name against SANs only, checking the PL031 RTC validity window, and enforcing basicConstraints/pathLenConstraint, keyUsage, server-auth EKU, critical-extension and duplicate-extension policy. The test CA's private key is public in this repo, so it is never trusted by a default release build. It supports ECDSA P-256/SHA-256, ECDSA P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chain signatures, with both P-256 and P-384 public anchors, and offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256 over x25519 or secp384r1 ECDHE; there is no revocation check and no TLS 1.2 fallback. Sites whose chains use P-521, PSS/SHA-512, or another unsupported key type, or that require AES-256 or another key-exchange group, are rejected. The PL031 counter is 32-bit and wraps in 2106. DESIGN.md and the public [hardening plan](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) spell this out; the hardware-gated designs and acceptance criteria are in [HARDWARE-SECURITY.md](https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md).
 

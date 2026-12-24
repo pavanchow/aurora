@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a reproducible defect in the kernel, tests, docs, or demo tooling.
+title: "[bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For an unreleased security vulnerability, use the private process in SECURITY.md instead of this form.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the command you ran, the expected result, and what you observed.
+      placeholder: |
+        ./scripts/demo.sh
+        expected: ...
+        observed: ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit or release, OS, rustc --version, qemu-system-aarch64 --version.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or trace
+      description: Paste the smallest useful excerpt. Remove secrets and keys.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and Discussions.
+        - label: This is not a vulnerability that needs private reporting.

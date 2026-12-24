@@ -21,3 +21,6 @@ id_ecdsa*
 # trusted root public key stays stable and can be embedded in the kernel
 # trust store. See scripts/gen-testchain.sh.
 !scripts/tls-testchain/*.key
+
+# locally generated release packages
+dist/

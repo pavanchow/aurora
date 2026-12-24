@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.1] - 2026-12-24
+
+Discoverability and documentation release. No kernel behavior changed.
+
+- Add `scripts/demo.sh`: one command builds the default kernel, boots QEMU and
+  runs a tour; `--interactive` leaves the shell open.
+- Add the architecture diagram (`docs/architecture.svg`, source `.dot`), a docs
+  index, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and `AGENTS.md`.
+- Update the GitHub Pages model and claims to v0.3.1 numbers (234 host tests,
+  155 boot-gate `ok` lines), W^X, per-task capability masks and strict network
+  parsing, plus a new architecture section with a call to the demo command.
+- Add the release packager and release workflow: each release gets a bootable
+  default-build ELF, a tarball with a QEMU wrapper, and SHA256SUMS.
+- Enable GitHub Discussions, add `good first issue` entry points and issue
+  templates.
+
 ## [0.3.0] - 2026-12-23
 
 Security hardening milestone from the five-item review checklist.

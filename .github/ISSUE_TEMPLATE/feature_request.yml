@@ -1,0 +1,36 @@
+name: Feature or design request
+description: Propose a change to the kernel, architecture, tests, docs, or developer experience.
+title: "[idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is hard or missing today? Link the doc, command, or code that shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed shape
+      description: Name the owner module and any connector it needs. See docs/ARCHITECTURE.md.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or limits
+      description: What did you reject, and what should stay out of scope?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - kernel
+        - network / TLS
+        - memory / wipe
+        - architecture / refactor
+        - docs / site
+        - demo / tooling
+        - tests
+    validations:
+      required: true

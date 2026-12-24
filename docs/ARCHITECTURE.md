@@ -1,5 +1,9 @@
 # Aurora architecture
 
+![Aurora module architecture: domain modules composed by connectors](architecture.svg)
+
+*Connectors orchestrate; domain modules own the mechanism and state. The editable source is [architecture.dot](architecture.dot).*
+
 This is the target modular architecture. It is a rulebook for where new code
 belongs, not a claim that the whole tree has already been moved. The current
 kernel still has a few large orchestration files; the migration below is
@@ -133,7 +137,7 @@ not to introduce a framework.
 
 ## Current size debt
 
-At v0.3.0 the largest hand-written files are `kernel/src/net.rs` (~2.5k lines),
+At v0.3.1 the largest hand-written files are `kernel/src/net.rs` (~2.5k lines),
 `kernel/src/tls.rs` (~1.2k), `kernel/src/x509.rs` (~1k), `proto.rs` (~0.8k),
 `sha2.rs` (~0.7k), `session.rs` (~0.6k), `certchain.rs` (~0.6k) and
 `shell.rs` (~0.6k). Generated `public_roots.rs` is data and is excluded from

@@ -1,0 +1,56 @@
+# Guide for AI coding agents
+
+Aurora is a from-scratch, no_std aarch64 kernel in Rust. The source under
+`kernel/` is the real kernel; `logic/` compiles the same pure modules on the
+host; `sim/` is the older concepts simulator; `docs/` is the public site and
+design record.
+
+Before editing, read:
+
+1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — module owners, connectors,
+   dependency rules and the split order.
+2. [docs/HARDENING-PLAN.md](docs/HARDENING-PLAN.md) — what is verified and
+   what is still open.
+3. [README.md](README.md) — user-facing guarantees and limits.
+
+## Commands
+
+```sh
+./scripts/demo.sh                     # one-command QEMU tour
+cargo test --workspace                # 234 host tests
+./scripts/boot-test.sh                # full QEMU gate, about 3 minutes
+cargo clippy -p aurora-logic -p aurora -- -D warnings
+(cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings)
+```
+
+The `test-anchors` feature enables a public test PKI and fixed bundle key. Never
+enable it in a release artifact. A default build must not trust the test root.
+
+## Placement rules
+
+- Do not add a new feature to `kernel/src/net.rs`, `shell.rs`, `main.rs` or
+  `x509.rs` just because the old code lives there. Name the owning domain and
+  put the mechanism in a bounded module. Add a small connector when one
+  operation crosses domains.
+- Pure modules must pass without hardware, allocation or global state.
+- A module reads only its own globals. Other owners expose a function.
+- Capability checks sit in the owning domain; the EL0 dispatcher may repeat the
+  check at its boundary.
+- A new wiped region needs an owner range function; the wipe and the residue
+  scanner must consume the same list.
+- Preserve the no-external-crates rule for the kernel. Use host crates only in
+  the test workspace.
+
+## Review gate
+
+- Keep mechanical moves separate from behavior changes.
+- Add a negative test for a new security boundary where practical.
+- Update the specific doc that makes the claim, not a general "docs" line.
+- Run the host tests, both clippy targets, and the full QEMU gate before calling
+  a change done.
+- Security reports follow [SECURITY.md](SECURITY.md); design questions go in
+  [GitHub Discussions](https://github.com/pavanchow/aurora/discussions).
+
+The architecture is a direction, not a finished state: the large files still
+need splitting. Follow the rules for new code and use the migration order when
+moving old code.

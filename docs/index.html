@@ -282,7 +282,7 @@
 
 <nav><div class="row">
   <div class="brand"><img src="logo.svg" class="brandlogo" alt="" width="22" height="22">Aurora</div>
-  <div class="links"><a href="#sim">Model</a><a href="#proof">Proof</a><a href="#compare">Compare</a><a href="#inside">Inside</a><a href="#use">Build it</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">Hardening</a><a class="gh" href="https://github.com/pavanchow/aurora">GitHub</a><span class="v">v0.3.0</span></div>
+  <div class="links"><a href="#sim">Model</a><a href="#proof">Proof</a><a href="#compare">Compare</a><a href="#inside">Inside</a><a href="#architecture">Architecture</a><a href="#use">Build it</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">Hardening</a><a class="gh" href="https://github.com/pavanchow/aurora">GitHub</a><span class="v">v0.3.1</span></div>
 </div></nav>
 
 <header class="hero">
@@ -389,7 +389,7 @@
   <p class="lead">Everything rests on a single promise: a wipe really erases the session. Aurora proves it on every build, headless inside QEMU, not in a slideshow. A distinctive secret is put in the vault, scattered across memory, wiped, then scanned for. It is present before the wipe and gone after, or the build fails.</p>
   <pre class="block"><span class="cm"># the QEMU boot gate: build, boot headless, drive every gate</span>
 $ ./scripts/boot-test.sh
-127 gates passed, 0 missing, 0 bad
+155 lines marked ok   ·   0 MISS   ·   0 BAD
 QEMU exit code: 0
 <span class="g">BOOT TEST PASSED</span>
 
@@ -400,7 +400,7 @@ QEMU exit code: 0
 
 <span class="cm"># the host vector tests: the exact pure modules the kernel compiles</span>
 $ cargo test --workspace
-total <span class="g">195 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
+total <span class="g">234 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
                               <span class="cm"># schedule, x25519, HKDF, Ed25519, HMAC,</span>
                               <span class="cm"># SHA-256/512, ECDSA P-256, RSA, X.509,</span>
                               <span class="cm"># allocators, page tables, scheduler</span></pre>
@@ -415,7 +415,7 @@ total <span class="g">195 passed, 0 failed</span>   <span class="cm"># ChaCha20/
     <div class="crow"><b>From-scratch and unikernel teaching kernels</b><p>Boot on QEMU virt and show how a kernel comes up: MMU, timer, scheduler, syscalls. They teach the machine, but forgetting and authenticated networking are not the point they are making.</p></div>
     <div class="crow self"><b>Aurora</b><p>A real bootable aarch64 kernel in that from-scratch lineage, rebuilt around amnesia for agents. It adds an in-RAM encrypted vault, an EL0 isolation boundary, a hand-written authenticated TLS 1.3 client, and a measured wipe on demand, on panic, and on shutdown, all with zero external crates and a boot test that asserts the secret is gone.</p></div>
   </div>
-  <p class="lead" style="margin-top:26px">No wall-clock revocation, no secure boot, no defense against a physical bus or cold-RAM attacker. The <a href="https://github.com/pavanchow/aurora#honest-limits">honest limits</a> are written down in full, not glossed over. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">public hardening plan</a> tracks implemented and open work, <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture map</a> defines domain modules and connectors, <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md">hardware security architecture</a> covers secure boot, DMA/cold-RAM, SMP and post-quantum limits, and <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">v0.3.0 test results</a> record the exact gates.</p>
+  <p class="lead" style="margin-top:26px">No wall-clock revocation, no secure boot, no defense against a physical bus or cold-RAM attacker. The <a href="https://github.com/pavanchow/aurora#honest-limits">honest limits</a> are written down in full, not glossed over. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">public hardening plan</a> tracks implemented and open work, <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture map</a> defines domain modules and connectors, <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md">hardware security architecture</a> covers secure boot, DMA/cold-RAM, SMP and post-quantum limits, and <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">v0.3.1 test results</a> record the exact gates.</p>
 </div></section>
 
 <section class="band" id="inside"><div class="wrap">
@@ -436,11 +436,11 @@ total <span class="g">195 passed, 0 failed</span>   <span class="cm"># ChaCha20/
     </div>
     <div class="fcard">
       <h3>Isolates in hardware <span class="ptag">EL0</span></h3>
-      <p>Agent code runs at EL0 and simply cannot read or write the vault, the key, or kernel memory. Try and it faults, the kernel notes it and carries on, while real syscalls still work. Every syscall that takes a user pointer validates the whole range against the caller's own memory first.</p>
+      <p>Agent code runs at EL0 and simply cannot read or write the vault, the key, or kernel memory. Try and it faults, the kernel notes it and carries on, while real syscalls still work. Every syscall that takes a user pointer validates the whole range against the caller's own memory first. Each task has its own capability mask: built-in EL0 tasks get message and time authority, signed bundle workloads get time only. Kernel text is EL1 read-only and executable; all other kernel RAM is RW and NX, with SCTLR_EL1.WXN set.</p>
     </div>
     <div class="fcard">
       <h3>Talks to the internet, on a leash <span class="ptag">net</span></h3>
-      <p>A from-scratch virtio-net driver and a full stack through Ethernet, ARP, IPv4, ICMP, UDP, DNS, TCP, and HTTP/1.0 give an agent a real path to pull bytes off the wire, behind a capability that is off by default and revocable. Every network buffer, including the fetched body, lives in the region the wipe scrubs.</p>
+      <p>A from-scratch virtio-net driver and a full stack through Ethernet, ARP, IPv4, ICMP, UDP, DNS, TCP, and HTTP/1.1 give an agent a real path to pull bytes off the wire, behind a capability that is off by default and revocable. IPv4, TCP and UDP checksums are checked, RST sequence numbers must match, and untrusted response bodies escape terminal-control bytes. Every network buffer, including the fetched body, lives in the region the wipe scrubs.</p>
     </div>
     <div class="fcard">
       <h3>Authenticates who it talks to <span class="ptag">tls 1.3</span></h3>
@@ -449,18 +449,23 @@ total <span class="g">195 passed, 0 failed</span>   <span class="cm"># ChaCha20/
   </div>
 </div></section>
 
+<section class="band" id="architecture"><div class="wrap">
+  <h2 class="big">Modules, not one giant file</h2>
+  <p class="lead">The kernel is split by owner: memory, crypto, trust, execution, session, network, TLS, compute and shell. Small <code>connect/</code> modules wire those domains together. A connector owns the order of calls, never protocol or cryptographic policy.</p>
+  <img src="architecture.svg" alt="Aurora module architecture diagram: main.rs connects five connector modules, which import arch, memory, crypto, exec, session, trust, net, tls, compute and shell domains." style="display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin:26px auto 18px">
+  <p class="lead"><a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">Read the architecture rules and migration order</a> · <a href="https://github.com/pavanchow/aurora/blob/main/docs/architecture.dot">edit the diagram source</a></p>
+</div></section>
+
 <section class="band" id="use"><div class="wrap">
   <h2 class="big">Build it, boot it</h2>
-  <pre class="block"><span class="cm"># add the bare-metal target and QEMU (macOS; Linux uses apt for qemu)</span>
-rustup target add aarch64-unknown-none
+  <pre class="block"><span class="cm"># QEMU is the only system dependency (macOS; Linux uses apt for qemu)</span>
 brew install qemu
 
-<span class="cm"># build the kernel and boot it; a cargo runner launches QEMU for you</span>
-cd kernel
-cargo build --release
-cargo run --release
+<span class="cm"># build the kernel, boot it and run the tour: target auto-installs</span>
+./scripts/demo.sh
 
-<span class="cm"># a two minute tour at the aurora<span class="p">></span> prompt</span>
+<span class="cm"># or stay at the aurora<span class="p">></span> prompt / inspect a session yourself</span>
+./scripts/demo.sh --interactive
 session start
 compute 40 + 2
 cap net
@@ -469,9 +474,12 @@ vault put api-key s3cr3t
 vault get api-key
 wipe
 
-<span class="cm"># prove it: the QEMU boot gate and the host vector tests</span>
+<span class="cm"># the proof: 155 ok gate lines and 234 host tests at v0.3.1</span>
 ./scripts/boot-test.sh
-cargo test --workspace</pre>
+cargo test --workspace
+
+<span class="cm"># no QEMU locally? download the bootable ELF bundle from the release page</span></pre>
+  <p class="lead" style="margin-top:18px"><a href="https://github.com/pavanchow/aurora/releases/latest">Download the prebuilt ELF and QEMU runner</a> · <a href="https://github.com/pavanchow/aurora/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/pavanchow/aurora/security/policy">Security policy</a> · <a href="https://github.com/pavanchow/aurora/discussions">Discussions</a></p>
 </div></section>
 
 <footer>
@@ -574,7 +582,7 @@ cargo test --workspace</pre>
     { tag: "session", head: "Machine booted, session RAM empty",
       desc: "No key, no secrets. Every storage path routes through the persistence guard, which never writes. Durable writes stays at zero for the whole session." },
     { tag: "session", head: "Agent session started, key generated",
-      desc: "session_start creates an ephemeral, capability-scoped session and generates a fresh key from the timer-counter entropy source. The key lives only in RAM." },
+      desc: "session_start creates an ephemeral, capability-scoped session and generates a fresh key from ARMv8.5 RNDR when the CPU has it (timer jitter is only a source fallback). The key lives only in RAM and TLS refuses that fallback." },
     { tag: "put", head: "First secret sealed into the vault",
       desc: "vault put api_key. The value is encrypted under the session key and stored as nonce plus ciphertext plus a 16-byte tag. The plaintext is not kept." },
     { tag: "put", head: "Second secret sealed into the vault",
