@@ -231,3 +231,10 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Validate ICMP echo reply headers/checksums/id/seq/source and payload,
       and charge every received TCP frame to the receive budget.
 - [x] Reject empty DNS labels in the query builder instead of collapsing them.
+
+- [x] First physical Raspberry Pi 4B boot of the raspi4 headless selftest
+      (2026-12-24); RNG200 selected, amnesia/EL0/session/vault/wipe/exit gates
+      passed. Force `kernel_address=0x80000`; enable the raspi4 MMU before the
+      first SpinLock; keep bootlog state non-atomic until translation is on.
+- [ ] Extend real-board acceptance to RTC, network, SMP, an independent
+      full-RAM/post-wipe oracle and a physical power-cut test.

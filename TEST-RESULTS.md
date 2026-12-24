@@ -66,6 +66,16 @@ The boot gates cover, among others:
   nameserver hits the DNS deadline, and a command-history flood stays
   heap-bounded, with the shell alive and QEMU exiting 0 in every case.
 
+## Physical Raspberry Pi 4B (2026-12-24)
+
+A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.2
+`raspi4-hw-selftest` build with the BCM2711 RNG200 as the entropy source in both
+session starts. The [transcript](docs/raspi4-real-boot.log) contains the
+headless selftest: startup amnesia and EL0 isolation, session, compute `-> 42`,
+vault, wipes, uptime and clean exit 0. It is a single-core, no-RTC/no-network
+bring-up result; it does not upgrade the QEMU full-RAM oracle or the secure-boot
+and DMA rows.
+
 ## Host unit tests
 
 The pure logic the kernel compiles, pulled into a host crate and checked

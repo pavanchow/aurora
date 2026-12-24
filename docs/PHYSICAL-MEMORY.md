@@ -1,7 +1,9 @@
 # Whole-RAM canary check (QEMU)
 
 `scripts/physical-memory-test.py` is an external check over the complete declared
-QEMU guest RAM range, independent of the kernel's residue scanner.
+QEMU guest RAM range, independent of the kernel's residue scanner. The first
+physical Pi 4 boot (see BOARD-PORT.md) is a separate selftest result and does not
+upgrade this QEMU-only oracle to a physical full-RAM result.
 
 It boots the default kernel with a QMP socket, starts a session, writes a fresh
 20-byte random value (a 40-character hex string) to command history, puts the same

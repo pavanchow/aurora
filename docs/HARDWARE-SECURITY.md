@@ -108,9 +108,10 @@ board is a cleaner target. The board port must replace or parameterise:
 Acceptance tests must run on the board: timer preemption, EL0 faults, invalid
 user pointers, the per-task address-space proof, a real RTC date rejection, the
 wipe under cache pressure, and a physical power-cut test on the scrub state
-machine. An experimental **QEMU raspi4b** target now exists behind the `raspi4`
-feature (see [BOARD-PORT.md](BOARD-PORT.md)); it is emulator-only and has no RTC
-or network model yet.
+machine. The experimental **raspi4** target now has both a QEMU raspi4b path and a first
+physical Raspberry Pi 4B boot (headless selftest with RNG200) recorded in
+[BOARD-PORT.md](BOARD-PORT.md). It has no RTC or network model, no SMP, SMMU or
+secure boot; the physical result does not change those hardware-rooted rows.
 
 ## SMP
 
@@ -162,7 +163,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | SMMU/IOMMU DMA confinement | not implemented; QEMU proof cannot show it |
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
 | Remote attestation | not implemented; needs hardware root of trust |
-| Real-board bring-up | experimental QEMU raspi4b target; physical Pi 4B connected for reconnaissance, no Aurora silicon boot |
+| Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network/SMP, no secure boot/SMMU/attestation |
 | SMP | not implemented; secondary cores parked |
 | Post-quantum hybrid key exchange | not implemented |
 
