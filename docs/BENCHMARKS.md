@@ -236,6 +236,6 @@ The raw evidence for this run is in
 `summary.txt`, `summary.json`, `metadata.txt` and `build.log`.
 
 The benchmark run was taken on the v0.3.3 tree at commit 9e166eb; the committed
-[`docs/boot-test.log`](boot-test.log) has since moved to v0.4.2. Both logs contain
+[`docs/boot-test.log`](boot-test.log) has since moved to v0.4.3. Both logs contain
 ordinary-wipe lines from a much longer gate run; this page's isolated run is
 the reproducible shorter measurement.

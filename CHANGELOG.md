@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.3] - 2026-12-24
 
-First physical Raspberry Pi 4B boot: the `raspi4-hw-selftest` image passed the
+Real Raspberry Pi 4B bring-up. First physical boot: the `raspi4-hw-selftest` image passed the
 headless selftest with both sessions using RNG200. The successful run identified
 the firmware default load address (`0x200000`; use `kernel_address=0x80000`) and
 the pre-MMU LL/SC SpinLock stall. The raspi4 path now enables its identity MMU

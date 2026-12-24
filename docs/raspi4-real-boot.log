@@ -1,7 +1,7 @@
 AURORA-BOOTLOG-v1
 142
 ======================================================
-  Aurora aarch64 kernel  (v0.4.2)
+  Aurora aarch64 kernel  (v0.4.3)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 3[boot] heap 4096 KiB, frame pool 8192 frames
@@ -38,10 +38,10 @@ AURORA-BOOTLOG-v1
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNG200 (BCM2711 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: 1f30b0e7b823c4630b87b4eed4548d49c11d5043c35bfd83ac3e46b7cf0361a085aeb9c89fb438e605a0a0fb52 (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 735639cccf632625068d65da0996f033650b8bac3d31cd5163c716de4428960a7a89aaf33116dd8230561bb3f8 (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] scrubbed 41286720 bytes (key+vault+frames+net+heap+stack) in 873513 cycles (16176 us at 54000000 Hz), caches flushed
+[wipe] scrubbed 41286720 bytes (key+vault+frames+net+heap+stack) in 872921 cycles (16165 us at 54000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
 [amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046960 bytes
@@ -125,9 +125,9 @@ aurora shell commands:
   -> 42
 [compute] done
 [vault] note: inline value is echoed; prefer 'vault put <key>' and the hidden prompt
-[vault] put 'r4-key' -> 19 bytes ciphertext: 4ad34ac8064bb881606bbed5d05a38f59592e3 (encrypted, RAM-only)
+[vault] put 'r4-key' -> 19 bytes ciphertext: 4bb019c5e78305428ac468ec1f4eecd4999c14 (encrypted, RAM-only)
 [vault] get 'r4-key' -> "raspi4-smoke-secret" (decrypted)
-[wipe] scrubbed 41285456 bytes (key+vault+frames+net+heap+stack) in 882289 cycles (16338 us at 54000000 Hz), caches flushed
+[wipe] scrubbed 41285456 bytes (key+vault+frames+net+heap+stack) in 880384 cycles (16303 us at 54000000 Hz), caches flushed
   up 520 ms  (52 timer ticks at 100 Hz)
 [shutdown] powering off (exit code 0)
-[wipe] scrubbed 41285872 bytes (key+vault+frames+net+heap+stack) in 873412 cycles (16174 us at 54000000 Hz), caches flushed
+[wipe] scrubbed 41285872 bytes (key+vault+frames+net+heap+stack) in 859575 cycles (15918 us at 54000000 Hz), caches flushed

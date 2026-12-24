@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.4.2** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.4.3** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -68,7 +68,7 @@ The boot gates cover, among others:
 
 ## Physical Raspberry Pi 4B (2026-12-24)
 
-A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.2
+A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.3
 `raspi4-hw-selftest` build with the BCM2711 RNG200 as the entropy source in both
 session starts. The [transcript](docs/raspi4-real-boot.log) contains the
 headless selftest: startup amnesia and EL0 isolation, session, compute `-> 42`,
@@ -113,7 +113,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.4.2 is committed at
+The fresh full boot-test transcript for v0.4.3 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.
