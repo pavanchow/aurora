@@ -360,6 +360,22 @@ def update_checksums(path: Path, output: Path, output_digest: str, hashes: dict)
     return name
 
 
+def tool_version(name: str) -> str:
+    try:
+        result = subprocess.run(
+            [name, "--version"],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    except FileNotFoundError:
+        return "unavailable"
+    if result.returncode != 0:
+        return "unavailable"
+    return result.stdout.strip().splitlines()[0] if result.stdout.strip() else "unavailable"
+
+
 def make_document(
     version: str,
     kernel_package: dict,
@@ -374,6 +390,8 @@ def make_document(
         {"name": "aurora:release-tag", "value": "v{}".format(version)},
         {"name": "aurora:kernel-target", "value": KERNEL_TARGET},
         {"name": "aurora:cargo-manifests", "value": "Cargo.toml, kernel/Cargo.toml"},
+        {"name": "aurora:rustc", "value": tool_version("rustc")},
+        {"name": "aurora:cargo", "value": tool_version("cargo")},
     ]
     root_properties.extend(git_source_properties())
     root_component = {

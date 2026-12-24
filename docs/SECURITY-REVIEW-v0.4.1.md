@@ -123,6 +123,12 @@ hardware claim.
     Pull-request runs still build and smoke a local candidate because there is
     no pushed digest.
 
+18. **Low: the release workflow used the moving `stable` Rust channel** while
+    the container pins rust 1.100.1, and the release SBOM did not record
+    compiler identity. The release workflow now pins Rust 1.101.0 (the compiler
+    recorded in the v0.4.3 release log) and the SBOM root records both
+    `rustc --version` and `cargo --version`.
+
 ## Open findings and limits
 
 - **Medium: an unattested release window existed for v0.4.1.** The recipe
@@ -131,9 +137,6 @@ hardware claim.
   assets were recreated at 16:18:26Z. `docs/RELEASING.md` now creates and
   publishes an asset-free draft and lets CI build/attest into it; no local
   asset is uploaded. It still needs review while performing the next release.
-- **Low: the release workflow uses the moving `stable` Rust channel** while the
-  container pins rust 1.100.1; the release SBOM does not record compiler
-  identity.
 
 Hardware entropy quality and physical-memory guarantees remain open: the RNDR
 path has no statistical health test beyond the architectural failure flag, and
