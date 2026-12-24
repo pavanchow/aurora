@@ -18,7 +18,7 @@ cargo test --workspace     # host unit tests (239)
 ```
 
 Requirements: Rust stable, the `aarch64-unknown-none-softfloat` target, and
-`qemu-system-aarch64`. The v0.4.0 records used rustc 1.100.1 and QEMU 11.1.2, with
+`qemu-system-aarch64`. The v0.4.1 records used rustc 1.100.1 and QEMU 11.1.2, with
 239 host tests and 158 `ok` boot-gate lines. `scripts/demo.sh` installs the target
 through rustup if it is missing. On macOS install QEMU with `brew install qemu`;
 on Debian/Ubuntu, use `sudo apt-get install qemu-system-arm`.
