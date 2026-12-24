@@ -1,4 +1,5 @@
-//! PL011 UART driver for the QEMU `virt` machine (MMIO at 0x0900_0000).
+//! PL011 UART driver: QEMU `virt` at 0x0900_0000 by default; the `raspi4`
+//! feature selects BCM2711's PL011 at 0xfe20_1000.
 //!
 //! Drives `print!`/`println!` and blocking line input for the shell. QEMU wires
 //! the first PL011 to the `-nographic` serial console, so this is the kernel's
@@ -8,6 +9,9 @@ use core::fmt::{self, Write};
 
 use crate::sync::SpinLock;
 
+#[cfg(feature = "raspi4")]
+const UART0_BASE: usize = 0xfe20_1000;
+#[cfg(not(feature = "raspi4"))]
 const UART0_BASE: usize = 0x0900_0000;
 
 // Register offsets.

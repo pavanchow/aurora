@@ -1,7 +1,13 @@
-//! GICv2 interrupt controller for the QEMU `virt` machine.
-//! Distributor at 0x0800_0000, CPU interface at 0x0801_0000.
+//! GICv2 interrupt controller. QEMU `virt` defaults to 0x0800_0000 /
+//! 0x0801_0000; BCM2711's GIC-400 is used with the `raspi4` feature.
 
+#[cfg(feature = "raspi4")]
+const GICD_BASE: usize = 0xff84_1000;
+#[cfg(not(feature = "raspi4"))]
 const GICD_BASE: usize = 0x0800_0000;
+#[cfg(feature = "raspi4")]
+const GICC_BASE: usize = 0xff84_2000;
+#[cfg(not(feature = "raspi4"))]
 const GICC_BASE: usize = 0x0801_0000;
 
 // Distributor registers.

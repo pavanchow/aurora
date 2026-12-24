@@ -16,6 +16,8 @@ default = []
 # the local QEMU TLS gate. Never enable this for a build that should trust the
 # public web PKI as its identity.
 test-anchors = []
+# QEMU raspi4b: BCM2711 UART/GIC addresses, EL3 bootstrap, PM watchdog off.
+raspi4 = []
 
 [profile.dev]
 panic = "abort"
