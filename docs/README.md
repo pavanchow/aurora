@@ -9,7 +9,7 @@ This index points to the v0.4.0 architecture, design, security and test records.
 | [Hardening plan](HARDENING-PLAN.md) | 158 boot gates and the open security work |
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, its smoke test and limits |
-| [Test results](../TEST-RESULTS.md) | 238 host tests and the latest boot-gate transcript |
+| [Test results](../TEST-RESULTS.md) | 239 host tests and the latest boot-gate transcript |
 | [Boot transcript](boot-test.log) | raw QEMU gate output |
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |
