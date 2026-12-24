@@ -1,8 +1,43 @@
 # Board bring-up notes
 
-Status: **experimental QEMU raspi4b target only**. Aurora still has no supported
-physical-board target, and the hardware-rooted rows in
-[`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md) stay unchanged.
+Status: **experimental QEMU raspi4b target plus a physical Raspberry Pi 4B
+connected for reconnaissance.** No physical Aurora boot is claimed yet, and the
+hardware-rooted rows in [`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md) stay
+unchanged.
+
+
+## Physical Raspberry Pi 4B reconnaissance
+
+A real Raspberry Pi 4 Model B Rev 1.5 is reachable over SSH for the bring-up
+work (4x Cortex-A72, 8 GB RAM, Linux 6.18.50, bootloader dated 2025-05-08 with
+an update available). This is reconnaissance, not an Aurora boot.
+
+Observed through the running Linux system:
+
+- `random: iproc-rng200 fe104000.rng: hwrng registered` and `/dev/hwrng` exists.
+  Device tree: `rng@7e104000`, compatible `brcm,bcm2711-rng200`, registers at
+  physical `0xfe104000`.
+- `/dev/rtc*` and `/sys/class/rtc` are absent (no RTC).
+- `/sys/kernel/iommu_groups` is empty and the device tree contains no IOMMU or
+  SMMU node.
+- The PL011 is bound to Bluetooth (`hci_uart_bcm serial0-0`); there is no
+  `/dev/ttyAMA0` or `/dev/serial0`. The Linux `console=serial0` therefore does
+  not expose a usable boot console. The board can only be observed over SSH
+  while Linux is running.
+- `vcgencmd bootloader_config` shows only `BOOT_UART=0`, `WAKE_ON_GPIO=1`,
+  `POWER_OFF_ON_HALT=0`. There is no `SIGNED_BOOT` or `DEVELOPER_KEY_HASH`, so
+  Raspberry Pi firmware secure boot is not provisioned.
+- The firmware device tree maps the GICv2 distributor/CPU interface through
+  the SoC ranges to `0xff841000` / `0xff842000`, matching the QEMU target's
+  addresses; RAM begins at 0 and the kernel currently only uses memory from
+  0x40000000 upwards.
+
+The immediate blocker for a silicon boot is a **3.3 V USB-to-TTL serial adapter**
+(or Pi Debug Probe) on GPIO14/GPIO15/GND, with `enable_uart=1` and
+`dtoverlay=disable-bt`. Secure boot would also require explicit approval to
+write the Pi 4 boot EEPROM OTP (irreversible). The Pi 4 has no SMMU/IOMMU, no
+memory encryption or CCA, no TPM and no RTC; those hardware-rooted goals need a
+different board or a documented platform assumption.
 
 ## QEMU raspi4b target (`raspi4` feature)
 
