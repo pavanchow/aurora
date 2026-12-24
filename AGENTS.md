@@ -23,9 +23,10 @@ request to `main` when the full gates are green.
 
 ```sh
 ./scripts/demo.sh                     # one-command QEMU tour
-cargo test --workspace                # 236 host tests
+cargo test --workspace                # 237 host tests
 ./scripts/boot-test.sh                # full QEMU gate, about 3 minutes
 cargo clippy -p aurora-logic -p aurora -- -D warnings
+python3 scripts/check-links.py       # local files and anchors in the docs
 (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings)
 python3 scripts/physical-memory-test.py  # full declared QEMU RAM canary check
 python3 examples/ai-agent/test_aurora_agent.py
