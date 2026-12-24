@@ -38,12 +38,37 @@ Observed through the running Linux system:
   addresses; RAM begins at 0. After the low-address relink the raspi4 kernel uses
   memory from 0x80000 upwards.
 
-The immediate blocker for a silicon boot is a **3.3 V USB-to-TTL serial adapter**
-(or Pi Debug Probe) on GPIO14/GPIO15/GND, with `enable_uart=1` and
-`dtoverlay=disable-bt`. Secure boot would also require explicit approval to
-write the Pi 4 boot EEPROM OTP (irreversible). The Pi 4 has no SMMU/IOMMU, no
-memory encryption or CCA, no TPM and no RTC; those hardware-rooted goals need a
-different board or a documented platform assumption.
+A **3.3 V USB-to-TTL serial adapter** (or Pi Debug Probe) on GPIO14/GPIO15/GND,
+with `enable_uart=1` and `dtoverlay=disable-bt`, is still the proper interactive
+console. Until one is attached, the reserved-window channel below gives a
+headless way to read a boot log after reset. Secure boot would also require
+explicit approval to write the Pi 4 boot EEPROM OTP (irreversible). The Pi 4
+has no SMMU/IOMMU, no memory encryption or CCA, no TPM and no RTC; those
+hardware-rooted goals need a different board or a documented platform assumption.
+
+### Headless evidence channel (lab workaround)
+
+No serial adapter is attached. To observe a real boot without one, the Pi can be
+given a reserved RAM window that both Linux and Aurora can access:
+
+- `scripts/pi-reserved-log/aurora-logs-overlay.dts` compiles to a `.dtbo` and
+  adds `/reserved-memory/aurora-logs@50000000` with
+  `reg = <0 0x50000000 0x100000>; no-map;` (2 address cells, 1 size cell, as
+  required by this board's root `/reserved-memory` node). Install it as
+  `dtoverlay=aurora-logs` and reboot; `/proc/iomem` then shows
+  `50000000-500fffff : reserved`.
+- `scripts/pi-reserved-log/aurora_mem.c` is a lab-only kernel module that maps
+  the reserved window and exposes it as `/proc/aurora_mem`. On the Pi:
+  `make -C /lib/modules/$(uname -r)/build M=$PWD modules` then
+  `sudo insmod aurora_mem.ko`.
+- Persistence was tested: the module wrote `AURORA_PERSIST_TEST` into
+  `/proc/aurora_mem`, the Pi was rebooted, the module reloaded, and the same
+  bytes were read back. `/proc/iomem` still showed the window reserved. This is
+  a warm-reboot channel, not a cold-power-cut result.
+
+A `reserve_mem=1M:1M:aurora_log` kernel command-line attempt did not reserve
+anything on this kernel because `CONFIG_MEMORY_HOTPLUG` is unset; it was removed.
+The module is a bring-up aid, not part of the Aurora image.
 
 ## QEMU raspi4b target (`raspi4` feature)
 
