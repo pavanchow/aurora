@@ -2,7 +2,7 @@
 
 These are the results of the two test layers described in the README, captured
 from a real run of **v0.2.0** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
-rustc 1.96.0, QEMU 11.1.2, aarch64-unknown-none). Reproduce them with
+rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
 ## Boot test (the real proof)

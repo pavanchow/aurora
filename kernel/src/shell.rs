@@ -47,7 +47,7 @@ fn decode_hex(s: &str, out: &mut [u8]) -> Option<usize> {
     if !b.len().is_multiple_of(2) || b.len() / 2 > out.len() {
         return None;
     }
-    for (i, pair) in b.chunks_exact(2).enumerate() {
+    for (i, pair) in b.as_chunks::<2>().0.iter().enumerate() {
         out[i] = (hex_nibble(pair[0])? << 4) | hex_nibble(pair[1])?;
     }
     Some(b.len() / 2)

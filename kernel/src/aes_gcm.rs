@@ -164,13 +164,10 @@ fn ghash_len(y: u128, h: u128, aad_len: usize, ct_len: usize) -> u128 {
 }
 
 fn ghash_data(mut y: u128, h: u128, data: &[u8]) -> u128 {
-    let mut chunks = data.chunks_exact(16);
-    for chunk in chunks.by_ref() {
-        let mut b = [0u8; 16];
-        b.copy_from_slice(chunk);
-        y = ghash_block(y, h, b);
+    let (chunks, rem) = data.as_chunks::<16>();
+    for chunk in chunks {
+        y = ghash_block(y, h, *chunk);
     }
-    let rem = chunks.remainder();
     if !rem.is_empty() {
         let mut b = [0u8; 16];
         b[..rem.len()].copy_from_slice(rem);

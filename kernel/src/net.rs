@@ -1792,10 +1792,8 @@ fn parse_ipv4(dotted: &str) -> Option<[u8; 4]> {
 fn parse_url_scheme(url: &str) -> Option<(bool, &str, u16, &str)> {
     let (tls, rest, default_port) = if let Some(r) = url.strip_prefix("https://") {
         (true, r, 443u16)
-    } else if let Some(r) = url.strip_prefix("http://") {
-        (false, r, 80u16)
     } else {
-        return None;
+        (false, url.strip_prefix("http://")?, 80u16)
     };
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
