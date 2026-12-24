@@ -13,7 +13,7 @@ set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KERNEL_DIR="$ROOT/kernel"
-ELF="$KERNEL_DIR/target/aarch64-unknown-none/release/aurora-kernel"
+ELF="$KERNEL_DIR/target/aarch64-unknown-none-softfloat/release/aurora-kernel"
 TIMEOUT_SECS="${AURORA_BOOT_TIMEOUT:-60}"
 
 QEMU="${QEMU:-qemu-system-aarch64}"
@@ -42,7 +42,7 @@ run_with_timeout() {
     fi
 }
 
-info "[1/3] building kernel (release, aarch64-unknown-none)"
+info "[1/3] building kernel (release, aarch64-unknown-none-softfloat)"
 ( cd "$KERNEL_DIR" && cargo build --release --features test-anchors ) || { red "build failed"; exit 2; }
 [ -f "$ELF" ] || { red "kernel ELF not found at $ELF"; exit 2; }
 

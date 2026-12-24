@@ -35,7 +35,7 @@ aarch64 assembly. Aurora resolves this without duplicating code.
 
 - `kernel/` is the real kernel. It is excluded from the workspace so host tooling
   never tries to build it for the host triple. It carries its own
-  `.cargo/config.toml` that pins `aarch64-unknown-none`, sets the QEMU runner,
+  `.cargo/config.toml` that pins `aarch64-unknown-none-softfloat`, sets the QEMU runner,
   and a `build.rs` that passes the linker script.
 - `logic/` is a host crate. It re-includes the kernel's pure modules with
   `#[path]` so `cargo test` compiles and checks the exact same source that runs
@@ -94,7 +94,7 @@ fault path decodes the exception class, prints `ESR_EL1`, `FAR_EL1`, `ELR`, and
 fault printer.
 
 An unrecoverable EL1 fault is treated as a kill-switch trigger. Before the fault
-handler halts, it calls the same `wipe` the panic path and the shell use, so the
+handler halts, it calls the lock-free forced wipe path, so the
 session key, the vault, the frame pool, the network buffers, and the whole kernel
 stack are zeroed even on a crash. It then rescans the managed session RAM for the
 amnesia sentinel and prints how many copies remain, which is zero after a good
@@ -331,14 +331,14 @@ over hundreds of random programs plus the two math problems the OS is meant to d
 
 ## EL0 user mode and hardware isolation
 
-`kernel/src/isolation.rs` and the MMU refinement in `kernel/src/mmu.rs` turn the
-capability model into a real hardware boundary for code that runs at EL0. The MMU
-starts from the 1 GiB identity block map, then refines the one 1 GiB block that
-holds a dedicated 2 MiB user region down to a level-2 table of 2 MiB blocks and a
-level-3 table of 4 KiB pages. Every entry keeps the identity mapping and stays
-EL1-only, except the user code page, which is EL0 read and execute, and the user
-stack page, which is EL0 read and write. The vault, the session key, and all other
-kernel RAM are therefore unreachable from EL0.
+`kernel/src/isolation.rs`, `aspace.rs`, and `mmu.rs` turn the capability model into
+a real hardware boundary for code that runs at EL0. The kernel root has no EL0
+entries. Each task owns a separate L1/L2/L3 table triple and a high user VA window
+with four 4 KiB pages: RX code, RW/NX data, an unmapped guard page and RW/NX stack.
+The loader writes code through the kernel alias while the user mapping is already
+RX. The scheduler activates only the current task's TTBR0, so two tasks mapping
+the same user VA reach different physical pages. The vault, the session key and
+all other kernel RAM are unreachable from EL0.
 
 A small assembly trampoline drops a task to EL0 with its own stack and records a
 recovery point. Synchronous exceptions taken from EL0 route to a dedicated handler.
@@ -366,9 +366,10 @@ cleanly as EFAULT, then a legitimate in-region write the kernel services, then a
 direct vault read. The read faults with a data abort whose fault address is exactly
 the vault region, the kernel prints the denial, and the machine keeps running.
 
-All EL0 tasks currently share one address space, one TTBR0, so the boundary is
-kernel versus user rather than per-task. That is stated plainly rather than
-overclaimed.
+EL0 tasks no longer share one address space: each task has its own TTBR0 root,
+L2/L3 tables and physical code/data/stack frames. TCBs record the space id, the
+scheduler switches roots on every context change, and an exited task's address
+space is destroyed and its slot reclaimed.
 
 ## Connectivity: virtio-net behind CAP_NET
 
@@ -486,14 +487,16 @@ The pieces, all from scratch with zero external crates.
   until a certificate is reached whose issuer is an embedded trust anchor
   (`kernel/src/trust_store.rs`) and whose signature verifies under that anchor's
   key. The server CertificateVerify is then verified against the leaf public key,
-  and the requested host is matched against the leaf dNSName or iPAddress SANs, or
-  the subject CN.
+  and the requested host is matched against the leaf dNSName or iPAddress SANs
+  only (there is no CN fallback).
 - The signature verifiers are all from scratch: Ed25519 (RFC 8032) in
   `kernel/src/ed25519.rs`, ECDSA P-256 (secp256r1) in `kernel/src/ecdsa_p256.rs`
   on the from-scratch big integer `kernel/src/bigint.rs`, and RSA (PKCS#1 v1.5 and
-  PSS with MGF1-SHA256) in `kernel/src/rsa.rs` on the same big integer. Chain-link
-  signatures use ECDSA-P256-SHA256, Ed25519, or RSA-PKCS#1-v1.5-SHA256; the TLS 1.3
-  CertificateVerify uses Ed25519, ECDSA-P256-SHA256, or RSA-PSS (rsa_pss_rsae_sha256).
+  PSS with MGF1-SHA256) in `kernel/src/rsa.rs` on the same big integer, plus ECDSA
+  P-384 in `kernel/src/ecdsa_p384.rs`. Chain-link signatures use ECDSA-P256-SHA256,
+  ECDSA-P384-SHA384, Ed25519, or RSA-PKCS#1-v1.5-SHA256; the TLS 1.3
+  CertificateVerify uses Ed25519, ECDSA-P256-SHA256, ECDSA-P384-SHA384, or RSA-PSS
+  (rsa_pss_rsae_sha256).
   Each verifier is checked on the host against known-answer vectors (RFC 6979 for
   ECDSA, RFC 8032 for Ed25519, OpenSSL-generated PKCS#1/PSS vectors for RSA), and
   `certchain` is checked against fixed ECDSA and RSA chains for both accept and
@@ -610,13 +613,15 @@ scope described above.
 `kernel/src/wipe.rs` is the kill switch and the headline feature. A `wipe()` runs
 in a fixed order. It zeros the session key first, so even an interrupted wipe
 loses the ability to decrypt anything. Then it overwrites the vault region with
-zeros. Then it overwrites the physical frame pool with zeros. Then it marks the
-NIC down and overwrites the network scratch region, the virtio rings and all
-receive buffers and the fetched HTTP body, so no byte pulled off the network
-survives. Then it overwrites the free part of the kernel stack, the region below
-the current stack pointer, where a decrypted secret or fetched byte from a
-now-returned frame would otherwise linger. The
-live frames above the stack pointer, the wipe's own frames, are left untouched.
+zeros. Then it overwrites the physical frame pool with zeros. Then it resets the
+NIC and overwrites the network scratch region, the virtio rings and all receive
+buffers and the fetched HTTP body, so no byte pulled off the network survives.
+It overwrites the free part of the main stack, the per-task kernel stacks, the
+exception stack, static history, bundle replay state and the whole heap. Live
+frames above the current stack pointer (the wipe's own frames) are still left
+untouched. The normal path also clears the session mailbox, broker and scoped
+network tables; the lock-free forced path clears those statics through forced
+access without taking their locks.
 Then it cleans and invalidates the data cache, so the zeros reach memory and no
 stale ciphertext lingers in a cache line. The wipe reads the generic timer counter
 before and after and prints the duration in CPU cycles.

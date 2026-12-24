@@ -1,3 +1,5 @@
+> **Historical review:** this document predates the v0.2.0 hardening work and its counts/claims are stale. Use [TEST-RESULTS.md](TEST-RESULTS.md) and [docs/HARDENING-PLAN.md](docs/HARDENING-PLAN.md) for the current state.
+
 # Aurora — staff-level architecture & maturity review
 
 Reviewer stance: Google staff SWE, systems/kernel. Scope: is this portfolio-grade

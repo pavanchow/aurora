@@ -481,6 +481,20 @@ pub fn http_header_value<'a>(resp: &'a [u8], body_off: usize, name: &[u8]) -> Op
     None
 }
 
+/// Parse Content-Length when present. Outer `None`: no header. `Some(None)`:
+/// present but not a bounded decimal. `Some(Some(n))`: valid value.
+pub fn http_content_length(resp: &[u8], body_off: usize) -> Option<Option<usize>> {
+    let value = http_header_value(resp, body_off, b"content-length")?;
+    if value.is_empty() || value.len() > 18 || !value.iter().all(|b| b.is_ascii_digit()) {
+        return Some(None);
+    }
+    let mut n = 0usize;
+    for &b in value {
+        n = n.checked_mul(10)?.checked_add((b - b'0') as usize)?;
+    }
+    Some(Some(n))
+}
+
 pub const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 pub const MAX_HTTP_HEADER_LINES: usize = 64;
 

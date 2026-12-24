@@ -10,6 +10,7 @@
 
 use crate::broker::Broker;
 use crate::netcap::NetGrants;
+use crate::runqueue::MAX_TASKS;
 use crate::sync::SpinLock;
 use crate::vault::{Vault, MAX_VAL};
 use crate::{entropy, kindling, mem, native_task, print, println, zeroize};
@@ -77,6 +78,12 @@ impl Mailbox {
             return None;
         }
         let n = self.len[self.head];
+        // A user-supplied receive capacity is not a promise that the next
+        // message fits. Leave the queue untouched on a short buffer instead of
+        // letting the slice index panic the kernel.
+        if out.len() < n {
+            return None;
+        }
         out[..n].copy_from_slice(&self.buf[self.head][..n]);
         // Scrub the slot as it leaves the mailbox.
         zeroize::bytes(&mut self.buf[self.head]);
@@ -100,7 +107,7 @@ struct SessionState {
     active: bool,
     id: u64,
     caps: u32,
-    mail: Mailbox,
+    mails: [Mailbox; MAX_TASKS],
     broker: Broker,
     net_grants: NetGrants,
 }
@@ -109,7 +116,7 @@ static SESSION: SpinLock<SessionState> = SpinLock::new(SessionState {
     active: false,
     id: 0,
     caps: 0,
-    mail: Mailbox::new(),
+    mails: [const { Mailbox::new() }; MAX_TASKS],
     broker: Broker::new(),
     net_grants: NetGrants::new(),
 });
@@ -150,7 +157,9 @@ pub fn start() -> u64 {
     s.id += 1;
     s.active = true;
     s.caps = DEFAULT_CAPS;
-    s.mail.clear();
+    for mail in s.mails.iter_mut() {
+        mail.clear();
+    }
     s.broker.clear();
     s.net_grants.clear();
     let id = s.id;
@@ -375,7 +384,11 @@ pub fn msg_send(m: &[u8]) -> bool {
         println!("[msg] denied: missing CAP_MSG");
         return false;
     }
-    let ok = SESSION.lock().mail.push(m);
+    let id = crate::sched::current_id();
+    if id >= MAX_TASKS {
+        return false;
+    }
+    let ok = SESSION.lock().mails[id].push(m);
     if ok {
         println!("[msg] queued {} bytes", m.len());
     } else {
@@ -384,12 +397,27 @@ pub fn msg_send(m: &[u8]) -> bool {
     ok
 }
 
-/// Receive a message into `out`, returning its length.
+/// Receive a message from the calling task's own mailbox into `out`.
+/// A buffer shorter than the queued message is rejected without dequeuing.
 pub fn msg_recv(out: &mut [u8]) -> Option<usize> {
     if !has_cap(CAP_MSG) {
         return None;
     }
-    SESSION.lock().mail.pop(out)
+    let id = crate::sched::current_id();
+    if id >= MAX_TASKS {
+        return None;
+    }
+    SESSION.lock().mails[id].pop(out)
+}
+
+/// Drop the mailbox left behind by an exited task (called by the scheduler).
+pub fn clear_task_mailbox(id: usize) {
+    if id < MAX_TASKS {
+        let mut s = SESSION.lock();
+        if s.active {
+            s.mails[id].clear();
+        }
+    }
 }
 
 /// Run a named ephemeral agent task against the session, then scrub its scratch.
@@ -579,7 +607,30 @@ pub fn teardown() {
     let mut s = SESSION.lock();
     s.active = false;
     s.caps = 0;
-    s.mail.clear();
+    for mail in s.mails.iter_mut() {
+        mail.clear();
+    }
+    s.broker.clear();
+    s.net_grants.clear();
+}
+
+/// Lock-free variant for the fatal/panic wipe path. Any vault/session lock may
+/// be the one the faulting context already holds, so this uses the same forced
+/// access convention as `zero_key_forced`. The vault region itself is scrubbed
+/// by the wipe caller.
+///
+/// # Safety
+/// Must only run from the single-core halting wipe path with no concurrent
+/// session/vault access.
+pub unsafe fn wipe_state_forced() {
+    *VAULT.force_access() = None;
+    let s = SESSION.force_access();
+    s.active = false;
+    s.id = 0;
+    s.caps = 0;
+    for mail in s.mails.iter_mut() {
+        mail.clear();
+    }
     s.broker.clear();
     s.net_grants.clear();
 }

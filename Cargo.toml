@@ -3,7 +3,7 @@ resolver = "2"
 members = ["sim", "logic"]
 exclude = ["kernel"]
 
-# The kernel/ crate is a bare-metal aarch64-unknown-none binary built from its
+# The kernel/ crate is a bare-metal aarch64-unknown-none-softfloat binary built from its
 # own directory (it carries kernel/.cargo/config.toml pinning the target, the
 # linker script, and the QEMU runner). It is excluded here so that host tooling
 # such as `cargo test` and `cargo clippy` at the workspace root stay green on the

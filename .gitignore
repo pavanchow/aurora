@@ -1,6 +1,7 @@
 target/
 **/target/
 Cargo.lock
+.DS_Store
 
 # Never commit SSH, key, or credential material.
 .ssh/

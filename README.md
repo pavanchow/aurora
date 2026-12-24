@@ -10,7 +10,7 @@ Aurora is a from-scratch amnesic aarch64 operating system kernel in Rust for wor
 
 Built from scratch by [Pavan Nallamothu](https://pavanchow.github.io/) ([LinkedIn](https://www.linkedin.com/in/pavanchow/), [GitHub](https://github.com/pavanchow)).
 
-It is a real kernel, not a simulation. Every line under `kernel/` is code the CPU runs at EL1. You build it for `aarch64-unknown-none`, QEMU loads the ELF at `0x4008_0000`, and the machine comes up on its own: virtual memory, interrupts, a scheduler, syscalls, an encrypted vault, and an interactive shell on the serial port. It is written in Rust, `no_std`, `no_main`, with zero external crates. Every piece, the crypto, the network stack, the TLS client, and the little language it runs, was written from scratch and lives in this repo.
+It is a real kernel, not a simulation. Every line under `kernel/` is code the CPU runs at EL1. You build it for `aarch64-unknown-none-softfloat`, QEMU loads the ELF at `0x4008_0000`, and the machine comes up on its own: virtual memory, interrupts, a scheduler, syscalls, an encrypted vault, and an interactive shell on the serial port. It is written in Rust, `no_std`, `no_main`, with zero external crates, and is built for `aarch64-unknown-none-softfloat` so compiler-generated code cannot use FP/SIMD state that the exception path does not save. Every piece, the crypto, the network stack, the TLS client, and the little language it runs, was written from scratch and lives in this repo.
 
 ## Why it exists
 
@@ -22,13 +22,13 @@ Secrets live encrypted in RAM. The session key exists only in registers and memo
 
 - **Runs entirely in RAM.** No disk, no swap, no persistent log. A single guard sits in front of any storage path and refuses every durable write, and the kernel will tell you the count is zero.
 - **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's hardware RNG when it has one (ARMv8.5 RNDR), and it falls back to timer jitter only when there is no hardware source, telling you which it used.
-- **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, the network buffers, the whole kernel heap and the static command history, and the free part of the kernel stack, and times itself in CPU cycles. The ordinary wipe rebuilds the heap so the shell can keep running; the fault path is lock-free. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
+- **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, the network buffers, the whole kernel heap, static command history, the per-task kernel stacks, the exception stack (except any live frame), and the free part of the main stack, and times itself in CPU cycles. The ordinary wipe rebuilds the heap so the shell can keep running; the fault path is lock-free. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
 - **Runs untrusted code safely.** It embeds Kindling, a small language written from scratch (lexer, parser, compiler, stack VM, garbage collector), sandboxed so a program can only compute and print, gated by a capability. Resource limits stop a runaway or hostile program cold with a clean error instead of taking the kernel down, and the shell keeps answering.
 - **Isolates at the hardware level.** EL0 tasks run in private TTBR0 address spaces with a high user VA, RX code, RW data/stack and their own page tables; two spaces mapping the same VA resolve to distinct physical pages. The scheduler switches roots, supports preemptive timer context switches and voluntary yield, reuses exited slots, and kills only a faulting user task. EL0 FP/SIMD traps rather than leaking unsaved vector state, and a default syscall allowlist blocks session and capability operations. A user task cannot read or write the vault, the key, or kernel memory.
 - **Talks to the internet, when you let it.** A from-scratch virtio-net driver and a full stack up through Ethernet, ARP, IPv4, ICMP, UDP, DNS, TCP, and HTTP/1.1 give an agent a real path to pull bytes off the wire, behind a capability that is off by default and revocable. Every network buffer, including the fetched body, lives in the region the wipe scrubs.
-- **Authenticates who it is talking to.** `fetch https://host/path` runs a from-scratch TLS 1.3 client that verifies the server's certificate chain to a public Mozilla root or the test-gated local root, checks the signature is bound to the leaf, checks the host name and RTC-backed validity dates, and enforces X.509 constraints, key usage, EKU and critical-extension policy. Ed25519, ECDSA P-256/P-384, and RSA signature verification are written by hand on a from-scratch big-integer core and checked against the standard vectors. TLS offers ChaCha20-Poly1305 and AES-128-GCM with X25519 or P-384 ECDHE. The public anchor table is generated from a pinned Mozilla bundle, with its source hash in the file.
-- **Runs signed ephemeral workloads.** `bundle <signature> <code> [data]` verifies an Ed25519 signature over the flat AArch64 image, lengths and data, then loads it into a fresh EL0 address space. The task runs on the scheduler, exits or is killed, and its code/data/stack tables and frames are destroyed. Replaying the same signed bundle is rejected until a wipe clears the one-shot table. The shipped signing key is a `test-anchors` test key; a deployment replaces it with its own provisioning key.
-- **Uses a secret without revealing it.** A `vault grant` binds a vault key to one host and port. `fetch-with <key> <https-url>` has the kernel decrypt the value, build an `Authorization: Bearer` header, make the authenticated request, and return only the response. The plaintext never goes to the serial console or caller.
+- **Authenticates who it is talking to.** `fetch https://host/path` runs a from-scratch TLS 1.3 client that verifies the server's certificate chain to a public Mozilla root or the test-gated local root, checks the signature is bound to the leaf, checks the host name and RTC-backed validity dates, and enforces X.509 constraints, key usage, EKU and critical-extension policy. Ed25519, ECDSA P-256/P-384, and RSA signature verification are written by hand on a from-scratch big-integer core and checked against the standard vectors. TLS offers ChaCha20-Poly1305 and AES-128-GCM with X25519 or P-384 ECDHE. The server handshake must arrive in the order EncryptedExtensions → Certificate → CertificateVerify → Finished, and a secure fetch rejects application data unless the chain, host and CertificateVerify reached `authenticated`. The public anchor table is generated from a pinned Mozilla bundle, with its source hash in the file.
+- **Runs signed ephemeral workloads.** `bundle <signature> <code> [data]` verifies an Ed25519 signature over the flat AArch64 image, lengths and data, then loads it into a fresh EL0 address space. The task runs on the scheduler, exits or is killed, and its code/data/stack tables and frames are destroyed. Replaying the same signed bundle is rejected, and a full replay table rejects new bundles instead of accepting them unrecorded; a wipe clears the table. The shipped signing key is a `test-anchors` test key; a deployment replaces it with its own provisioning key.
+- **Uses a secret without revealing it.** A `vault grant` binds a vault key to one host and port. `fetch-with <key> <https-url>` has the kernel decrypt the value, build an `Authorization: Bearer` header, make the authenticated request, and return only the response. The client prints the token nowhere, and zeroizes its request buffer after sealing. A server that echoes the Authorization header in its response body can still cause echoed text to be printed: response bodies are shown up to the 1 KiB display bound.
 
 Under all of that sits a full aarch64 kernel: boot from EL2 down to EL1, a PL011 UART console, an exception vector table with ESR and FAR decode, an MMU with caches on, a bitmap physical frame allocator, a free-list heap, GICv2 with a 100 Hz generic timer, a preemptive round-robin scheduler with an assembly context switch, and SVC syscalls.
 
@@ -45,7 +45,7 @@ I did not trust my own code, so I put it through the wringer. Ten rounds of an a
 Rust (stable), plus the bare-metal target:
 
 ```sh
-rustup target add aarch64-unknown-none
+rustup target add aarch64-unknown-none-softfloat
 ```
 
 QEMU, no sudo needed:
@@ -63,7 +63,7 @@ cd kernel
 cargo build --release
 ```
 
-The kernel ELF lands at `kernel/target/aarch64-unknown-none/release/aurora-kernel`.
+The kernel ELF lands at `kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel`.
 
 ## Run
 
@@ -80,7 +80,7 @@ Or drive QEMU yourself:
 qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting \
   -global virtio-mmio.force-legacy=false \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
-  -kernel kernel/target/aarch64-unknown-none/release/aurora-kernel
+  -kernel kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel
 ```
 
 The `-cpu max` gives the guest the ARMv8.5 hardware RNG, and the virtio-net device provides the optional network channel. The kernel boots, runs a short startup demo (allocators, timer, two interleaving tasks, a syscall round-trip, a vault put and get), then drops you at the `aurora>` prompt. To leave QEMU, type `exit` (it wipes and powers off cleanly) or press `Ctrl-A` then `X`.
@@ -139,7 +139,7 @@ The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-
 
 ## Test
 
-Two layers, both run in CI. The v0.2.0 records are **231 host tests passed, 0 failed** and **156 boot-gate assertions passed, 0 missing, 0 bad**; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.2.1 records are **233 host tests passed, 0 failed** and **156 boot-gate assertions passed, 0 missing, 0 bad**; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 

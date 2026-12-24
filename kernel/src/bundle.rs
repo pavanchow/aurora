@@ -188,6 +188,14 @@ pub fn shell_run(args: &str) {
         println!("[bundle] rejected: this exact signed bundle was already used");
         return;
     }
+    // Reserve the replay slot before any task/aspace is created. Previously a
+    // full table still spawned the workload and merely printed a note, making
+    // every later bundle replayable without limit.
+    if !remember(&digest) {
+        zeroize::bytes(&mut sig);
+        println!("[bundle] rejected: replay table is full");
+        return;
+    }
 
     let aid = match aspace::create() {
         Some(id) => id,
@@ -231,11 +239,6 @@ pub fn shell_run(args: &str) {
             return;
         }
     };
-    if !remember(&digest) {
-        println!(
-            "[bundle] note: replay table full; this run is accepted but old thumbprints remain"
-        );
-    }
     // The bundle task is runnable from this point. A timer preemption while
     // this UART-formatting println! holds the UART lock would let the task's
     // first SYS_WRITE deadlock on that lock. Mask IRQs across the report, then

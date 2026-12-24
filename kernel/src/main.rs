@@ -16,8 +16,8 @@ mod amnesia;
 mod aspace;
 mod bigint;
 mod boot;
-mod bundle;
 mod broker;
+mod bundle;
 mod certchain;
 mod crypto;
 mod ecdsa_p256;
@@ -220,6 +220,9 @@ fn panic(info: &PanicInfo) -> ! {
     // A panic is a kill-switch trigger. Do the lock-free wipe first: the panic
     // may have interrupted a vault, heap or UART operation and taking any of
     // those locks here would deadlock before the secret-bearing memory is gone.
+    // The exception vectors mask IRQs in hardware; an explicit panic does not,
+    // so mask them here before a timer tick can reschedule onto the wiped heap.
+    exceptions::disable_irqs();
     let scrubbed = wipe::wipe_forced();
     println!("\n[panic] {}", info);
     println!(

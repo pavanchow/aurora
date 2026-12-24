@@ -22,7 +22,7 @@
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::{compiler_fence, Ordering};
 
-use crate::{aspace, mem, net, println, session, shell};
+use crate::{aspace, mem, net, println, sched, session, shell};
 
 /// Incremented on every completed wipe. The shell uses this to detect that a
 /// command wiped and reinitialised the heap while its command String was live.
@@ -142,6 +142,22 @@ pub fn wipe() -> WipeReport {
     if stack_bytes > 0 {
         scrub(sb, se);
     }
+    // Per-task kernel stacks hold saved EL0 trap frames and syscall frames.
+    let task_stack_bytes = sched::scrub_task_stacks(sp);
+    let (ts, te) = sched::task_stack_region();
+    // The exception stack holds a trap frame after a fatal fault. Scrub all of
+    // it when the wipe is not executing from that stack; from the stack itself,
+    // use the same below-SP policy as the main stack.
+    let (es, ee) = mem::estack_region_range();
+    let ee = if sp > es && sp <= ee {
+        (sp.saturating_sub(256)) & !0xF
+    } else {
+        ee
+    };
+    let estack_bytes = ee.saturating_sub(es);
+    if estack_bytes > 0 {
+        scrub(es, ee);
+    }
 
     // 4b. The shell's command history is static, not heap. Scrub it explicitly;
     // otherwise a typed secret (`vault put api-key ...`) remains after the wipe.
@@ -163,6 +179,12 @@ pub fn wipe() -> WipeReport {
     if stack_bytes > 0 {
         clean_invalidate(sb, se);
     }
+    if task_stack_bytes > 0 {
+        clean_invalidate(ts, te);
+    }
+    if estack_bytes > 0 {
+        clean_invalidate(es, ee);
+    }
 
     // 6. Forget session metadata.
     session::teardown();
@@ -170,7 +192,14 @@ pub fn wipe() -> WipeReport {
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
-    let bytes = key_bytes + (ve - vs) + (fe - fs) + (ne - ns) + (he - hs) + stack_bytes;
+    let bytes = key_bytes
+        + (ve - vs)
+        + (fe - fs)
+        + (ne - ns)
+        + (he - hs)
+        + stack_bytes
+        + task_stack_bytes
+        + estack_bytes;
     WipeReport {
         bytes,
         cycles,
@@ -196,13 +225,17 @@ pub fn wipe_forced() -> usize {
     // EL0 page-table root is active. This only switches TTBR0 and clears a
     // static active-id word; it takes no lock.
     aspace::deactivate();
+    // The session mailbox/broker/net-grant statics are not part of any region
+    // scrub and the fault may have interrupted code holding SESSION.lock().
+    unsafe { session::wipe_state_forced() };
 
-    // 2. Vault region, frame pool, network scratch. Scrub the netbuf bytes
-    //    directly; do NOT call net::on_wipe() here (it takes a lock).
+    // 2. Vault region, frame pool, network scratch. `on_wipe` is lock-free and
+    //    resets the virtio device before its rings/buffers are scrubbed.
     let (vs, ve) = mem::vault_region_range();
     scrub(vs, ve);
     let (fs, fe) = mem::frame_pool_range();
     scrub(fs, fe);
+    net::on_wipe();
     let (ns, ne) = mem::netbuf_region_range();
     scrub(ns, ne);
     // The static shell history is secret-bearing too. This path cannot take the
@@ -226,6 +259,18 @@ pub fn wipe_forced() -> usize {
     if stack_bytes > 0 {
         scrub(sb, se);
     }
+    let task_stack_bytes = sched::scrub_task_stacks(sp);
+    let (ts, te) = sched::task_stack_region();
+    let (es, ee) = mem::estack_region_range();
+    let ee = if sp > es && sp <= ee {
+        (sp.saturating_sub(256)) & !0xF
+    } else {
+        ee
+    };
+    let estack_bytes = ee.saturating_sub(es);
+    if estack_bytes > 0 {
+        scrub(es, ee);
+    }
 
     clean_invalidate(vs, ve);
     clean_invalidate(fs, fe);
@@ -234,9 +279,22 @@ pub fn wipe_forced() -> usize {
     if stack_bytes > 0 {
         clean_invalidate(sb, se);
     }
+    if task_stack_bytes > 0 {
+        clean_invalidate(ts, te);
+    }
+    if estack_bytes > 0 {
+        clean_invalidate(es, ee);
+    }
 
     GENERATION.fetch_add(1, Ordering::SeqCst);
-    key_bytes + (ve - vs) + (fe - fs) + (ne - ns) + (he - hs) + stack_bytes
+    key_bytes
+        + (ve - vs)
+        + (fe - fs)
+        + (ne - ns)
+        + (he - hs)
+        + stack_bytes
+        + task_stack_bytes
+        + estack_bytes
 }
 
 /// Wipe and print a one-line report. Shared by the shell, syscall, and shutdown.

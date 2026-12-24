@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.2.1] - 2026-12-23
+
+Security fix release. Supersedes 0.2.0; upgrade before using `fetch` or
+`fetch-with` against real endpoints.
+
+### Security fixes
+
+- **TLS 1.3 authentication bypass:** require the server handshake order
+  `EncryptedExtensions -> Certificate -> CertificateVerify -> Finished`, reject
+  duplicates/unknown/leftover messages, and refuse application data unless the
+  session reached `authenticated`. This closes a path where a server could skip
+  certificate authentication entirely and receive a `fetch-with` bearer token.
+- **EL0 mailbox panic:** `MSG_RECV` now rejects a buffer shorter than the queued
+  message without dequeuing, and each task has its own mailbox.
+- **SIMD/exception context:** build for `aarch64-unknown-none-softfloat` so
+  compiler-generated code cannot use FP/SIMD state that the exception path does
+  not preserve.
+- **Wipe coverage:** scrub per-task kernel stacks and the exception stack, clear
+  the session mailbox/broker/network-grant statics on the lock-free forced path,
+  reset the virtio device before scrubbing its buffers, and zeroize the sealed
+  HTTP request buffer.
+- **Panic path:** disable interrupts before the forced wipe.
+- **Bundle replay:** reject once the replay table is full instead of accepting
+  unrecorded bundles; reserve the slot before spawning.
+- **Long SNI names:** enlarge the ClientHello buffer so a 255-byte hostname
+  cannot panic the kernel.
+- **Redirect safety:** reject HTTPS-to-HTTP downgrades and limit `-k` to the
+  original origin.
+- **HTTP completion:** validate `Content-Length` against the received body; bound
+  virtio receive lengths; constant-time Finished comparison; reject an all-zero
+  X25519 shared secret.
+
+### Documentation
+
+- Corrected the design docs' stale single-address-space, CN-fallback, and
+  P-384/cipher claims; marked REVIEW.md historical; corrected the hardening-plan
+  loader/break-before-make wording.
+- Updated README, TEST-RESULTS.md and the committed boot log for 0.2.1:
+  233 host tests and 156 boot-gate assertions.
+
 ## [0.2.0] - 2026-12-23
 
 Aurora's hardening milestone. This release closes the main software-side security

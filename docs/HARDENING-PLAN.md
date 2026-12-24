@@ -69,8 +69,8 @@ both a positive and a negative test.
 
 - [x] Split the kernel root from per-task user roots; move the user window to
       its own high VA range; allocate page tables and pages per task.
-- [x] Make the existing EL0 code page RX (no W+X), with a non-executable
-      temporary loader mapping and break-before-make permission switch.
+- [x] Make the EL0 code page RX (no W+X) from the start and load it through the
+      kernel alias; the writable-code helper is test-only.
 - [x] Stacks/data RW+NX and separate TTBR0 per task, with a same-VA / distinct-PA
       two-root QEMU separation proof.
 - [x] Save/restore SP_EL0; trap EL0 FP/SIMD (FPEN=0b01) until a vector-state save area exists.
@@ -144,7 +144,7 @@ Run on every change:
 ./scripts/boot-test.sh
 cargo test --workspace
 ( cd kernel && cargo build --release --features test-anchors )
-( cd kernel && cargo clippy --release --target aarch64-unknown-none -- -D warnings )
+( cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat -- -D warnings )
 ```
 
 The QEMU gate builds with `test-anchors`; a release/default build must not contain
@@ -156,3 +156,27 @@ generated anchor table and in `scripts/gen-public-roots.py` provenance.
 Aurora must not claim that software can defeat a physical bus attacker, a cold-RAM
 attacker, unavailable hardware entropy, or missing secure boot. Those require
 platform controls named above. The honest boundary is the measured one.
+
+## Post-v0.2.0 static audit follow-up
+
+- [x] Require the TLS 1.3 server order EncryptedExtensions -> Certificate ->
+      CertificateVerify -> Finished, reject leftovers/duplicates/unknown messages,
+      and refuse application data unless the session reached `authenticated`.
+- [x] Bound `MSG_RECV` by the caller's capacity (no panic) and give tasks private
+      mailboxes instead of one shared mailbox.
+- [x] Build the kernel for `aarch64-unknown-none-softfloat` so compiler-generated
+      code cannot use FP/SIMD state the exception path does not save.
+- [x] Reject HTTPS-to-HTTP redirect downgrades and limit `-k` to the original
+      origin; enlarge the ClientHello buffer for 255-byte SNI names.
+- [x] Fail closed when the bundle replay table is full and reserve replay slots
+      before spawning.
+- [x] Scrub per-task kernel stacks, the exception stack, and (on the forced path)
+      the session mailbox, broker, vault handle and network grants; reset the
+      network device before scrubbing its buffers.
+- [x] Disable interrupts at the top of the panic handler; validate HTTP
+      Content-Length against the received body; bound virtio receive lengths.
+- [ ] A dedicated wipe stack to scrub the panic path's own live frames, and a full
+      CPU-register/vector scrub.
+- [ ] Enforce X.509 nameConstraints; bound attacker-chosen RSA exponents.
+- [ ] Full DNS/TCP anti-spoofing (authenticated randomness, destination-port and
+      question checks, strict RST validation) and TLS ServerHello extension checks.

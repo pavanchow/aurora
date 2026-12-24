@@ -171,6 +171,7 @@ struct TlsSession {
     server_pub: [u8; 32],
     server_p384: [u8; 97],
     ks: tls::KeySchedule,
+    hs_order: tls::ServerHandshakeOrder,
     c_hs_secret: [u8; 32],
     s_hs_secret: [u8; 32],
     c_hs: TrafficKeys,
@@ -431,9 +432,15 @@ pub fn init() -> bool {
 /// (including the DMA rings), so the next network use re-initializes the device
 /// from scratch instead of trusting stale, now-zeroed rings.
 pub fn on_wipe() {
+    let base = unsafe { NET.base };
     unsafe {
         NET.up = false;
         NET.base = 0;
+        // Reset the device before its descriptor rings / buffers are scrubbed so
+        // it cannot continue DMA writes into memory that is about to be wiped.
+        if base != 0 {
+            core::ptr::write_volatile((base + R_STATUS) as *mut u32, 0);
+        }
     }
 }
 
@@ -482,7 +489,8 @@ fn recv_frame(out: &mut [u8]) -> Option<usize> {
                 let total = elem.len as usize;
                 let frame_len = total.saturating_sub(NET_HDR_LEN);
                 let src = addr_of!((*nb()).rx_bufs[id].0) as *const u8;
-                let n = core::cmp::min(frame_len, out.len());
+                let n =
+                    core::cmp::min(frame_len, out.len()).min(BUF_SIZE.saturating_sub(NET_HDR_LEN));
                 for (i, o) in out.iter_mut().take(n).enumerate() {
                     *o = core::ptr::read_volatile(src.add(NET_HDR_LEN + i));
                 }
@@ -953,6 +961,7 @@ fn http_get(
     let reqlen = w.len();
     tcp_send(&t, proto::TCP_PSH | proto::TCP_ACK, &req[..reqlen]);
     t.snd_nxt = t.snd_nxt.wrapping_add(reqlen as u32);
+    zeroize::bytes(&mut req);
 
     let mut total = 0usize;
     let mut idle = 0;
@@ -1171,6 +1180,13 @@ fn tls_process_handshake(
         };
 
         let mut finished = false;
+        {
+            let ts = unsafe { &mut *nb_tls() };
+            if !ts.session.hs_order.on_message(mtype) {
+                println!("[tls] unexpected server handshake message {}", mtype);
+                return None;
+            }
+        }
         match mtype {
             tls::HS_ENCRYPTED_EXTENSIONS => {
                 let ts = unsafe { &mut *nb_tls() };
@@ -1387,10 +1403,18 @@ fn tls_process_handshake(
                     (ts.session.transcript.hash(), ts.session.s_hs_secret)
                 };
                 let expect = tls::finished_verify_data(&s_secret, &th_before);
-                if vd_len != 32 || expect != vd {
+                let mut diff = 0u8;
+                for i in 0..32 {
+                    diff |= expect[i] ^ vd[i];
+                }
+                if vd_len != 32 || diff != 0 {
                     return None;
                 }
                 let ts = unsafe { &mut *nb_tls() };
+                if !insecure && ts.session.level != CertLevel::Authenticated {
+                    println!("[tls] server Finished without authenticated certificate");
+                    return None;
+                }
                 ts.session.transcript.update(&ts.hs_buf[..msg_total]);
                 finished = true;
             }
@@ -1407,6 +1431,10 @@ fn tls_process_handshake(
         }
         *hs_len -= msg_total;
         if finished {
+            if *hs_len != 0 {
+                println!("[tls] bytes remain after server Finished");
+                return None;
+            }
             return Some(true);
         }
     }
@@ -1455,6 +1483,7 @@ fn https_get(
         s.session_id = session_id;
         s.ks = tls::KeySchedule::new();
         s.transcript = tls::Transcript::new();
+        s.hs_order = tls::ServerHandshakeOrder::new();
         s.level = CertLevel::EncryptedUnverified;
         s.leaf_verified = false;
         s.name_ok = false;
@@ -1478,7 +1507,7 @@ fn https_get(
     let mut stream_len = 0usize;
 
     // ClientHello, as a plaintext handshake record.
-    let mut ch = [0u8; 512];
+    let mut ch = [0u8; 1024];
     let chlen = tls::build_client_hello(
         &client_random,
         &session_id,
@@ -1488,7 +1517,7 @@ fn https_get(
         &mut ch,
     )?;
     unsafe { (*nb()).tls.session.transcript.update(&ch[..chlen]) };
-    let mut chrec = [0u8; 5 + 512];
+    let mut chrec = [0u8; 5 + 1024];
     chrec[0] = tls::CT_HANDSHAKE;
     chrec[1] = 0x03;
     chrec[2] = 0x03;
@@ -1538,7 +1567,11 @@ fn https_get(
     let mut ecdhe = [0u8; 48];
     let ecdhe_len = match group {
         tls::GROUP_X25519 => {
-            ecdhe[..32].copy_from_slice(&x25519::x25519(&priv_key, &server_pub));
+            let shared = x25519::x25519(&priv_key, &server_pub);
+            if shared.iter().all(|&b| b == 0) {
+                return None;
+            }
+            ecdhe[..32].copy_from_slice(&shared);
             32
         }
         tls::GROUP_SECP384R1 => {
@@ -1591,6 +1624,17 @@ fn https_get(
             }
         }
         done = tls_process_handshake(&mut hs_len, host, insecure, cert_now)?;
+    }
+    if !insecure {
+        let ts = unsafe { &*nb_tls() };
+        if ts.session.level != CertLevel::Authenticated
+            || !ts.session.leaf_verified
+            || !ts.session.chain_ok
+            || !ts.session.name_ok
+        {
+            println!("[tls] refusing to send application data without an authenticated peer");
+            return None;
+        }
     }
 
     // Application traffic keys from the CH..server-Finished transcript.
@@ -1653,6 +1697,7 @@ fn https_get(
         )?;
     }
     tls_tcp_send(&mut t, &flight[..flen]);
+    zeroize::bytes(&mut req);
 
     // Read encrypted application records; decrypt into the wiped body region.
     // Post-handshake handshake messages (NewSessionTicket) are ignored.
@@ -1701,15 +1746,31 @@ fn https_get(
 /// `Transfer-Encoding: chunked` is present. The returned total reflects the
 /// decoded body length.
 fn finish_http_response(total: usize) -> Option<(u16, usize, usize)> {
-    let (status, body_off, chunked) = {
+    let (status, body_off, chunked, declared_len) = {
         let resp = unsafe { &(&(*nb()).body)[..total] };
         let (status, body_off) = proto::parse_http_response(resp)?;
         if !proto::validate_http_headers(resp, body_off) {
             return None;
         }
-        (status, body_off, proto::is_chunked_transfer(resp, body_off))
+        let declared_len = match proto::http_content_length(resp, body_off) {
+            None => None,
+            Some(Some(n)) => Some(n),
+            Some(None) => return None,
+        };
+        (
+            status,
+            body_off,
+            proto::is_chunked_transfer(resp, body_off),
+            declared_len,
+        )
     };
     if !chunked {
+        if let Some(n) = declared_len {
+            if total.saturating_sub(body_off) != n {
+                println!("[http] Content-Length does not match received body");
+                return None;
+            }
+        }
         return Some((status, body_off, total));
     }
     let body = unsafe { &mut (&mut (*nb()).body)[body_off..total] };
@@ -1874,6 +1935,8 @@ pub fn shell_fetch(args: &str) {
     const MAX_REDIRECTS: u8 = 5;
     let mut redirects_left = if follow { MAX_REDIRECTS } else { 0 };
     let mut current = String::from(rest);
+    let mut previous_was_tls = false;
+    let mut insecure_origin: Option<(String, u16)> = None;
     loop {
         let url = current.as_str();
         let (is_tls, host, port, path) = match parse_url_scheme(url) {
@@ -1883,6 +1946,22 @@ pub fn shell_fetch(args: &str) {
                 return;
             }
         };
+        if previous_was_tls && !is_tls {
+            println!("[fetch] refusing https -> http redirect downgrade");
+            return;
+        }
+        if insecure {
+            if insecure_origin.is_none() {
+                insecure_origin = Some((String::from(host), port));
+            } else if insecure_origin
+                .as_ref()
+                .is_some_and(|(h, p)| h.as_str() != host || *p != port)
+            {
+                insecure = false;
+                println!("[fetch] -k limited to the original origin; requiring verified TLS on this redirect");
+            }
+        }
+        previous_was_tls = is_tls;
         if !crate::session::net_allowed(host, port) {
             println!(
                 "[net] denied: no network capability for {}:{} (try 'cap net' or 'cap net host {})",

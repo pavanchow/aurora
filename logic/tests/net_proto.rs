@@ -3,9 +3,10 @@
 //! the Internet checksum. These exercise the exact `kernel/src/proto.rs` source.
 
 use aurora_logic::proto::{
-    self, build_dns_query, build_tcp, build_udp, decode_chunked_in_place, http_header_value,
-    ipv4_checksum, is_chunked_transfer, parse_dns_response, parse_http_response, parse_tcp,
-    parse_udp, resolve_http_location, transport_checksum, validate_http_headers, DnsResult,
+    self, build_dns_query, build_tcp, build_udp, decode_chunked_in_place, http_content_length,
+    http_header_value, ipv4_checksum, is_chunked_transfer, parse_dns_response, parse_http_response,
+    parse_tcp, parse_udp, resolve_http_location, transport_checksum, validate_http_headers,
+    DnsResult,
 };
 
 #[test]
@@ -253,6 +254,22 @@ fn malformed_response_headers_are_rejected_before_use() {
     ] {
         let off = parse_http_response(bad).unwrap().1;
         assert!(!validate_http_headers(bad, off));
+    }
+}
+
+#[test]
+fn content_length_is_parsed_and_invalid_values_are_rejected() {
+    let resp = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHELLO";
+    let off = parse_http_response(resp).unwrap().1;
+    assert_eq!(http_content_length(resp, off), Some(Some(5)));
+    assert_eq!(http_content_length(b"HTTP/1.1 200 OK\r\n\r\n", 19), None);
+    for bad in [&b"12x"[..], b"", b"-1", b"9999999999999999999999"] {
+        let r = b"HTTP/1.1 200 OK\r\nContent-Length: ";
+        let mut resp = r.to_vec();
+        resp.extend_from_slice(bad);
+        resp.extend_from_slice(b"\r\n\r\n");
+        let off = parse_http_response(&resp).unwrap().1;
+        assert_eq!(http_content_length(&resp, off), Some(None));
     }
 }
 

@@ -85,6 +85,47 @@ fn clear_task_stack(id: usize) {
     }
 }
 
+/// Address range of the static per-task kernel stacks, for cache maintenance
+/// after a wipe scrub.
+pub fn task_stack_region() -> (usize, usize) {
+    let base = ptr::addr_of!(STACKS) as usize;
+    (base, base + MAX_TASKS * STACK_SIZE)
+}
+
+/// Scrub every per-task kernel stack that is not the currently executing stack.
+/// Called from `wipe`/`wipe_forced` without taking the scheduler lock. Returns
+/// the number of bytes scrubbed. A stack containing `sp` is left alone because
+/// zeroing the live frame would destroy the wipe's own caller.
+pub fn scrub_task_stacks(sp: usize) -> usize {
+    let mut bytes = 0usize;
+    unsafe {
+        let base = ptr::addr_of_mut!(STACKS) as *mut u8;
+        for id in 0..MAX_TASKS {
+            let start = base.add(id * STACK_SIZE) as usize;
+            let end = start + STACK_SIZE;
+            if sp > start && sp <= end {
+                // Scrub only the free area below the current stack pointer, with
+                // the same 256-byte guard used for the main stack.
+                let up = (sp.saturating_sub(256)) & !0xF;
+                if up > start {
+                    zeroize::bytes(core::slice::from_raw_parts_mut(
+                        start as *mut u8,
+                        up - start,
+                    ));
+                    bytes += up - start;
+                }
+            } else {
+                zeroize::bytes(core::slice::from_raw_parts_mut(
+                    start as *mut u8,
+                    STACK_SIZE,
+                ));
+                bytes += STACK_SIZE;
+            }
+        }
+    }
+    bytes
+}
+
 /// Create a schedulable EL0 task using an already-populated address space.
 /// `entry` and `stack_top` are user VAs; `arg0`/`arg1` become x0/x1.
 pub fn spawn_user(
@@ -179,6 +220,7 @@ pub fn exit_current(current_sp: usize) -> (usize, usize) {
         if cur != 0 {
             s.rq.reclaim(cur);
             s.tcb[cur] = EMPTY_TCB;
+            crate::session::clear_task_mailbox(cur);
         }
     }
     (s.tcb[next].sp, cur)

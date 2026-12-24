@@ -56,12 +56,20 @@ pub struct Residue {
     pub heap: u64,
     pub stack: u64,
     pub estack: u64,
+    pub task_stacks: u64,
     pub history: u64,
 }
 
 impl Residue {
     pub fn total(self) -> u64 {
-        self.vault + self.frames + self.netbuf + self.heap + self.stack + self.estack + self.history
+        self.vault
+            + self.frames
+            + self.netbuf
+            + self.heap
+            + self.stack
+            + self.estack
+            + self.task_stacks
+            + self.history
     }
 }
 
@@ -77,6 +85,7 @@ pub fn scan_all(needle: &[u8]) -> Residue {
     let (sb, _) = mem::stack_region_range();
     let se = sp_now().saturating_sub(256) & !0xF;
     let (es, ee) = mem::estack_region_range();
+    let (ts, te) = crate::sched::task_stack_region();
     Residue {
         vault: scan(vs, ve, needle),
         frames: scan(fs, fe, needle),
@@ -84,6 +93,7 @@ pub fn scan_all(needle: &[u8]) -> Residue {
         heap: scan(hs, he, needle),
         stack: if se > sb { scan(sb, se, needle) } else { 0 },
         estack: scan(es, ee, needle),
+        task_stacks: scan(ts, te, needle),
         history: shell::history_count(needle),
     }
 }

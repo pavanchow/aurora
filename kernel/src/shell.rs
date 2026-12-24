@@ -379,8 +379,16 @@ pub fn exec(line: &str) -> bool {
                 Some(n) if n >= 4 => {
                     let r = crate::amnesia::scan_all(&needle[..n]);
                     println!(
-                        "[residue] vault={} frames={} netbuf={} heap={} stack={} estack={} history={} total={}",
-                        r.vault, r.frames, r.netbuf, r.heap, r.stack, r.estack, r.history, r.total()
+                        "[residue] vault={} frames={} netbuf={} heap={} stack={} estack={} task_stacks={} history={} total={}",
+                        r.vault,
+                        r.frames,
+                        r.netbuf,
+                        r.heap,
+                        r.stack,
+                        r.estack,
+                        r.task_stacks,
+                        r.history,
+                        r.total()
                     );
                     crate::zeroize::bytes(&mut needle);
                 }

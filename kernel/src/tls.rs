@@ -53,6 +53,67 @@ pub const HS_CERTIFICATE: u8 = 11;
 pub const HS_CERTIFICATE_VERIFY: u8 = 15;
 pub const HS_FINISHED: u8 = 20;
 
+/// Required server handshake order for the full (non-PSK) TLS 1.3 handshake
+/// Aurora supports. A real state machine is security-relevant: dispatching on
+/// message type alone lets a peer skip certificate authentication entirely.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ServerHsStage {
+    ExpectEncryptedExtensions,
+    ExpectCertificate,
+    ExpectCertificateVerify,
+    ExpectFinished,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Copy)]
+pub struct ServerHandshakeOrder {
+    stage: ServerHsStage,
+}
+
+impl ServerHandshakeOrder {
+    pub const fn new() -> Self {
+        Self {
+            stage: ServerHsStage::ExpectEncryptedExtensions,
+        }
+    }
+
+    pub fn on_message(&mut self, msg_type: u8) -> bool {
+        let expected = match self.stage {
+            ServerHsStage::ExpectEncryptedExtensions => HS_ENCRYPTED_EXTENSIONS,
+            ServerHsStage::ExpectCertificate => HS_CERTIFICATE,
+            ServerHsStage::ExpectCertificateVerify => HS_CERTIFICATE_VERIFY,
+            ServerHsStage::ExpectFinished => HS_FINISHED,
+            ServerHsStage::Done | ServerHsStage::Failed => {
+                self.stage = ServerHsStage::Failed;
+                return false;
+            }
+        };
+        if msg_type != expected {
+            self.stage = ServerHsStage::Failed;
+            return false;
+        }
+        self.stage = match self.stage {
+            ServerHsStage::ExpectEncryptedExtensions => ServerHsStage::ExpectCertificate,
+            ServerHsStage::ExpectCertificate => ServerHsStage::ExpectCertificateVerify,
+            ServerHsStage::ExpectCertificateVerify => ServerHsStage::ExpectFinished,
+            ServerHsStage::ExpectFinished => ServerHsStage::Done,
+            _ => ServerHsStage::Failed,
+        };
+        true
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.stage == ServerHsStage::Done
+    }
+}
+
+impl Default for ServerHandshakeOrder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 // --- Handshake work budget ---------------------------------------------------
 //
 // A TLS 1.3 handshake is a handful of records and a few kilobytes: ServerHello,
@@ -469,7 +530,8 @@ pub fn build_client_hello(
     sni_host: &str,
     out: &mut [u8],
 ) -> Option<usize> {
-    if out.len() < 512 || sni_host.len() > 255 {
+    // 255 bytes of SNI plus the fixed extension list fits in this buffer.
+    if out.len() < 1024 || sni_host.len() > 255 {
         return None;
     }
     let mut c = Cursor::new(out);
@@ -1021,5 +1083,46 @@ mod tests {
             msgs,
             std::vec![(HS_ENCRYPTED_EXTENSIONS, 6), (HS_FINISHED, 7)]
         );
+    }
+    #[test]
+    fn server_handshake_order_requires_every_authentication_message() {
+        use super::ServerHandshakeOrder;
+        let mut ok = ServerHandshakeOrder::new();
+        assert!(ok.on_message(HS_ENCRYPTED_EXTENSIONS));
+        assert!(ok.on_message(HS_CERTIFICATE));
+        assert!(ok.on_message(HS_CERTIFICATE_VERIFY));
+        assert!(ok.on_message(HS_FINISHED));
+        assert!(ok.is_done());
+        assert!(!ok.on_message(HS_FINISHED));
+
+        for skipped in [
+            [HS_FINISHED, 0, 0, 0],
+            [HS_ENCRYPTED_EXTENSIONS, HS_FINISHED, 0, 0],
+            [HS_ENCRYPTED_EXTENSIONS, HS_CERTIFICATE, HS_FINISHED, 0],
+            [
+                HS_ENCRYPTED_EXTENSIONS,
+                HS_CERTIFICATE_VERIFY,
+                HS_FINISHED,
+                0,
+            ],
+            [HS_CERTIFICATE, HS_CERTIFICATE_VERIFY, HS_FINISHED, 0],
+        ] {
+            let mut bad = ServerHandshakeOrder::new();
+            for m in skipped {
+                if m == 0 {
+                    break;
+                }
+                if !bad.on_message(m) {
+                    break;
+                }
+            }
+            assert!(!bad.is_done());
+        }
+
+        let mut dup = ServerHandshakeOrder::new();
+        assert!(dup.on_message(HS_ENCRYPTED_EXTENSIONS));
+        assert!(dup.on_message(HS_CERTIFICATE));
+        assert!(!dup.on_message(HS_CERTIFICATE));
+        assert!(!dup.on_message(HS_FINISHED));
     }
 }
