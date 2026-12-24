@@ -186,23 +186,40 @@ fn ghash(key: &[u8; 16], aad: &[u8], ciphertext: &[u8]) -> u128 {
     ghash_len(y, h, aad.len(), ciphertext.len())
 }
 
-fn inc32(counter: &mut [u8; 16]) {
+fn inc32(counter: &mut [u8; 16]) -> bool {
     let n = u32::from_be_bytes([counter[12], counter[13], counter[14], counter[15]]);
-    counter[12..].copy_from_slice(&n.wrapping_add(1).to_be_bytes());
+    match n.checked_add(1) {
+        Some(n) => {
+            counter[12..].copy_from_slice(&n.to_be_bytes());
+            true
+        }
+        None => false,
+    }
 }
 
-fn ctr_xor(key: &[u8; 16], nonce: &[u8; 12], data: &mut [u8]) {
+fn ctr_blocks_fit(data_len: u64) -> bool {
+    // X_0 (nonce||1) feeds the tag; plaintext blocks use counters 2..=0xffffffff.
+    data_len.div_ceil(16) < u32::MAX as u64
+}
+
+fn ctr_xor(key: &[u8; 16], nonce: &[u8; 12], data: &mut [u8]) -> bool {
+    if !ctr_blocks_fit(data.len() as u64) {
+        return false;
+    }
     let mut ctr = [0u8; 16];
     ctr[..12].copy_from_slice(nonce);
     ctr[15] = 1;
     for chunk in data.chunks_mut(16) {
-        inc32(&mut ctr);
+        if !inc32(&mut ctr) {
+            return false;
+        }
         let mut ks = ctr;
         aes_encrypt_block(key, &mut ks);
         for i in 0..chunk.len() {
             chunk[i] ^= ks[i];
         }
     }
+    true
 }
 
 fn tag_for(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] {
@@ -216,16 +233,22 @@ fn tag_for(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [
     tag_u.to_be_bytes()
 }
 
-/// Encrypt `data` in place and return the 16-byte tag.
-pub fn seal(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> [u8; 16] {
-    ctr_xor(key, nonce, data);
-    tag_for(key, nonce, aad, data)
+/// Encrypt `data` in place and return the 16-byte tag, or None if the block
+/// counter would wrap (data unchanged in that case).
+pub fn seal(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> Option<[u8; 16]> {
+    if !ctr_xor(key, nonce, data) {
+        return None;
+    }
+    Some(tag_for(key, nonce, aad, data))
 }
 
 /// Verify the tag, then decrypt `data` in place. On a bad tag the buffer is
 /// left unchanged and false is returned. Comparison is constant-time over all
 /// 16 tag bytes.
 pub fn open(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: &[u8; 16]) -> bool {
+    if !ctr_blocks_fit(data.len() as u64) {
+        return false;
+    }
     let expect = tag_for(key, nonce, aad, data);
     let mut diff = 0u8;
     for i in 0..16 {
@@ -234,8 +257,7 @@ pub fn open(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: 
     if diff != 0 {
         return false;
     }
-    ctr_xor(key, nonce, data);
-    true
+    ctr_xor(key, nonce, data)
 }
 
 #[cfg(test)]
@@ -271,15 +293,27 @@ mod tests {
     }
 
     #[test]
+    fn gcm_counter_ceiling_is_checked() {
+        assert!(ctr_blocks_fit(0));
+        assert!(ctr_blocks_fit(((u32::MAX as u64) - 1) * 16));
+        assert!(!ctr_blocks_fit(((u32::MAX as u64) - 1) * 16 + 1));
+        assert!(!ctr_blocks_fit(u64::MAX));
+        let key = [0u8; 16];
+        let nonce = [0u8; 12];
+        let mut one = [0u8; 1];
+        assert!(seal(&key, &nonce, &[], &mut one).is_some());
+    }
+
+    #[test]
     fn nist_gcm_empty_and_one_block_vectors() {
         let key = [0u8; 16];
         let nonce = [0u8; 12]; // CodeQL reviewed false positive: NIST GCM known-answer test nonce
         let mut empty = [0u8; 0];
-        let tag = seal(&key, &nonce, &[], &mut empty);
+        let tag = seal(&key, &nonce, &[], &mut empty).unwrap();
         assert_eq!(&tag, &hx("58e2fccefa7e3061367f1d57a4e7455a")[..]);
 
         let mut block = [0u8; 16];
-        let tag = seal(&key, &nonce, &[], &mut block);
+        let tag = seal(&key, &nonce, &[], &mut block).unwrap();
         assert_eq!(&block[..], &hx("0388dace60b6a392f328c2b971b2fe78")[..]);
         assert_eq!(&tag, &hx("ab6e47d42cec13bdf53a67b21257bddf")[..]);
         let mut opened = block;
@@ -293,7 +327,7 @@ mod tests {
         let nonce = [0u8; 12]; // CodeQL reviewed false positive: unit-test nonce for the GCM AAD and tamper test
         let aad = b"associated data";
         let mut data = *b"secret payload";
-        let tag = seal(&key, &nonce, aad, &mut data);
+        let tag = seal(&key, &nonce, aad, &mut data).unwrap();
         let mut bad = tag;
         bad[0] ^= 1;
         let before = data;

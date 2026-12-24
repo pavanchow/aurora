@@ -82,9 +82,19 @@ pub fn chacha20_block(key: &[u8; KEY_LEN], counter: u32, nonce: &[u8; NONCE_LEN]
     }
 }
 
+/// Whether `len` bytes starting at `counter` stay within the 32-bit block counter.
+fn chacha20_fits(counter: u32, len: usize) -> bool {
+    let blocks = (len as u64).div_ceil(64);
+    blocks == 0 || counter as u64 + blocks - 1 <= u32::MAX as u64
+}
+
 /// Encrypt or decrypt `buf` in place with ChaCha20, starting at block counter
-/// `counter`. Encryption and decryption are the same operation.
-pub fn chacha20_xor(key: &[u8; KEY_LEN], counter: u32, nonce: &[u8; NONCE_LEN], buf: &mut [u8]) {
+/// `counter`. Encryption and decryption are the same operation. Returns false
+/// without modifying `buf` if the block counter would wrap.
+pub fn chacha20_xor(key: &[u8; KEY_LEN], counter: u32, nonce: &[u8; NONCE_LEN], buf: &mut [u8]) -> bool {
+    if !chacha20_fits(counter, buf.len()) {
+        return false;
+    }
     let mut block = [0u8; 64];
     let mut ctr = counter;
     let mut off = 0;
@@ -95,9 +105,19 @@ pub fn chacha20_xor(key: &[u8; KEY_LEN], counter: u32, nonce: &[u8; NONCE_LEN], 
             buf[off + i] ^= block[i];
         }
         off += n;
-        ctr = ctr.wrapping_add(1);
+        if off == buf.len() {
+            break;
+        }
+        ctr = match ctr.checked_add(1) {
+            Some(c) => c,
+            None => {
+                crate::zeroize::bytes(&mut block);
+                return false;
+            }
+        };
     }
     crate::zeroize::bytes(&mut block);
+    true
 }
 
 // --- Poly1305 (RFC 8439 section 2.5) -----------------------------------------
@@ -351,12 +371,14 @@ pub fn aead_seal(
     nonce: &[u8; NONCE_LEN],
     aad: &[u8],
     buf: &mut [u8],
-) -> [u8; TAG_LEN] {
+) -> Option<[u8; TAG_LEN]> {
+    if !chacha20_xor(key, 1, nonce, buf) {
+        return None;
+    }
     let mut otk = poly_key(key, nonce);
-    chacha20_xor(key, 1, nonce, buf);
     let tag = tag_over(&otk, aad, buf);
     crate::zeroize::bytes(&mut otk);
-    tag
+    Some(tag)
 }
 
 /// Verify `tag` and, if it matches, decrypt `buf` in place. Returns false and
@@ -368,6 +390,9 @@ pub fn aead_open(
     buf: &mut [u8],
     tag: &[u8; TAG_LEN],
 ) -> bool {
+    if !chacha20_fits(1, buf.len()) {
+        return false;
+    }
     let mut otk = poly_key(key, nonce);
     let mut expect = tag_over(&otk, aad, buf);
     // Constant-time compare.
@@ -380,8 +405,7 @@ pub fn aead_open(
     if diff != 0 {
         return false;
     }
-    chacha20_xor(key, 1, nonce, buf);
-    true
+    chacha20_xor(key, 1, nonce, buf)
 }
 
 #[cfg(test)]
@@ -428,7 +452,7 @@ mod tests {
         let mut buf = b"Ladies and Gentlemen of the class of '99: If I could offer you \
             only one tip for the future, sunscreen would be it."
             .to_vec();
-        chacha20_xor(&key, 1, &nonce, &mut buf);
+        assert!(chacha20_xor(&key, 1, &nonce, &mut buf));
         let expect = hex(
             "6e2e359a2568f98041ba0728dd0d6981e97e7aec1d4360c20a27afccfd9fae0b
              f91b65c5524733ab8f593dabcd62b3571639d624e65152ab8f530c359f0861d8
@@ -450,6 +474,20 @@ mod tests {
         assert_eq!(&tag[..], &expect[..]);
     }
 
+    #[test]
+    fn chacha_counter_ceiling_is_checked_without_touching_data() {
+        assert!(chacha20_fits(u32::MAX, 64));
+        assert!(!chacha20_fits(u32::MAX, 65));
+        assert!(chacha20_fits(u32::MAX - 1, 128));
+        assert!(!chacha20_fits(u32::MAX, 128));
+        let key = [0u8; 32];
+        let nonce = [0u8; 12];
+        let before = [0x5au8; 65];
+        let mut buf = before;
+        assert!(!chacha20_xor(&key, u32::MAX, &nonce, &mut buf));
+        assert_eq!(buf, before, "over-the-ceiling operation leaves data untouched");
+    }
+
     // RFC 8439 section 2.8.2 AEAD known-answer test.
     #[test]
     fn aead_seal_kat() {
@@ -461,7 +499,7 @@ mod tests {
         let mut buf = b"Ladies and Gentlemen of the class of '99: If I could offer you \
             only one tip for the future, sunscreen would be it."
             .to_vec();
-        let tag = aead_seal(&key, &n, &aad, &mut buf);
+        let tag = aead_seal(&key, &n, &aad, &mut buf).unwrap();
         let expect_ct = hex(
             "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6
              3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36
@@ -480,7 +518,7 @@ mod tests {
         let aad = b"session-42";
         let plain = b"the session key must never be recoverable from RAM";
         let mut buf = plain.to_vec();
-        let tag = aead_seal(&key, &nonce, aad, &mut buf);
+        let tag = aead_seal(&key, &nonce, aad, &mut buf).unwrap();
         assert_ne!(&buf[..], &plain[..], "ciphertext equals plaintext");
 
         // Tampered ciphertext is rejected.
@@ -501,7 +539,7 @@ mod tests {
         // A long, low-entropy plaintext is the easiest case to accidentally leak
         // key material into, so encrypt 4 KiB of zeros and scan for the key.
         let mut buf = std::vec![0u8; 4096];
-        let _ = aead_seal(&key, &nonce, b"", &mut buf);
+        assert!(aead_seal(&key, &nonce, b"", &mut buf).is_some());
         let found = buf.windows(key.len()).any(|w| w == &key[..]);
         assert!(!found, "key bytes leaked into ciphertext");
         // Also check every 8-byte contiguous run of the key.

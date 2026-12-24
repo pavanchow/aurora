@@ -37,6 +37,10 @@ ciphertext above 2^14+256, reject u64::MAX sequence numbers, tighten the receive
 limit, and make HKDF-Expand/Expand-Label fail on invalid length fields or the
 255-block ceiling. 261 host tests.
 
+Primitive AEAD block counters are checked: ChaCha20 rejects a counter that would wrap
+without touching data, AES-GCM enforces its 2^32-2 block ceiling and checked
+inc32, and TLS/vault propagate seal failure. 263 host tests.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:
