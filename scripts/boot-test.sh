@@ -72,29 +72,26 @@ repeat_str() {
     python3 -c "import sys; sys.stdout.write(sys.argv[1]*int(sys.argv[2]))" "$1" "$2"
 }
 
-free_port() {
-    python3 - <<'PY'
+# Pick distinct free TCP ports on loopback. Hold every socket open until all
+# 14 ports are printed; opening and closing one socket per call lets the kernel
+# hand back the same ephemeral port twice (the HTTP and P-384 servers collided
+# that way in CI).
+PORTS="$(python3 - <<'PY'
 import socket
-s = socket.socket()
-s.bind(("127.0.0.1", 0))
-print(s.getsockname()[1])
-s.close()
+sockets = []
+try:
+    for _ in range(14):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        sockets.append(s)
+    print(" ".join(str(s.getsockname()[1]) for s in sockets))
+finally:
+    for s in sockets:
+        s.close()
 PY
-}
-
-# Pick free TCP ports on the loopback for the servers.
-HTTP_PORT="$(free_port)"
-HTTPS_PORT="$(free_port)"
-# Ports for the authenticated ECDSA chain gate and its rejection cases.
-AUTH_PORT="$(free_port)"
-UNTRUST_PORT="$(free_port)"
-BROKEN_PORT="$(free_port)"
-WRONG_PORT="$(free_port)"
-AES_PORT="$(free_port)"
-P384_PORT="$(free_port)"
-CHUNKED_PORT="$(free_port)"
-REDIRECT_PORT="$(free_port)"
-BROKER_PORT="$(free_port)"
+)"
+read -r HTTP_PORT HTTPS_PORT AUTH_PORT UNTRUST_PORT BROKEN_PORT WRONG_PORT \
+    AES_PORT P384_PORT CHUNKED_PORT REDIRECT_PORT BROKER_PORT CCS_PORT DRIB_PORT DNS_PORT <<< "$PORTS"
 
 REDIRECT_PID=""
 info "[server] starting local HTTP server on 127.0.0.1:${HTTP_PORT} serving collatz.txt"
@@ -911,7 +908,6 @@ rm -f "$FOUT"
 # afterward. If the budget regressed, the fetch hangs and this run times out
 # (rc 124), failing the gate outright.
 info "[ccs-gate] separate QEMU run: a ChangeCipherSpec flood must hit the handshake budget, not hang"
-CCS_PORT="$(free_port)"
 python3 - "$CCS_PORT" <<'PY' >/dev/null 2>&1 &
 import socket, sys, threading
 port = int(sys.argv[1])
@@ -993,7 +989,6 @@ rm -f "$COUT"
 # and the shell must answer a normal command afterward. A regression means the
 # fetch hangs and QEMU is killed by the watchdog (rc 124), failing the gate.
 info "[dribble-gate] separate QEMU run: a 1-byte/50ms TLS record dribble must hit the receive deadline, not hang"
-DRIB_PORT="$(free_port)"
 python3 - "$DRIB_PORT" <<'PY' >/dev/null 2>&1 &
 import socket, sys, threading, time
 port = int(sys.argv[1])
@@ -1084,7 +1079,6 @@ rm -f "$DOUT"
 # guest reaches the server via a non-privileged port passed to `resolve`. A
 # regression that ignores the deadline would spin and be killed by the watchdog.
 info "[dns-gate] separate QEMU run: a never-answering nameserver must hit the receive deadline, not hang"
-DNS_PORT="$(free_port)"
 python3 - "$DNS_PORT" <<'PY' >/dev/null 2>&1 &
 import socket, sys
 port = int(sys.argv[1])
