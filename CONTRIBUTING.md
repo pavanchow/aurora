@@ -83,7 +83,7 @@ survives refactoring better.
 
 ## Branches
 
-`main` is the release branch. Routine work goes on `development`, then a pull
+`main` is the release branch. Routine work goes on `dev`, then a pull
 request merges it to `main` when the gates are green. Do not push commits directly
 to `main`. Keep the pull request small and use one branch per reviewable change.
 

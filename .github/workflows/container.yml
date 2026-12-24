@@ -12,9 +12,7 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: container-${{ github.ref }}
@@ -36,6 +34,9 @@ jobs:
   build:
     name: Build and push the image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Check out the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
