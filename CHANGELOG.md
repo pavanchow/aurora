@@ -18,6 +18,9 @@
   W^X linker bound, make the bad-bundle probe flip a real signature byte,
   restore the DNS question-check row, and remove the last stale compute-scratch
   wording from DESIGN.md.
+- Document the first QEMU raspi4b board bring-up probe (`docs/BOARD-PORT.md`):
+  including its partial success, exact remaining interrupt-path blocker, and why
+  it does not change the hardware-support status.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.
