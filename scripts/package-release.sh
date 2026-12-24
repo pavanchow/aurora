@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build the default (no test-anchors) kernel and package the bootable release
-# artifacts into dist/. Usage: ./scripts/package-release.sh [output-dir]
+# Build the default (no test-anchors) kernel and the experimental raspi4 selftest
+# raw image, then package the bootable release artifacts into dist/.
+# Usage: ./scripts/package-release.sh [output-dir]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -73,10 +74,16 @@ Source, test records and the architecture:
 README
 tar -czf "$OUT/aurora-v${version}-qemu-aarch64.tar.gz" -C "$OUT" "aurora-v${version}-qemu-aarch64"
 
+echo "[release] building experimental raspi4b selftest image"
+(cd kernel && cargo build --release --target "$TARGET" --features raspi4-hw-selftest --quiet)
+raw="$OUT/aurora-v${version}-raspi4b-selftest.img"
+python3 "$ROOT/scripts/make-raspi4-raw-image.py" kernel/target/$TARGET/release/aurora-kernel "$raw" >/dev/null
+chmod 755 "$raw"
+
 # Portable checksum helpers.
 if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$OUT" && sha256sum "aurora-kernel-v${version}-aarch64.elf" "aurora-v${version}-qemu-aarch64.tar.gz" > SHA256SUMS)
+    (cd "$OUT" && sha256sum "aurora-kernel-v${version}-aarch64.elf" "aurora-v${version}-qemu-aarch64.tar.gz" "aurora-v${version}-raspi4b-selftest.img" > SHA256SUMS)
 else
-    (cd "$OUT" && shasum -a 256 "aurora-kernel-v${version}-aarch64.elf" "aurora-v${version}-qemu-aarch64.tar.gz" > SHA256SUMS)
+    (cd "$OUT" && shasum -a 256 "aurora-kernel-v${version}-aarch64.elf" "aurora-v${version}-qemu-aarch64.tar.gz" "aurora-v${version}-raspi4b-selftest.img" > SHA256SUMS)
 fi
 cat "$OUT/SHA256SUMS"

@@ -74,6 +74,7 @@ jobs:
             dist/SHA256SUMS
             dist/aurora-kernel-v${{ steps.version.outputs.version }}-aarch64.elf
             dist/aurora-v${{ steps.version.outputs.version }}-qemu-aarch64.tar.gz
+            dist/aurora-v${{ steps.version.outputs.version }}-raspi4b-selftest.img
             dist/aurora-v${{ steps.version.outputs.version }}-sbom.cdx.json
       - name: Attach artifacts
         env:
@@ -85,5 +86,6 @@ jobs:
             dist/SHA256SUMS \
             "dist/aurora-kernel-v${VERSION}-aarch64.elf" \
             "dist/aurora-v${VERSION}-qemu-aarch64.tar.gz" \
+            "dist/aurora-v${VERSION}-raspi4b-selftest.img" \
             "dist/aurora-v${VERSION}-sbom.cdx.json" \
             --clobber

@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.4.3** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.4.4** on a bare-metal aarch64 target (
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -95,7 +95,7 @@ is a post-reset scan, not an immediate post-wipe oracle; see
 
 ## Physical Raspberry Pi 4B (2026-12-24)
 
-A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.3
+A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.4
 `raspi4-hw-selftest` build with the BCM2711 RNG200 as the entropy source in both
 session starts. The [transcript](docs/raspi4-real-boot.log) contains the
 headless selftest: startup amnesia and EL0 isolation, session, compute `-> 42`,
@@ -114,7 +114,7 @@ cargo test --workspace
 sim lib                35 passed
 sim bin                 0 passed
 sim gates               7 passed
-logic lib             176 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
+logic lib             189 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     TLS 1.3 key schedule, RFC 7748 x25519,
                                     RFC 5869 HKDF, RFC 8032 Ed25519,
                                     RFC 4231 HMAC, NIST SHA-256/384/512,
@@ -127,7 +127,7 @@ net proto               17 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  243 passed, 0 failed
+total                  256 passed, 0 failed
 ```
 
 Clippy is clean on both sides:
@@ -140,7 +140,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.4.3 is committed at
+The fresh full boot-test transcript for v0.4.4 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.
