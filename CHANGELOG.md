@@ -14,6 +14,10 @@
   replay reservations on staging failure, reset scheduler/aspace/frame state on
   wipe, document/assert the SpinLock no-yield invariant, and remove the no-op
   compute scratch claim. Add the corresponding host tests; total 238.
+- Fix the re-review residuals: account for the 2 MiB-aligned image start in the
+  W^X linker bound, make the bad-bundle probe flip a real signature byte,
+  restore the DNS question-check row, and remove the last stale compute-scratch
+  wording from DESIGN.md.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.

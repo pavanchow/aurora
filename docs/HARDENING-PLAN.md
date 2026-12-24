@@ -190,6 +190,8 @@ platform controls named above. The honest boundary is the measured one.
       without the hardware RNG; clear inherited registers on the one-shot EL0 probe.
 - [ ] Enforce X.509 nameConstraints; the current policy rejects any certificate
       that asserts them.
+- [ ] Compare the DNS question section (name/type/class) to the query, not just the
+      transaction ID.
 - [x] Add a dedicated panic wipe stack, clear CPU general registers after the
       forced wipe, invalidate the I-cache, bound RSA public exponents, and require
       Content-Length/chunked framing or a TLS close_notify for HTTP bodies.

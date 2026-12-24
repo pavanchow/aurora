@@ -104,6 +104,6 @@ SECTIONS
         *(.eh_frame .eh_frame_hdr)
     }
 
-    ASSERT((__rodata_end - __text_start) <= 8 * 0x200000,
+    ASSERT((__rodata_end - (__text_start & ~0x1fffff)) <= 8 * 0x200000,
            "kernel .text + .rodata exceeds the 8 W^X image tables")
 }

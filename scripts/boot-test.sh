@@ -254,7 +254,9 @@ if BUNDLE_STALE_OUT="$(AURORA_BUNDLE_NOW=$(( $(date +%s) - 3600 )) python3 "$ROO
 fi
 if BUNDLE_OUT="$(python3 "$ROOT/scripts/make-bundle-fixture.py" 2>/dev/null)"; then
     eval "$BUNDLE_OUT"
-    BUNDLE_BAD_SIG="00${BUNDLE_SIG:2}"
+    # Flip a real byte (not just force the first two chars to 00): the previous
+    # form produced an unchanged, valid signature whenever it already began 00.
+    BUNDLE_BAD_SIG="$(python3 -c 'import sys; s=sys.argv[1]; print("%02x" % (int(s[:2], 16) ^ 1) + s[2:])' "$BUNDLE_SIG")"
     BUNDLE_OK=1
 fi
 
