@@ -192,7 +192,7 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-Two layers, both run in CI. The v0.4.0 records are **239 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.4.1 records are **239 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 

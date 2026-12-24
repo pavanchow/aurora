@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.1] - 2026-12-24
+
+Security and Platform Hardening: the post-v0.4.0 audit fixes, fuzz/CI hardening, the experimental QEMU raspi4 target and the real-Pi headless bring-up work (no physical boot claimed).
 
 - Add `scripts/check-links.py`, a stdlib local-file and anchor checker, wired into host CI.
 - Add hand-built DER tests for the RSA public-exponent bound: 65537 accepted,

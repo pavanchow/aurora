@@ -1,6 +1,6 @@
 # Aurora documentation index
 
-This index points to the v0.4.0 architecture, design, security and test records.
+This index points to the v0.4.1 architecture, design, security and test records.
 
 | Document | Read it for |
 | --- | --- |
