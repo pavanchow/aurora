@@ -14,6 +14,10 @@
 - Add a 3 MiB cache-pressure wipe probe to the boot amnesia proof: thrash the
   data cache, wipe, discard the cache lines without clean, then scan. 551 -> 0
   sentinel occurrences in QEMU and on the physical Pi 4B selftest.
+- Add the lab Pi full-RAM scanner and record a post-reset scan of all
+  8,442,081,280 bytes of System RAM: 0 sentinel matches after the physical wipe,
+  positive control 3. This is not an immediate post-wipe oracle; power-cut
+  testing remains open.
 
 ## [0.4.3] - 2026-12-24
 

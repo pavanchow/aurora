@@ -39,3 +39,25 @@ encryption need a named hardware root and are not established here.
 
 Use `python3 scripts/physical-memory-test.py` after building the default kernel.
 The CI job runs it immediately after the one-command demo smoke test.
+
+## Physical Pi 4B post-reset full-RAM scan (not an immediate oracle)
+
+On 2026-12-24, after the physical cache-pressure selftest wipe and its warm reset
+to Linux, the reserved log was cleared and page caches dropped. A read-only lab
+kernel module then scanned every top-level System RAM range from `/proc/iomem`
+for the amnesia sentinel: **8,442,081,280 bytes over 5 ranges, 0 matches**
+(`skipped_needle_pages=1`). A positive control module containing the sentinel
+produced 3 matches with the same scanner, so the zero result is not vacuous.
+The source is [scripts/pi-reserved-log/aurora_scan.c](../scripts/pi-reserved-log/aurora_scan.c)
+and the filtered scan output is [raspi4-fullram-scan.log](raspi4-fullram-scan.log).
+
+This is a post-reset result, not an immediate post-wipe oracle: Linux had already
+booted and reused RAM before the scan. It complements, rather than replaces, the
+QEMU QMP full-RAM dump. The immediate physical oracle and power-cut acceptance
+test remain open.
+
+Build the lab module with the Pi's kernel headers
+(`make -C /lib/modules/$(uname -r)/build M=$PWD modules` in
+`scripts/pi-reserved-log`), then pass every top-level System RAM range from
+`/proc/iomem` as page-aligned, end-exclusive `starts=` and `ends=` module arrays.
+The module's one decoded needle page is skipped and reported.

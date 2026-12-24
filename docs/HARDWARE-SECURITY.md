@@ -112,8 +112,10 @@ machine. The experimental **raspi4** target now has both a QEMU raspi4b path and
 first physical Raspberry Pi 4B boot (headless selftest with RNG200) recorded in
 [BOARD-PORT.md](BOARD-PORT.md). Its cache-pressure probe passed on that board:
 3 MiB of cache thrash, wipe, cleanless cache discard, sentinel 551 -> 0. It has
-no RTC or network model, no SMP, SMMU or secure boot; physical full-RAM scan and
-power-cut testing remain open.
+no RTC or network model, no SMP, SMMU or secure boot. A post-reset Linux scan
+over all 8,442,081,280 bytes of System RAM found no sentinel (positive control
+found matches); this is not an immediate post-wipe oracle, and physical
+power-cut testing remains open.
 
 ## SMP
 
@@ -166,6 +168,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
 | Remote attestation | not implemented; needs hardware root of trust |
 | Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network/SMP, no secure boot/SMMU/attestation |
+| Physical full-RAM residue | post-reset Linux scan over 8,442,081,280 bytes found 0 sentinel matches; positive control found 3. Immediate post-wipe oracle and power-cut test remain open |
 | Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |
 | SMP | not implemented; secondary cores parked |
 | Post-quantum hybrid key exchange | not implemented |
