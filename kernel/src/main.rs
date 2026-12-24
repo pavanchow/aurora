@@ -74,8 +74,22 @@ pub extern "C" fn kernel_main() -> ! {
     // Initialize the RAM log before the UART: a firmware-left PL011 can block.
     #[cfg(feature = "raspi4-bootlog")]
     bootlog::init();
+    #[cfg(feature = "raspi4-bootlog")]
+    bootlog::put(b'1');
+    // On real silicon, LL/SC atomics on translation-off Device-typed memory can
+    // never acquire the lock. Turn on the identity map before UART takes the
+    // first SpinLock; QEMU TCG hides that hardware behavior. The virt path keeps
+    // its original order below.
+    #[cfg(feature = "raspi4")]
+    mmu::init();
+    #[cfg(feature = "raspi4-bootlog")]
+    bootlog::put(b'4');
     uart::init();
+    #[cfg(feature = "raspi4-bootlog")]
+    bootlog::put(b'2');
     banner();
+    #[cfg(feature = "raspi4-bootlog")]
+    bootlog::put(b'3');
 
     // Allocators first so the rest of the kernel can use the heap.
     mem::init();
@@ -85,7 +99,8 @@ pub extern "C" fn kernel_main() -> ! {
         mem::frames_total()
     );
 
-    // Virtual memory.
+    // Virtual memory (raspi4 already enabled it before its first SpinLock).
+    #[cfg(not(feature = "raspi4"))]
     mmu::init();
     if rtc::init() {
         println!(

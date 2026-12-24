@@ -1,16 +1,16 @@
 # Board bring-up notes
 
-Status: **experimental QEMU raspi4b target plus a physical Raspberry Pi 4B
-connected for reconnaissance and tryboot attempts.** No physical Aurora boot is
-claimed yet, and the hardware-rooted rows in
-[`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md) stay unchanged.
+Status: **experimental QEMU raspi4b target plus the first physical Raspberry
+Pi 4B boot** (headless selftest and RNG200, 2026-12-24). The hardware-rooted
+rows in [`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md) stay unchanged: this is a
+boot/selftest result, not secure boot, SMMU confinement or attestation.
 
 
 ## Physical Raspberry Pi 4B reconnaissance
 
 A real Raspberry Pi 4 Model B Rev 1.5 is reachable over SSH for the bring-up
 work (4x Cortex-A72, 8 GB RAM, Linux 6.18.50, bootloader dated 2025-05-08 with
-an update available). This is reconnaissance, not an Aurora boot.
+an update available). The observations below predate the first Aurora boot.
 
 Observed through the running Linux system:
 
@@ -32,7 +32,8 @@ Observed through the running Linux system:
   checks, FIFO count/data reads with a bounded spin, and source label `RNG200
   (BCM2711 hardware RNG)`. It must not be enabled on the QEMU raspi4b target,
   which data-aborts on that MMIO address and does not model RNG200. It is built
-  but not yet booted on silicon.
+  and was selected as the entropy source in both session starts of the physical
+  selftest run below.
 - The firmware device tree maps the GICv2 distributor/CPU interface through
   the SoC ranges to `0xff841000` / `0xff842000`, matching the QEMU target's
   addresses; RAM begins at 0. After the low-address relink the raspi4 kernel uses
@@ -72,39 +73,77 @@ The module is a bring-up aid, not part of the Aurora image.
 
 ### Headless selftest and real-board reset path
 
-The QEMU-validated subset is built with
-`--features raspi4-bootlog,raspi4-selftest`:
+The headless subset builds with `--features raspi4-hw-selftest`, which enables
+`raspi4-rng200`, `raspi4-bootlog`, `raspi4-selftest`, `raspi4-reboot` and
+`raspi4-early-watchdog`:
 
-- `raspi4-bootlog` mirrors every UART byte into the reserved window. It is
-  initialized before the UART, and the log is cache-flushed at newline
-  boundaries. `raspi4-selftest` drives the smoke command sequence without UART
-  input and exits through the normal wipe/shutdown path. The CI job runs this
-  build with `RASPI4_SELFTEST=1`; it passes with the same gate expectations as
-  the normal raspi4 smoke.
+- `raspi4-bootlog` mirrors UART bytes into the reserved window until the
+  interactive shell disables it. It is initialized before the UART, and the log
+  is cache-flushed at newline boundaries. `raspi4-selftest` drives the smoke
+  command sequence without UART input and exits through the normal wipe/shutdown
+  path. The CI job runs this build with `RASPI4_SELFTEST=1`; it passes with the
+  same gate expectations as the normal raspi4 smoke.
 - `raspi4-reboot` replaces the QEMU-only PM halt (`PM_RSTS=0x555`) with the
   Linux watchdog restart sequence (`PM_WDOG` plus full `PM_RSTC` reset), which is
   what a real board needs. QEMU validates it with `-no-reboot` (the QEMU PM model
   treats the full reset as an immediate machine reset).
 - `raspi4-early-watchdog` arms a ~15 s PM watchdog at `_start` and writes A-F
   stage markers to the log window, to diagnose a hang before `kernel_main`. It
-  is in the `raspi4-hw-selftest` aggregate (which also enables RNG200). Its
-  silicon behavior is not yet confirmed.
+  is in the `raspi4-hw-selftest` aggregate (which also enables RNG200). It was
+  observed firing on a real post-fix stall and returning control to Linux.
+- `raspi4-rng200` enables BCM2711 RNG200. It must not be enabled under QEMU,
+  whose raspi4b machine data-aborts on that MMIO address. The physical run
+  printed `[entropy] source: RNG200 (BCM2711 hardware RNG)` twice.
 
-**Current silicon result:** a stock Linux kernel was booted through tryboot
-successfully (copy of the normal config plus `arm_boost=0`, `kernel=kernel8.img`,
-`cmdline=cmdline.txt`; wait `arm_boost` disappeared and the board returned in
-16 s). Aurora tryboot attempts have not completed. After a normal power cycle the
-reserved window is zero; after the early-watchdog attempt the board still did not
-return within the wait window and produced no readable log. The boot path/root
-cause is open. Do not treat any of this as a physical Aurora boot.
+**Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
+(8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.2
+`raspi4-hw-selftest` image through tryboot and passed the headless selftest. The
+[physical transcript](raspi4-real-boot.log) contains the startup amnesia and
+EL0-isolation checks, `[session] started`, `-> 42`, the vault round-trip, wipe
+lines, uptime and `[shutdown] powering off (exit code 0)`, with no FAIL or
+panic marker. The run took 26 s to return to Linux. Both session starts reported
+`[entropy] source: RNG200 (BCM2711 hardware RNG)`.
 
+The tryboot configuration is a copy of `config.txt` with:
+
+```
+auto_initramfs=0
+enable_uart=1
+dtoverlay=disable-bt
+kernel=aurora-hw-selftest.img
+cmdline=cmdline.txt
+kernel_address=0x80000
+```
+
+Two real-hardware differences had to be fixed:
+
+- The current firmware loads a 64-bit image at `0x200000` by default. The
+  `raspi4` build links at `0x80000`, so on the first attempts the image was
+  loaded at a base its absolute addresses did not match. Adding
+  `kernel_address=0x80000` fixed it. A 96-byte probe with no Rust, MMU or stack
+  wrote `42 00 00 00 02` (marker + entry EL2) into the reserved window and
+  reset the board with the PM block, proving the entry point and load address.
+- Before the MMU is on, the first `uart::init` SpinLock performs an LL/SC
+  compare-exchange. That stalled on the real CPU even after the UART
+  initialized. The `raspi4` build now calls `mmu::init()` before `uart::init()`;
+  the virt path keeps its original order. The bootlog's append counter and
+  disabled flag are volatile single-core state rather than atomics until the MMU
+  is on.
+
+The early watchdog reset proved the boot path bounded: a build that stalled
+after the bootlog header returned to Linux after 32 s without manual action.
+QEMU CI keeps its raspi4 and raspi4-bootlog,raspi4-selftest runs; RNG200 and
+the early watchdog stay out because QEMU does not model RNG200 and its PM model
+treats a full reset as immediate.
 ## QEMU raspi4b target (`raspi4` feature)
 
 QEMU's BCM2711 `raspi4b` machine requires `-m 2048`. Building the kernel with
 `--features raspi4` selects the board addresses and boot path:
-- the `raspi4` build links at **0x80000**, the Raspberry Pi firmware load address,
-  instead of QEMU virt's 0x40080000; the low 1 GiB is mapped as normal RAM for this
-  target (the high peripheral block is Device);
+- the `raspi4` build links at **0x80000**, instead of QEMU virt's 0x40080000.
+  That is not the current 64-bit firmware default: the tryboot configuration
+  must set `kernel_address=0x80000`. QEMU loads the ELF at its linked address,
+  so it hides this requirement. RAM is normal through 0xFBFFFFFF and Device only
+  from 0xFC000000;
 - `scripts/make-raspi4-raw-image.py` converts the low-linked ELF into the raw
   `kernel8.img`; the smoke gate now runs that raw image through QEMU's raspi4b
   `-kernel` path, matching how firmware loads the file;
@@ -112,7 +151,7 @@ QEMU's BCM2711 `raspi4b` machine requires `-m 2048`. Building the kernel with
 - PL011 UART at `0xfe20_1000`;
 - BCM2711 GIC-400 distributor at `0xff84_1000` and CPU interface at
   `0xff84_2000`;
-- the high 1 GiB block as Device memory (the virt default maps it as RAM);
+- the top block split at 0xFC000000: RAM through 0xFBFFFFFF, Device above;
 - an EL3 bootstrap in `kernel/src/boot.rs` (see below);
 - shutdown through the BCM2711 power-management block at `0xfe10_0000`.
 
@@ -143,9 +182,11 @@ PM block. It runs in the boot-test CI job.
   are not part of the raspi4 smoke test.
 - There is no verified Boot ROM, fuse anchor, secure boot, SMMU or attestation
   chain; those remain hardware-rooted security work.
-- No physical Aurora hardware run exists yet. QEMU only shows the BCM2711 MMIO
-  and exception-level code path.
+- The physical selftest did not exercise networking, RTC dates, SMP, SMMU,
+  secure boot or attestation; there is no independent full-RAM canary scan on
+  the board yet. QEMU remains the default CI target.
 
-The honest acceptance rule remains: a named board must pass the full boot,
-isolation, wipe and fault gates on real hardware before "real ARM64 hardware
-support" or "hardware-rooted security" is marked implemented.
+The first named-board boot now passes the headless selftest on silicon. "Real
+ARM64 hardware support" remains experimental until the omitted subsystems and a
+physical power-cut wipe acceptance test are supplied; "hardware-rooted security"
+still requires secure boot, a root of trust and DMA confinement.

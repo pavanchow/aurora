@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+First physical Raspberry Pi 4B boot: the `raspi4-hw-selftest` image passed the
+headless selftest with both sessions using RNG200. The successful run identified
+the firmware default load address (`0x200000`; use `kernel_address=0x80000`) and
+the pre-MMU LL/SC SpinLock stall. The raspi4 path now enables its identity MMU
+before the first lock, and bootlog state is volatile rather than atomic until
+then. Add the real-board transcript and revise the board/hardware status docs.
+This remains a single-core, no-RTC/no-network experimental result.
+
 ## [0.4.2] - 2026-12-24
 
 Security follow-up (see `docs/SECURITY-REVIEW-v0.4.1.md`): clean secret BSS
