@@ -299,7 +299,7 @@ mod tests {
         assert!(!ctr_blocks_fit(((u32::MAX as u64) - 1) * 16 + 1));
         assert!(!ctr_blocks_fit(u64::MAX));
         let key = [0u8; 16];
-        let nonce = [0u8; 12];
+        let nonce = [0u8; 12]; // CodeQL reviewed false positive: unit-test nonce for counter-ceiling arithmetic
         let mut one = [0u8; 1];
         assert!(seal(&key, &nonce, &[], &mut one).is_some());
     }

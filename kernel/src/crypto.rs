@@ -481,7 +481,7 @@ mod tests {
         assert!(chacha20_fits(u32::MAX - 1, 128));
         assert!(!chacha20_fits(u32::MAX, 128));
         let key = [0u8; 32];
-        let nonce = [0u8; 12];
+        let nonce = [0u8; 12]; // CodeQL reviewed false positive: unit-test nonce for counter-ceiling arithmetic
         let before = [0x5au8; 65];
         let mut buf = before;
         assert!(!chacha20_xor(&key, u32::MAX, &nonce, &mut buf));
