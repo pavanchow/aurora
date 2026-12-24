@@ -6,6 +6,9 @@
 - Add hand-built DER tests for the RSA public-exponent bound: 65537 accepted,
   zero and 65-bit exponents rejected, and the modulus byte length checked.
 - Test count: 237 host tests.
+- Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
+  command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
+  completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.
 
 ## [0.4.0] - 2026-12-24
 
