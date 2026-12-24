@@ -271,3 +271,7 @@ platform controls named above. The honest boundary is the measured one.
       clears, and preallocated hidden-input Vec. Live stack above SP and some
       hash state objects remain outside the guarantee (documented in
       docs/SECRET-LIFECYCLE-REVIEW-v0.4.4.md).
+
+- [x] Repository immutable releases enabled on 2026-12-24. Release workflow
+      reworked to dispatch from the tag, require a draft, upload/verify all
+      assets before publishing; pre-existing releases are not retroactive.
