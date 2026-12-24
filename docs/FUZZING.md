@@ -86,6 +86,10 @@ cargo +nightly fuzz run proto /tmp/aurora-fuzz-proto -- \
   -max_total_time=120 -max_len=65536 -timeout=20 -rss_limit_mb=2048
 ```
 
+Every pull request also runs `cargo +nightly check --locked --manifest-path
+fuzz/Cargo.toml --bins` in the `Fuzz targets compile` CI job, so source API
+changes cannot leave the fuzz targets unbuildable between scheduled runs.
+
 ## Scheduled workflow
 
 `.github/workflows/fuzz.yml` runs every Monday at 04:17 UTC and on
