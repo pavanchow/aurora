@@ -15,7 +15,9 @@ SECTIONS
     }
 
     .rodata : ALIGN(4096) {
+        __rodata_start = .;
         *(.rodata .rodata.*)
+        __rodata_end = .;
     }
 
     .data : ALIGN(4096) {
@@ -101,4 +103,7 @@ SECTIONS
         *(.note .note.*)
         *(.eh_frame .eh_frame_hdr)
     }
+
+    ASSERT((__rodata_end - __text_start) <= 8 * 0x200000,
+           "kernel .text + .rodata exceeds the 8 W^X image tables")
 }

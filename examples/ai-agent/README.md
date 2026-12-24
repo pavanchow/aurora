@@ -51,7 +51,7 @@ and strings below are verified by the driver, not left to the planner.
 | action | shell command(s) | host-side check |
 | --- | --- | --- |
 | `start_session` | `session start` | `[session] started id=N ... caps=0b1111` |
-| `kindling_compute` | `compute <one of three fixed Kindling programs>` | program result plus `[compute] done, scratch scrubbed`; `primes` is 76127, `fib25` is 75025, `factorial20` is 2432902008176640000 |
+| `kindling_compute` | `compute <one of three fixed Kindling programs>` | program result plus `[compute] done`; `primes` is 76127, `fib25` is 75025, `factorial20` is 2432902008176640000 |
 | `vault_roundtrip` | `vault put agent-api-key <generated secret>` then `vault get agent-api-key` | encrypted put marker; get value compared to the stored value in memory |
 | `delegate_task` | `run sum <n>` | `[agent] task 'sum' done, scratch scrubbed`; result equals `n(n+1)/2` |
 | `wipe` | `wipe`; `vault get agent-api-key`; `residue <secret-hex>`; `mem` | wipe reports bytes; post-wipe get is denied; every residue region and `total` are 0; durable writes are 0; host transcript does not contain the secret in plaintext or hex |

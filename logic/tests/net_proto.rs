@@ -258,6 +258,16 @@ fn malformed_response_headers_are_rejected_before_use() {
 }
 
 #[test]
+fn content_length_with_transfer_encoding_is_rejected() {
+    let resp = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHELLO\r\n0\r\n\r\n";
+    let off = parse_http_response(resp).unwrap().1;
+    assert!(!validate_http_headers(resp, off));
+    let chunked_only = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+    let off = parse_http_response(chunked_only).unwrap().1;
+    assert!(validate_http_headers(chunked_only, off));
+}
+
+#[test]
 fn content_length_is_parsed_and_invalid_values_are_rejected() {
     let resp = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHELLO";
     let off = parse_http_response(resp).unwrap().1;

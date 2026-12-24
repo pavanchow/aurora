@@ -69,6 +69,18 @@ pub fn init() {
     }
 }
 
+/// Rebuild the frame allocator after a normal wipe. The pool bytes were already
+/// scrubbed and per-task address spaces were dropped; resetting the bitmap makes
+/// every frame available again instead of leaking the pre-wipe allocations.
+pub fn reinit_frames() {
+    unsafe {
+        let fstart = sym(&__frames_start);
+        let fend = sym(&__frames_end);
+        let bitmap: &'static mut [u64] = &mut *addr_of_mut!(FRAME_BITMAP);
+        *FRAMES.lock() = Some(FrameAllocator::new(fstart, fend - fstart, bitmap));
+    }
+}
+
 /// Rebuild the heap allocator over its reserved region. Only the amnesia boot
 /// gate uses this: its heap sentinel runs the forced wipe, which scrubs the heap
 /// bytes (including the allocator's own intrusive free-list nodes), so the free

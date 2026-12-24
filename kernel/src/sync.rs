@@ -1,14 +1,33 @@
 //! A minimal spinlock. Aurora is single-core and takes locks only with IRQs
 //! masked (inside exception handlers, or in early boot), so contention is a
 //! safety net rather than a hot path.
+//!
+//! **Invariant: never yield, block, or context-switch while holding a
+//! `SpinGuard`.** `lock()` masks IRQs and the guard restores the saved DAIF on
+//! drop; if a task switched away with that guard held, the only CPU would spin
+//! with IRQs masked on a lock owned by a suspended task. The scheduler's
+//! `switch` and `exit_current` assert the guard count is zero before switching.
 
 use core::cell::UnsafeCell;
 use core::ops::{Deref, DerefMut};
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub struct SpinLock<T> {
     locked: AtomicBool,
     data: UnsafeCell<T>,
+}
+
+static HELD_SPIN_GUARDS: AtomicUsize = AtomicUsize::new(0);
+
+/// Debug/consistency guard for the scheduler: a task must not hold a SpinGuard
+/// when it is switched out. This reads one atomic; it is cheap enough to keep in
+/// release builds, where a violation would be an unrecoverable single-CPU hang.
+pub fn assert_no_spin_guard_held() {
+    assert_eq!(
+        HELD_SPIN_GUARDS.load(Ordering::Relaxed),
+        0,
+        "context switch while holding a SpinGuard"
+    );
 }
 
 unsafe impl<T: Send> Sync for SpinLock<T> {}
@@ -36,6 +55,7 @@ impl<T> SpinLock<T> {
         {
             core::hint::spin_loop();
         }
+        HELD_SPIN_GUARDS.fetch_add(1, Ordering::Relaxed);
         SpinGuard { lock: self, daif }
     }
 
@@ -72,6 +92,7 @@ impl<T> DerefMut for SpinGuard<'_, T> {
 
 impl<T> Drop for SpinGuard<'_, T> {
     fn drop(&mut self) {
+        HELD_SPIN_GUARDS.fetch_sub(1, Ordering::Relaxed);
         self.lock.locked.store(false, Ordering::Release);
         crate::exceptions::restore_irqs(self.daif);
     }

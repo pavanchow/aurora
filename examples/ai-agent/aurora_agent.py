@@ -992,7 +992,7 @@ class Tour:
         reply = self._send("Kindling compute", "compute " + source)
         if "[compute] error:" in reply.text:
             raise TourError("Kindling compute reported an error")
-        if "[compute] done, scratch scrubbed" not in reply.text:
+        if "[compute] done" not in reply.text:
             raise TourError("Kindling compute did not finish cleanly")
         value = parse_compute_result(reply.text)
         if value is None:

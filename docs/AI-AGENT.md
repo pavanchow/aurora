@@ -93,7 +93,7 @@ illustrative; the regexes are in
 | Meaning | Marker shape | Why the host checks it |
 | --- | --- | --- |
 | Session | `[session] started id=N key=32B (RAM-only) caps=0b1111` | Confirms a fresh session and its default capability mask |
-| Kindling compute | `  -> <value>` followed by `[compute] done, scratch scrubbed` | Confirms the program finished and returned the expected value |
+| Kindling compute | `  -> <value>` followed by `[compute] done` | Confirms the program finished and returned the expected value |
 | Vault put | `[vault] put '<key>' -> N bytes ciphertext: <hex> (encrypted, RAM-only)` | Confirms the encrypted record exists; the plaintext is not the point |
 | Vault get | `[vault] get '<key>' -> "<value>" (decrypted)` | The host compares the returned value in memory, then drops it |
 | Delegated task | `[agent] run 'sum'`, `  -> sum(1..=N) = <sum>`, `[agent] task 'sum' done, scratch scrubbed` | Confirms the bounded native task ran and returned the expected sum |

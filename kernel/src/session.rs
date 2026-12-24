@@ -513,8 +513,9 @@ pub fn run_task(name: &str) -> bool {
 /// Run a Kindling program inside the current session, gated by CAP_COMPUTE.
 /// This is Aurora's general in-OS compute surface: a from-scratch sandboxed
 /// bytecode interpreter with no file, network, or system access. Its output is
-/// printed and its final produced value is shown. The program text is staged in
-/// a session scratch buffer that is scrubbed on the way out.
+/// printed and its final produced value is shown. The program text is borrowed
+/// from the shell line buffer; the full `wipe` scrubs the heap, but this command
+/// makes no separate per-invocation source-scrub claim.
 pub fn compute(src: &str) -> bool {
     if !has_cap(CAP_COMPUTE) {
         println!("[compute] denied: session inactive or missing CAP_COMPUTE");
@@ -558,25 +559,13 @@ pub fn compute(src: &str) -> bool {
             false
         }
     };
-    // No-trace teardown: scrub the compute scratch. The interpreter's dynamic
-    // values live on the kernel heap (freed on drop of the RunResult above); the
-    // heap, like the live kernel stack, is scrubbed by a full `wipe`.
-    scrub_compute_scratch();
+    // The interpreter's dynamic values and the borrowed source are in the
+    // session heap/line buffer, which a full `wipe` scrubs. There is no
+    // dedicated compute scratch to zero, so do not emit a false scrub claim.
     if ok {
-        println!("[compute] done, scratch scrubbed");
+        println!("[compute] done");
     }
     ok
-}
-
-/// Zero a small stack scratch used while marshalling a compute request, so no
-/// fragment of the program text lingers in a stale stack frame.
-#[inline(never)]
-fn scrub_compute_scratch() {
-    let mut scratch = [0u8; 256];
-    for b in scratch.iter_mut() {
-        unsafe { core::ptr::write_volatile(b, 0) };
-    }
-    core::hint::black_box(&scratch);
 }
 
 // --- teardown / wipe seams (called by `wipe`) --------------------------------

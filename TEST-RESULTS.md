@@ -86,11 +86,11 @@ logic lib             172 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     page-table math, scheduler, history,
                                     uaccess, scoped network grants)
 kindling differential   5 passed
-net proto               15 passed  (HTTP, chunked, headers, redirects, TCP,
+net proto               16 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  237 passed, 0 failed
+total                  238 passed, 0 failed
 ```
 
 Clippy is clean on both sides:

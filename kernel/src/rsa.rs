@@ -47,9 +47,10 @@ fn parse_pubkey(der: &[u8]) -> Option<(Big, Big, usize)> {
     let n_mag = if n_bytes.first() == Some(&0x00) { &n_bytes[1..] } else { n_bytes };
     let n = bigint::from_be_bytes(n_mag);
     let e = bigint::from_be_bytes(e_bytes);
-    // Bound attacker-controlled exponent work; 64 bits is far above normal RSA
-    // public exponents (typically 65537) while preventing huge modexp inputs.
-    if e.bit_len() == 0 || e.bit_len() > 64 {
+    // RSA public exponents are odd and at least 3; e=1 would make the
+    // signature check the identity. Bound attacker-controlled exponent work:
+    // 64 bits is far above normal RSA exponents (typically 65537).
+    if e.bit_len() < 2 || e.bit_len() > 64 || e.is_even() {
         return None;
     }
     Some((n, e, n_mag.len()))
@@ -331,6 +332,8 @@ mod tests {
         assert_eq!(k, modulus.len());
 
         assert!(parse_pubkey(&rsa_der(&modulus, &[0x00])).is_none());
+        assert!(parse_pubkey(&rsa_der(&modulus, &[0x01])).is_none(), "e=1 is identity");
+        assert!(parse_pubkey(&rsa_der(&modulus, &[0x02])).is_none(), "even e is invalid");
 
         let mut e65 = [0u8; 9];
         e65[0] = 0x01;

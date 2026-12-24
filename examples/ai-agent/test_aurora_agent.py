@@ -32,7 +32,7 @@ COMPUTE_SAMPLE = (
     "(CAP_COMPUTE, sandboxed, RAM-only)\r\n"
     "76127\r\n"
     "  -> 76127\r\n"
-    "[compute] done, scratch scrubbed\r\n"
+    "[compute] done\r\n"
 )
 
 VAULT_PUT_SAMPLE = (

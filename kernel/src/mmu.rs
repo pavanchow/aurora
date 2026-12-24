@@ -5,15 +5,20 @@
 //! this root. User address spaces copy this root and add a private high-VA mapping
 //! (see `aspace.rs`), so one task cannot reach another task's code or data.
 
-use core::ptr::addr_of;
+use core::ptr::{addr_of, addr_of_mut};
 
 use crate::ptable::{
-    self, block_1g, block_2m_nx, kernel_text_page, page_4k, table_desc, BLOCK_1G, BLOCK_2M,
-    ENTRIES, PAGE_SIZE,
+    self, block_1g, block_2m_nx, kernel_rodata_page, kernel_text_page, page_4k, table_desc,
+    BLOCK_1G, BLOCK_2M, ENTRIES, PAGE_SIZE,
 };
 
 #[repr(C, align(4096))]
+#[derive(Clone, Copy)]
 struct PageTable([u64; ENTRIES]);
+
+/// Level-3 tables covering every 2 MiB block of `.text` and `.rodata`.
+/// The linker asserts the kernel image remains within these 16 MiB.
+const IMAGE_TABLES: usize = 8;
 
 #[link_section = ".bss.pagetables"]
 static mut L1: PageTable = PageTable([0; ENTRIES]);
@@ -26,15 +31,18 @@ static mut L2_KERNEL: PageTable = PageTable([0; ENTRIES]);
 #[link_section = ".bss.pagetables"]
 static mut L3_GUARD: PageTable = PageTable([0; ENTRIES]);
 
-/// Level-3 table for the 2 MiB kernel image block: text is RO+X, the rest of
-/// the block is RW+NX. Combined with SCTLR_EL1.WXN this is the kernel W^X split.
+/// Level-3 tables for the `.text` + `.rodata` blocks: text is RO+X, rodata is
+/// RO+NX, and the rest of each block is RW+NX. Combined with SCTLR_EL1.WXN this
+/// is the kernel W^X + read-only-data split.
 #[link_section = ".bss.pagetables"]
-static mut L3_TEXT: PageTable = PageTable([0; ENTRIES]);
+static mut L3_IMAGE: [PageTable; IMAGE_TABLES] = [PageTable([0; ENTRIES]); IMAGE_TABLES];
 
 extern "C" {
     static __guard_start: u8;
     static __text_start: u8;
     static __text_end: u8;
+    static __rodata_start: u8;
+    static __rodata_end: u8;
 }
 
 fn guard_page_addr() -> usize {
@@ -145,35 +153,44 @@ unsafe fn refine_kernel_block(l1: *mut u64) {
         *l2.add(i) = block_2m_nx(block_base + i * BLOCK_2M);
     }
     *l1.add(l1i) = table_desc(l2 as usize);
-    refine_text_mapping(l1i);
+    refine_image_mapping(l1i);
 }
 
-/// Split the 2 MiB kernel image block down to 4 KiB pages, then mark only the
-/// linker `.text` pages read-only + executable. All other kernel RAM is RW+NX.
-unsafe fn refine_text_mapping(l1i: usize) {
-    let l2 = addr_of!(L2_KERNEL) as *mut u64;
-    let l3 = addr_of!(L3_TEXT) as *mut u64;
-    let l1i_current = l1i;
+/// Split every 2 MiB kernel image block down to 4 KiB pages, then mark the
+/// text RO+X, rodata RO+NX and all other kernel RAM RW+NX. The linker asserts
+/// that `.text` + `.rodata` fit in `IMAGE_TABLES` blocks; a violation is a link
+/// error rather than a boot-time mapping alias.
+unsafe fn refine_image_mapping(l1i: usize) {
+    let l2 = addr_of_mut!(L2_KERNEL) as *mut u64;
     let text_start = addr_of!(__text_start) as usize;
     let text_end = addr_of!(__text_end) as usize;
-    let l2i = ptable::l2_index(text_start);
-    let block_base = l1i_current * BLOCK_1G + l2i * BLOCK_2M;
-    for i in 0..ENTRIES {
-        let va = block_base + i * PAGE_SIZE;
-        *l3.add(i) = if va >= text_start && va < text_end {
-            kernel_text_page(va)
-        } else {
-            page_4k(va, false, false)
-        };
+    let rodata_start = addr_of!(__rodata_start) as usize;
+    let rodata_end = addr_of!(__rodata_end) as usize;
+
+    // The linker layout puts .text immediately before .rodata and both in the
+    // kernel's 1 GiB block. Split the whole span at 2 MiB boundaries so wide
+    // text cannot alias a different L3 table through `% ENTRIES`.
+    let mut block_base = text_start & !(BLOCK_2M - 1);
+    let mut table_idx = 0usize;
+    while block_base < rodata_end {
+        assert!(ptable::l1_index(block_base) == l1i, "kernel image crosses 1 GiB block");
+        assert!(table_idx < IMAGE_TABLES, "kernel image exceeds W^X L3 tables");
+        let l3 = addr_of_mut!(L3_IMAGE[table_idx]) as *mut u64;
+        for i in 0..ENTRIES {
+            let va = block_base + i * PAGE_SIZE;
+            let d = if va >= text_start && va < text_end {
+                kernel_text_page(va)
+            } else if va >= rodata_start && va < rodata_end {
+                kernel_rodata_page(va)
+            } else {
+                page_4k(va, false, false)
+            };
+            *l3.add(i) = d;
+        }
+        *l2.add(ptable::l2_index(block_base)) = table_desc(l3 as usize);
+        table_idx += 1;
+        block_base += BLOCK_2M;
     }
-    let map_end = (text_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
-    let mut p = text_start & !(PAGE_SIZE - 1);
-    while p < map_end {
-        let page = p / PAGE_SIZE % ENTRIES;
-        *l3.add(page) = kernel_text_page(p);
-        p += PAGE_SIZE;
-    }
-    *l2.add(l2i) = table_desc(l3 as usize);
 }
 
 /// Split only the 2 MiB guard region to 4 KiB pages and leave the guard page
