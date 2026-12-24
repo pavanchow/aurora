@@ -30,6 +30,9 @@
 - Link the raspi4 target at the firmware load address 0x80000, map low RAM
   for that target, and add a raw kernel8.img builder used by the QEMU raspi4
   smoke gate.
+- Add a lab-only Pi reserved-memory window plus reader module so QEMU-free
+  real-board logging survives a warm reboot without a serial adapter; tested
+  persistence across reboot.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.
