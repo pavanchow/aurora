@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.2] - 2026-12-24
 
-Follow-up source audit (see `docs/SECURITY-REVIEW-v0.4.1.md`): clean secret BSS
+Security follow-up (see `docs/SECURITY-REVIEW-v0.4.1.md`): clean secret BSS
 cache lines after wipe; stop the bootlog before the interactive shell and add a
 hidden `vault put` prompt; correct the Pi 4 RAM/MMIO boundary; reject small-order
 Ed25519 keys; impose a 2048-bit RSA floor; make ECDSA DER and TLS handshake
