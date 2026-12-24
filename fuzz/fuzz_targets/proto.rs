@@ -25,7 +25,12 @@ fuzz_target!(|data: &[u8]| {
     } else {
         0
     };
-    let _ = parse_dns_response(data, want_id);
+    // The answer must echo the question the client sent. Exercise both the
+    // common example name and a case-folded variant; malformed inputs reach
+    // the same validator.
+    let _ = parse_dns_response(data, want_id, "example.com");
+    let _ = parse_dns_response(data, want_id, "EXAMPLE.COM");
+
 
     if let Some((_status, body_off)) = parse_http_response(data) {
         let _ = http_header_value(data, body_off, b"content-length");

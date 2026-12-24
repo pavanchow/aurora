@@ -21,6 +21,8 @@
 - Document the first QEMU raspi4b board bring-up probe (`docs/BOARD-PORT.md`):
   including its partial success, exact remaining interrupt-path blocker, and why
   it does not change the hardware-support status.
+- Fix a fuzz-found out-of-bounds read in the new DNS question-name validator
+  with a regression case and corpus seed; the protocol target then ran 3.3M clean.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.

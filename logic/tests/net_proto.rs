@@ -121,6 +121,14 @@ fn dns_response_question_must_match() {
     let mut bad_qd = msg.clone();
     bad_qd[5] = 0; // qdcount 0
     assert_eq!(parse_dns_response(&bad_qd, 0x1234, "example.com"), DnsResult::Invalid);
+    // Bounds: a truncated question label must not read past the message. This
+    // is the fuzz-found input: length 13, qdcount 1, label says four bytes.
+    let truncated: [u8; 13] = [0xab, 0xcd, 0x81, 0x80, 0, 1, 1, 2, 3, 4, 2, 3, 4];
+    assert_eq!(parse_dns_response(&truncated, 0xabcd, "example.com"), DnsResult::Invalid);
+    // A label that fits before the dot but overruns `want_name` after it.
+    let mut overlong = msg.clone();
+    overlong[20] = 4; // turn "com" label length 3 into an overlong label
+    assert_eq!(parse_dns_response(&overlong, 0x1234, "example.com"), DnsResult::Invalid);
 }
 
 #[test]
