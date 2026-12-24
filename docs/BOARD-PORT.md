@@ -33,7 +33,11 @@ Observed through the running Linux system:
   (BCM2711 hardware RNG)`. It must not be enabled on the QEMU raspi4b target,
   which data-aborts on that MMIO address and does not model RNG200. It is built
   and was selected as the entropy source in both session starts of the physical
-  selftest run below.
+  selftest run below. Its failure state machine is host-tested with simulated
+  FIFO/fail-bit cases (10 tests); a repeated 32-bit word also latches it
+  unavailable, fail bits are checked before each word and after the final word,
+  and the retained last word is scrubbed by both wipe paths. The physical run
+  with that health check still selected RNG200.
 - The firmware device tree maps the GICv2 distributor/CPU interface through
   the SoC ranges to `0xff841000` / `0xff842000`, matching the QEMU target's
   addresses; RAM begins at 0. After the low-address relink the raspi4 kernel uses

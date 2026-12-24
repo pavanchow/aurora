@@ -66,6 +66,18 @@ The boot gates cover, among others:
   nameserver hits the DNS deadline, and a command-history flood stays
   heap-bounded, with the shell alive and QEMU exiting 0 in every case.
 
+## RNG200 failure and health tests
+
+The RNG200 state machine is generic over a register interface and is included in
+the host crate under `cfg(test)`. Ten simulated-register tests cover successful
+fill, master/NIST fail bits, fail bits with a non-empty FIFO, FIFO starvation,
+partial-fill zeroing, duplicate-word rejection, a duplicate across two calls and
+wipe-history reset. Fail bits are checked before every word and after the final
+word; any failure is sticky and zeroes the destination. Both wipe paths scrub the
+retained last word. The physical Pi 4B selftest with this check still selected
+RNG200 twice and exited 0 ([transcript](docs/raspi4-rng200-health.log)). This is
+simulated fault injection, not physical fault injection.
+
 ## Cache-pressure wipe proof
 
 The boot amnesia proof now also runs a 3 MiB cache-thrash probe: it plants and

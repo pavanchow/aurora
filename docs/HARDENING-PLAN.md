@@ -248,3 +248,11 @@ platform controls named above. The honest boundary is the measured one.
       (8,442,081,280 bytes) scanned by a lab module after a fresh cache-pressure
       selftest reset to Linux; 0 sentinel matches, positive control 3.
 - [ ] Immediate post-wipe physical oracle and physical power-cut acceptance test.
+
+- [x] Add 10 host tests for the RNG200 failure state machine: master/NIST fail
+      bits, fail bits with a non-empty FIFO, FIFO starvation, partial-fill
+      zeroing, duplicate output word and duplicate across calls. Fail bits are
+      checked before each word and after the final word; the last word is
+      scrubbed by both wipe paths. Any failure latches the source unavailable
+      and zeroes the destination. The physical Pi run still selected RNG200;
+      no physical fault injection was performed.

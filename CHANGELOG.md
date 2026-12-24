@@ -18,6 +18,11 @@
   8,442,081,280 bytes of System RAM: 0 sentinel matches after the physical wipe,
   positive control 3. This is not an immediate post-wipe oracle; power-cut
   testing remains open.
+- Make the RNG200 state machine host-testable, add a continuous duplicate-word
+  health check that latches failure and zeroes output on any failure, check fail
+  bits before every accepted word and after the final word, and scrub the
+  retained last word on both wipe paths. Add 10 simulated-register tests
+  (256 host tests total). The physical Pi with this check still selects RNG200.
 
 ## [0.4.3] - 2026-12-24
 
