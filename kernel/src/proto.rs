@@ -173,6 +173,61 @@ fn skip_name(msg: &[u8], mut pos: usize) -> Option<usize> {
     }
 }
 
+
+/// Decode a compressed DNS name at `pos` into a dot-joined ASCII buffer, with
+/// pointers followed under a loop bound. Used to bind answer owners to the
+/// queried name (or the target of a preceding CNAME).
+fn dns_name_to_buf(msg: &[u8], mut pos: usize, out: &mut [u8; 256]) -> Option<usize> {
+    let mut len = 0usize;
+    let mut jumps = 0usize;
+    let mut wire = 0usize;
+    loop {
+        let b = *msg.get(pos)?;
+        if b & 0xc0 == 0xc0 {
+            let lo = *msg.get(pos + 1)? as usize;
+            let ptr = (((b & 0x3f) as usize) << 8) | lo;
+            if ptr >= msg.len() {
+                return None;
+            }
+            jumps += 1;
+            if jumps > 32 {
+                return None;
+            }
+            pos = ptr;
+            continue;
+        }
+        if b & 0xc0 != 0 {
+            return None;
+        }
+        if b == 0 {
+            return Some(len);
+        }
+        let l = b as usize;
+        if l > 63 {
+            return None;
+        }
+        if len > 0 {
+            if len >= out.len() {
+                return None;
+            }
+            out[len] = b'.';
+            len += 1;
+        }
+        if len + l > out.len() {
+            return None;
+        }
+        let end = pos.checked_add(1 + l)?;
+        let label = msg.get(pos + 1..end)?;
+        out[len..len + l].copy_from_slice(label);
+        len += l;
+        wire += l + 1;
+        if wire > 255 {
+            return None;
+        }
+        pos = end;
+    }
+}
+
 /// Result of parsing a DNS response.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DnsResult {
@@ -251,8 +306,27 @@ pub fn parse_dns_response(msg: &[u8], want_id: u16, want_name: &str) -> DnsResul
         return DnsResult::Invalid; // echoed QTYPE must be A, QCLASS IN
     }
     pos += 4;
+    // Expected owner: the queried name, then each CNAME target in the answer
+    // chain. Answer records for unrelated names must not be accepted.
+    let want = want_name.strip_suffix('.').unwrap_or(want_name).as_bytes();
+    if want.len() > 255 {
+        return DnsResult::Invalid;
+    }
+    let mut expected = [0u8; 256];
+    expected[..want.len()].copy_from_slice(want);
+    let mut expected_len = want.len();
     // Walk the answer section.
     for _ in 0..an {
+        let mut owner = [0u8; 256];
+        let owner_len = match dns_name_to_buf(msg, pos, &mut owner) {
+            Some(n) => n,
+            None => return DnsResult::Invalid,
+        };
+        if owner_len != expected_len
+            || !owner[..owner_len].eq_ignore_ascii_case(&expected[..expected_len])
+        {
+            return DnsResult::Invalid;
+        }
         pos = match skip_name(msg, pos) {
             Some(p) => p,
             None => return DnsResult::Invalid,
@@ -267,10 +341,24 @@ pub fn parse_dns_response(msg: &[u8], want_id: u16, want_name: &str) -> DnsResul
         if pos + rdlen > msg.len() {
             return DnsResult::Invalid;
         }
+        if rtype == 5 && rclass == 1 {
+            // CNAME: its target becomes the only expected owner for the next
+            // record. The name must consume exactly the rdata.
+            let end = pos + rdlen;
+            if skip_name(msg, pos) != Some(end) {
+                return DnsResult::Invalid;
+            }
+            expected_len = match dns_name_to_buf(msg, pos, &mut expected) {
+                Some(n) => n,
+                None => return DnsResult::Invalid,
+            };
+            pos = end;
+            continue;
+        }
         if rtype == 1 && rclass == 1 && rdlen == 4 {
             return DnsResult::Ipv4([msg[pos], msg[pos + 1], msg[pos + 2], msg[pos + 3]]);
         }
-        pos += rdlen; // CNAME or other record, keep looking
+        pos += rdlen; // other record for the expected name, keep looking
     }
     DnsResult::NoAddress
 }
@@ -433,23 +521,37 @@ impl RecvBudget {
 
 // --- HTTP/1.1 ----------------------------------------------------------------
 
-/// Parse an HTTP response: the status code from the status line and the offset
-/// where the body begins (just past the blank line). Returns `(status, body_off)`.
-pub fn parse_http_response(resp: &[u8]) -> Option<(u16, usize)> {
-    // Status line: "HTTP/1.x SSS reason\r\n".
-    if resp.len() < 12 || &resp[0..5] != b"HTTP/" {
+/// Parse exactly one status line: HTTP/1.0 or HTTP/1.1, SP, three digits, then
+/// an optional SP + reason phrase. A missing delimiter cannot borrow a space
+/// from a header or the body.
+fn parse_http_status_line(raw: &[u8]) -> Option<u16> {
+    let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+    if line.contains(&b'\r') {
         return None;
     }
-    let sp = resp.iter().position(|&b| b == b' ')?;
-    if sp + 4 > resp.len() {
-        return None;
-    }
-    let code = &resp[sp + 1..sp + 4];
+    let rest = line
+        .strip_prefix(b"HTTP/1.0 ")
+        .or_else(|| line.strip_prefix(b"HTTP/1.1 "))?;
+    let code = rest.get(..3)?;
     if !code.iter().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if rest.len() > 3 && rest.get(3) != Some(&b' ') {
+        return None;
+    }
+    if rest.get(3..).unwrap_or(&[]).iter().any(|&b| b == 0x7f || (b < 0x20 && b != b'\t')) {
         return None;
     }
     let status =
         (code[0] - b'0') as u16 * 100 + (code[1] - b'0') as u16 * 10 + (code[2] - b'0') as u16;
+    Some(status)
+}
+
+/// Parse an HTTP response: the status code from the status line and the offset
+/// where the body begins (just past the blank line). Returns `(status, body_off)`.
+pub fn parse_http_response(resp: &[u8]) -> Option<(u16, usize)> {
+    let status_line = resp.split(|&b| b == b'\n').next()?;
+    let status = parse_http_status_line(status_line)?;
     // Body starts after the first CRLFCRLF (or LFLF as a fallback).
     let body_off = find_body(resp)?;
     Some((status, body_off))
@@ -535,6 +637,15 @@ pub fn http_content_length(resp: &[u8], body_off: usize) -> Option<Option<usize>
 pub const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 pub const MAX_HTTP_HEADER_LINES: usize = 64;
 
+/// The only transfer coding Aurora decodes is a single `chunked` token. A
+/// comma list, parameters, or another coding is unsupported and must fail
+/// closed instead of the client ignoring it and trusting the bytes as a body.
+fn is_single_chunked(value: &[u8]) -> bool {
+    let mut parts = value.split(|&b| b == b',').map(trim_http_ows);
+    let Some(first) = parts.next() else { return false };
+    first.eq_ignore_ascii_case(b"chunked") && parts.next().is_none()
+}
+
 fn hdr_token_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric()
         || matches!(
@@ -568,7 +679,10 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
         return false;
     }
     let mut lines = head.split(|&b| b == b'\n');
-    if lines.next().is_none() {
+    let Some(status_line) = lines.next() else {
+        return false;
+    };
+    if parse_http_status_line(status_line).is_none() {
         return false;
     }
     let mut header_lines = 0usize;
@@ -601,6 +715,9 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
         }
         if key.eq_ignore_ascii_case(b"transfer-encoding") {
             if saw_transfer_encoding {
+                return false;
+            }
+            if !is_single_chunked(trim_http_ows(&line[colon + 1..])) {
                 return false;
             }
             saw_transfer_encoding = true;
@@ -650,31 +767,13 @@ pub fn resolve_http_location(base: &str, location: &str) -> Option<String> {
     Some(alloc::format!("{}{}{}", origin, &path_only[..dir_end], loc))
 }
 
-/// True when the response headers carry a Transfer-Encoding token `chunked`.
+/// True only when the response headers carry a single, bare `chunked` transfer
+/// coding. Other codings or a comma list are rejected by the header validator.
 pub fn is_chunked_transfer(resp: &[u8], body_off: usize) -> bool {
-    let head = match resp.get(..body_off) {
-        Some(h) => h,
-        None => return false,
-    };
-    let mut start = 0usize;
-    while start < head.len() {
-        let end = match head[start..].iter().position(|&b| b == b'\n') {
-            Some(i) => start + i,
-            None => head.len(),
-        };
-        let line = trim_http_ows(&head[start..end]);
-        if line.len() >= 18 && line[..18].eq_ignore_ascii_case(b"transfer-encoding:") {
-            let value = &line[18..];
-            if value
-                .split(|&b| b == b',')
-                .any(|tok| trim_http_ows(tok).eq_ignore_ascii_case(b"chunked"))
-            {
-                return true;
-            }
-        }
-        start = end + 1;
+    match http_header_value(resp, body_off, b"transfer-encoding") {
+        Some(value) => is_single_chunked(value),
+        None => false,
     }
-    false
 }
 
 fn find_crlf(data: &[u8]) -> Option<usize> {

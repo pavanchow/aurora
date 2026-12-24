@@ -625,6 +625,9 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
         return None;
     }
     let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
+    if 4 + body_len != msg.len() {
+        return None;
+    }
     let body = msg.get(4..4 + body_len)?;
     let mut p = 0usize;
     // legacy_version must be 0x0303 even for TLS 1.3; the real version is
@@ -711,6 +714,10 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
             } else {
                 return None;
             }
+        } else {
+            // This ClientHello offered only supported_versions(43) and
+            // key_share(51); an unsolicited ServerHello extension must abort.
+            return None;
         }
         p += elen;
     }
@@ -766,10 +773,65 @@ impl<'a> Iterator for HandshakeIter<'a> {
     }
 }
 
+/// Validate EncryptedExtensions against this client's ClientHello. The only
+/// extension from our offer that is legal there is supported_groups(10), and
+/// its body must be a well-formed 2-byte-length list of group IDs. Unknown,
+/// duplicate or non-empty server_name acknowledgements abort the handshake.
+pub fn validate_encrypted_extensions(msg: &[u8]) -> bool {
+    if msg.len() < 6 || msg[0] != HS_ENCRYPTED_EXTENSIONS {
+        return false;
+    }
+    let blen = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
+    if 4 + blen != msg.len() {
+        return false;
+    }
+    let body = &msg[4..];
+    let ext_total = u16::from_be_bytes([body[0], body[1]]) as usize;
+    if 2 + ext_total != body.len() {
+        return false;
+    }
+    let mut p = 2usize;
+    let mut seen = [0u16; 16];
+    let mut n = 0usize;
+    while p < body.len() {
+        if p + 4 > body.len() {
+            return false;
+        }
+        let etype = u16::from_be_bytes([body[p], body[p + 1]]);
+        let elen = u16::from_be_bytes([body[p + 2], body[p + 3]]) as usize;
+        p += 4;
+        if p + elen > body.len() || seen[..n].contains(&etype) || n >= seen.len() {
+            return false;
+        }
+        seen[n] = etype;
+        n += 1;
+        match etype {
+            10 => {
+                if elen < 2 {
+                    return false;
+                }
+                let gl = u16::from_be_bytes([body[p], body[p + 1]]) as usize;
+                if gl + 2 != elen || !gl.is_multiple_of(2) {
+                    return false;
+                }
+            }
+            // server_name is offered, but this client does not negotiate a
+            // server-name acknowledgement in EncryptedExtensions.
+            _ => return false,
+        }
+        p += elen;
+    }
+    p == body.len()
+}
+
 /// Extract the leaf certificate DER from a Certificate handshake message (with
 /// its 4-byte header). Returns a slice into `msg`.
 pub fn certificate_leaf(msg: &[u8]) -> Option<&[u8]> {
     if msg.len() < 4 || msg[0] != HS_CERTIFICATE {
+        return None;
+    }
+    let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
+    if 4 + body_len != msg.len() {
         return None;
     }
     let mut p = 4;
@@ -780,14 +842,20 @@ pub fn certificate_leaf(msg: &[u8]) -> Option<&[u8]> {
     if p + 3 > msg.len() {
         return None;
     }
-    let _list_len = ((msg[p] as usize) << 16) | ((msg[p + 1] as usize) << 8) | msg[p + 2] as usize;
+    let list_len = ((msg[p] as usize) << 16) | ((msg[p + 1] as usize) << 8) | msg[p + 2] as usize;
     p += 3;
+    if p + list_len != msg.len() {
+        return None;
+    }
     // First CertificateEntry: cert_data 3-byte length + DER.
     if p + 3 > msg.len() {
         return None;
     }
     let cert_len = ((msg[p] as usize) << 16) | ((msg[p + 1] as usize) << 8) | msg[p + 2] as usize;
     p += 3;
+    if p + cert_len > msg.len() {
+        return None;
+    }
     msg.get(p..p + cert_len)
 }
 
@@ -797,18 +865,30 @@ pub fn parse_certificate_verify(msg: &[u8]) -> Option<(u16, &[u8])> {
     if msg.len() < 4 + 4 || msg[0] != HS_CERTIFICATE_VERIFY {
         return None;
     }
+    let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
+    if 4 + body_len != msg.len() {
+        return None;
+    }
     let scheme = u16::from_be_bytes([msg[4], msg[5]]);
     let sig_len = u16::from_be_bytes([msg[6], msg[7]]) as usize;
+    if 8 + sig_len != msg.len() {
+        return None;
+    }
     let sig = msg.get(8..8 + sig_len)?;
     Some((scheme, sig))
 }
 
 /// Extract the verify_data from a Finished message (with its 4-byte header).
+/// TLS 1.3 with SHA-256 has exactly 32 bytes; a longer body must not be
+/// truncated to its first 32.
 pub fn parse_finished(msg: &[u8]) -> Option<&[u8]> {
     if msg.len() < 4 || msg[0] != HS_FINISHED {
         return None;
     }
     let len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
+    if len != 32 || 4 + len != msg.len() {
+        return None;
+    }
     msg.get(4..4 + len)
 }
 
@@ -1172,4 +1252,55 @@ mod tests {
         assert!(!dup.on_message(HS_CERTIFICATE));
         assert!(!dup.on_message(HS_FINISHED));
     }
+    #[test]
+    fn handshake_lengths_are_exact() {
+        let sh = hex(
+            "020000560303a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772e\
+             d3e2692800130300002e00330024001d0020c9828876112095fe66762bdbf7c672e1\
+             56d6cc253b833df1dd69b1b04e751f0f002b00020304",
+        );
+        let mut trailing_sh = sh.clone();
+        trailing_sh.push(0);
+        assert!(parse_server_hello(&sh, &[]).is_some());
+        assert!(parse_server_hello(&trailing_sh, &[]).is_none());
+
+        let mut cv = Vec::new();
+        cv.extend_from_slice(&[HS_CERTIFICATE_VERIFY, 0, 0, 5, 0, 0x12, 0, 1, 0xaa]);
+        assert_eq!(parse_certificate_verify(&cv), Some((0x12, &[0xaa][..])));
+        cv.push(0);
+        assert!(parse_certificate_verify(&cv).is_none());
+
+        let mut fin = Vec::new();
+        fin.extend_from_slice(&[HS_FINISHED, 0, 0, 32]);
+        fin.extend_from_slice(&[0u8; 32]);
+        assert!(parse_finished(&fin).is_some());
+        fin.push(0);
+        assert!(parse_finished(&fin).is_none());
+        let mut long_fin = Vec::new();
+        long_fin.extend_from_slice(&[HS_FINISHED, 0, 0, 33]);
+        long_fin.extend_from_slice(&[0u8; 33]);
+        assert!(parse_finished(&long_fin).is_none());
+    }
+
+    #[test]
+    fn encrypted_extensions_are_strictly_parsed() {
+        let mut ee = hex(
+            "001c000a0018001611ec11eb11ee001d0017001e00180019002901000101",
+        );
+        let mut msg = vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, ee.len() as u8];
+        // len is 30, one-byte length field is enough for this fixture.
+        msg.append(&mut ee);
+        assert!(validate_encrypted_extensions(&msg));
+        // An unoffered extension type must abort.
+        let mut bad = msg.clone();
+        bad[8] = 0x00;
+        bad[9] = 0x00;
+        assert!(!validate_encrypted_extensions(&bad));
+        // A non-empty server_name acknowledgement is not accepted.
+        let e = hex("000300000001ff");
+        let mut m = vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, e.len() as u8];
+        m.extend_from_slice(&e);
+        assert!(!validate_encrypted_extensions(&m));
+    }
+
 }

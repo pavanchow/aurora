@@ -1224,6 +1224,14 @@ fn tls_process_handshake(
         }
         match mtype {
             tls::HS_ENCRYPTED_EXTENSIONS => {
+                // Parse the extension list rather than accepting ignored bytes:
+                // only the offered supported_groups extension is legal here for
+                // this client. Unknown or duplicate extensions abort.
+                let ts = unsafe { &*nb_tls() };
+                if !tls::validate_encrypted_extensions(&ts.hs_buf[..msg_total]) {
+                    println!("[tls] refusing invalid EncryptedExtensions");
+                    return None;
+                }
                 let ts = unsafe { &mut *nb_tls() };
                 ts.session.transcript.update(&ts.hs_buf[..msg_total]);
             }

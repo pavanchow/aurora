@@ -14,6 +14,7 @@ This index points to the v0.4.1 architecture, design, security and test records.
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |
 | [v0.4.0 security review](SECURITY-REVIEW-v0.4.md) | independent PhD-level review and resolution |
+| [v0.4.1 follow-up audit](SECURITY-REVIEW-v0.4.1.md) | source-level review of the nine requested areas, fixed findings and residual risk |
 | [Code scanning triage](CODE-SCANNING.md) | 23 CodeQL findings reviewed and dismissed |
 | [Physical memory](PHYSICAL-MEMORY.md) | QEMU full-RAM canary test and its limits |
 | [Releasing](RELEASING.md) | draft-first release checklist and artifact upload |

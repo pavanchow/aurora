@@ -1,7 +1,7 @@
 //! The `vault` shell command body. It calls the session/vault domain APIs;
 //! this module owns no crypto or capability policy.
 
-use crate::{println, session};
+use crate::{print, println, session};
 
 use super::split_host_port;
 
@@ -10,14 +10,29 @@ pub(super) fn run(line: &str, parts: &mut core::str::SplitWhitespace<'_>) {
     match parts.next() {
         Some("put") => {
             if let Some(key) = parts.next() {
-                let val = value_after(line, key);
-                if val.is_empty() {
-                    println!("usage: vault put <key> <value>");
+                if parts.next().is_some() {
+                    // Legacy inline form. Its value was echoed by the line
+                    // editor and can land in host/container logs. Keep it for
+                    // test scripts, but warn and prefer the hidden prompt.
+                    let val = value_after(line, key);
+                    if val.is_empty() {
+                        println!("usage: vault put <key>  (value is read without echo)");
+                    } else {
+                        println!("[vault] note: inline value is echoed; prefer 'vault put <key>' and the hidden prompt");
+                        session::vault_put(key, val.as_bytes());
+                    }
                 } else {
-                    session::vault_put(key, val.as_bytes());
+                    print!("value (hidden): ");
+                    let mut val = super::editor::read_hidden();
+                    if val.is_empty() {
+                        println!("[vault] empty value rejected");
+                    } else {
+                        session::vault_put(key, &val);
+                    }
+                    crate::zeroize::bytes(&mut val);
                 }
             } else {
-                println!("usage: vault put <key> <value>");
+                println!("usage: vault put <key>  (value is read without echo)");
             }
         }
         Some("get") => match parts.next() {

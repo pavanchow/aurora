@@ -27,6 +27,12 @@ static mut L1: PageTable = PageTable([0; ENTRIES]);
 #[link_section = ".bss.pagetables"]
 static mut L2_KERNEL: PageTable = PageTable([0; ENTRIES]);
 
+/// raspi4 only: split 0xC000_0000..0xFFFF_FFFF so the 960 MiB of RAM below
+/// 0xFC00_0000 is Normal memory and just the top 64 MiB is Device MMIO.
+#[cfg(feature = "raspi4")]
+#[link_section = ".bss.pagetables"]
+static mut L2_BOARD: PageTable = PageTable([0; ENTRIES]);
+
 /// Level-3 table that leaves just the stack guard page unmapped.
 #[link_section = ".bss.pagetables"]
 static mut L3_GUARD: PageTable = PageTable([0; ENTRIES]);
@@ -121,12 +127,28 @@ pub fn init() {
         // Blocks 1..4: normal cacheable RAM. No EL0 mapping exists in this root.
         *l1.add(1) = block_1g(0x4000_0000, false);
         *l1.add(2) = block_1g(0x8000_0000, false);
+        // On BCM2711 the top 1 GiB block is mostly RAM: Linux reports System
+        // RAM through 0xFBFF_FFFF. Only the top 64 MiB (0xFC00_0000..top) is
+        // Device MMIO. Do not map the whole block Device (the pre-fix bug).
         #[cfg(feature = "raspi4")]
-        let block3_device = true;
+        {
+            let board = addr_of_mut!(L2_BOARD) as *mut u64;
+            const RAM_END: usize = 0xFC00_0000;
+            for i in 0..ENTRIES {
+                let pa = 0xC000_0000 + i * BLOCK_2M;
+                *board.add(i) = if pa < RAM_END {
+                    block_2m_nx(pa)
+                } else {
+                    ptable::block_2m_device(pa)
+                };
+            }
+            *l1.add(3) = table_desc(board as usize);
+        }
         #[cfg(not(feature = "raspi4"))]
-        let block3_device = false;
-        // BCM2711 places UART/GIC in 0xC000_0000..0xFFFF_FFFF.
-        *l1.add(3) = block_1g(0xC000_0000, block3_device);
+        {
+            // QEMU virt has RAM here; keep the original identity block.
+            *l1.add(3) = block_1g(0xC000_0000, false);
+        }
 
         refine_kernel_block(l1);
         refine_guard_mapping();

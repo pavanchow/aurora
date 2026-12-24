@@ -115,13 +115,15 @@ for asset in \
 do
   gh attestation verify "$release_dir/$asset" \
     --repo pavanchow/aurora \
-    --signer-workflow pavanchow/aurora/.github/workflows/release.yml
+    --signer-workflow pavanchow/aurora/.github/workflows/release.yml \
+    --source-ref "refs/tags/${TAG}"
 done
 ```
 
-This requires network access and an authenticated `gh` CLI. For a release-event
-build, add `--source-ref "refs/tags/${TAG}"` to the verification command to
-also require that the attestation came from that tag.
+This requires network access and an authenticated `gh` CLI. The `--source-ref`
+constraint is mandatory in this recipe: without it a dispatch run from another
+branch could produce an attestation from the same workflow path that would not
+describe the tag's contents.
 
 The flags above are from `gh` 2.88.1. Its 2 identity constraints, `--repo` and
 `--signer-workflow`, are what make the result stronger than a digest lookup.

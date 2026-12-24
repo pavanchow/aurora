@@ -24,6 +24,8 @@ extern "C" {
     static __netbuf_end: u8;
     static __estack_bottom: u8;
     static __estack_top: u8;
+    static __bss_start: u8;
+    static __bss_end: u8;
 }
 
 fn sym(p: *const u8) -> usize {
@@ -131,6 +133,12 @@ pub fn frames_free() -> usize {
 /// whole region without disturbing live kernel state.
 pub fn frame_pool_range() -> (usize, usize) {
     unsafe { (sym(&__frames_start), sym(&__frames_end)) }
+}
+
+/// All zero-initialised kernel statics. The wipe uses this to cache-clean the
+/// vault key, shell history, session metadata and other secret-bearing BSS.
+pub fn bss_region_range() -> (usize, usize) {
+    unsafe { (sym(&__bss_start), sym(&__bss_end)) }
 }
 
 /// Reserved vault region byte range `[start, end)`.

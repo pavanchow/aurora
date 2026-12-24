@@ -12,3 +12,13 @@ sim
 logic
 **/__pycache__
 **/*.pyc
+
+# Credential files are ignored by git too; never send them to a build context.
+.env*
+.ssh
+.netrc
+.git-credentials
+*.pem
+*.key
+*.p12
+*.pfx

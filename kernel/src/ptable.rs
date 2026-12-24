@@ -112,6 +112,19 @@ pub const fn kernel_rodata_page(pa: usize) -> u64 {
         | VALID
 }
 
+/// A 2 MiB BCM2711 MMIO block: EL1-only, strong Device memory, execute-never.
+pub const fn block_2m_device(pa: usize) -> u64 {
+    ((pa as u64) & OA_2M_MASK)
+        | AF
+        | AP_RW_EL1
+        | BLOCK
+        | VALID
+        | SH_NONE
+        | (ATTR_DEVICE << 2)
+        | PXN
+        | UXN
+}
+
 /// Build a table descriptor pointing at the next-level table at `pa`.
 pub const fn table_desc(pa: usize) -> u64 {
     ((pa as u64) & ADDR_4K_MASK) | TABLE | VALID
@@ -309,4 +322,17 @@ mod tests {
         assert_eq!((tcr >> 14) & 0b11, 0b00, "4 KiB granule (TG0)");
         assert_eq!(mair_value(), 0x00FF);
     }
+    #[test]
+    fn raspi4_2m_device_block_is_valid_and_nonexecutable() {
+        let d = block_2m_device(0xfe20_1000);
+        assert!(is_valid(d));
+        assert_eq!(d & 0x3, 1); // block descriptor at level 2
+        assert_eq!((d >> 2) & 0x7, ATTR_DEVICE);
+        assert_ne!(d & (1 << 10), 0); // AF
+        assert_ne!(d & PXN, 0);
+        assert_ne!(d & UXN, 0);
+        assert_eq!(d & (0b11 << 8), SH_NONE);
+        assert_eq!(d & OA_2M_MASK, 0xfe20_0000);
+    }
+
 }

@@ -196,6 +196,11 @@ pub fn wipe() -> WipeReport {
     mem::reinit_frames();
     mem::reinit_heap();
     crate::mmu::invalidate_icache_all();
+    // The vault key, session metadata and shell history live in .bss, outside
+    // the heap/frame/vault ranges. They were zeroed with volatile stores; clean
+    // those cache lines as well so the old bytes cannot remain in RAM.
+    let (bs, be) = mem::bss_region_range();
+    clean_invalidate(bs, be);
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
@@ -298,6 +303,8 @@ pub extern "C" fn wipe_forced() -> usize {
     }
 
     crate::mmu::invalidate_icache_all();
+    let (bs, be) = mem::bss_region_range();
+    clean_invalidate(bs, be);
     GENERATION.fetch_add(1, Ordering::SeqCst);
     let bytes = key_bytes
         + (ve - vs)
