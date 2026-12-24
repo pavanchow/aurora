@@ -58,7 +58,7 @@ Pull-request builds smoke their local candidate image because nothing is pushed.
   ARM machine emulators and the documentation are removed from the final
   layer. The container runs as user `aurora` (uid 10001).
 - `/opt/aurora/aurora-kernel.elf` (about 530 KB), built from the repository's
-  `kernel/` at version 0.4.3 with Rust 1.100.1: `cargo build --release --locked
+  `kernel/` at version 0.4.4 with Rust 1.100.1: `cargo build --release --locked
   --offline --target aarch64-unknown-none-softfloat`. This is the **default
   feature set**; the `test-anchors` feature is not enabled, so the public test
   PKI is not trusted.

@@ -6,14 +6,15 @@ records attached to a release and how to check them. The workflow lives in
 
 ## Release assets
 
-A published release produces 4 files:
+A published release produces 5 files:
 
 | File | Contents |
 | --- | --- |
 | `aurora-kernel-v<version>-aarch64.elf` | Default bare-metal kernel, built without `test-anchors` |
 | `aurora-v<version>-qemu-aarch64.tar.gz` | Kernel ELF, QEMU runner, LICENSE and README |
+| `aurora-v<version>-raspi4b-selftest.img` | Experimental Raspberry Pi 4B raw kernel8.img: RNG200, bootlog, early watchdog, built-in selftest |
 | `aurora-v<version>-sbom.cdx.json` | CycloneDX 1.5 JSON SBOM |
-| `SHA256SUMS` | SHA-256 hashes of all three files above |
+| `SHA256SUMS` | SHA-256 hashes of all four files above |
 
 The workflow still targets an existing release and does not create or publish
 a draft. The draft-first process in [Releasing](RELEASING.md) remains the
@@ -27,16 +28,16 @@ from a hand-maintained package list. It runs `cargo metadata --format-version
 kernel crate is excluded from the root workspace. When a lockfile is present,
 the metadata call is locked.
 
-For v0.4.3 this resolves 3 Cargo packages (aurora, aurora-kernel and
-aurora-logic, all 0.4.3) and produces 5 top-level components: the 3 packages
-plus 2 file components. The document is CycloneDX 1.5. The generator was
+For v0.4.4 this resolves 3 Cargo packages (aurora, aurora-kernel and
+aurora-logic, all 0.4.4) and produces 6 top-level components: the 3 packages
+plus 3 file components. The document is CycloneDX 1.5. The generator was
 tested locally with Python 3.15.0 and cargo 1.100.1.
 
 The resulting components include the resolved Cargo packages for both
 metadata graphs, their versions, licences, descriptions, target kinds, manifest
-paths, available features and dependency relationships. The ELF and QEMU
-tarball are separate `type: "file"` components with their actual SHA-256
-digests and sizes. The root component records the release tag, kernel target,
+paths, available features and dependency relationships. The ELF, QEMU tarball
+and Raspberry Pi raw image are separate `type: "file"` components with their
+actual SHA-256 digests and sizes. The root component records the release tag, kernel target,
 the exact `rustc --version` and `cargo --version` used for the build, and, when
 git is available, the source commit and whether tracked files were dirty.
 Release builds run from a clean tag. The release workflow pins Rust 1.101.0,
@@ -57,11 +58,11 @@ python3 scripts/generate-sbom.py --dist dist --checksums dist/SHA256SUMS
 ```
 
 On Linux, `sha256sum --check SHA256SUMS` is equivalent to the `shasum` step.
-The generator refuses to update `SHA256SUMS` if an existing ELF or tarball
-hash is missing or does not match the file on disk. `--output` changes the
+The generator refuses to update `SHA256SUMS` if any packaged-artifact hash
+is missing or does not match the file on disk. `--output` changes the
 SBOM filename, and `--checksums` is optional when only the JSON file is
-wanted. It verifies the 2 packaged-artifact entries before replacing or adding
-1 SBOM line; the workflow then checks all 3 lines.
+wanted. It verifies the 3 packaged-artifact entries before replacing or adding
+1 SBOM line; the workflow then checks all 4 lines.
 
 This is an inventory of the Cargo build graph and the packaged bytes. It is not
 a vulnerability scan, an audit of the source, or a claim that the build is
@@ -71,8 +72,8 @@ bit-for-bit reproducible.
 
 The `package` job has `id-token: write` and `attestations: write` so the
 pinned `actions/attest-build-provenance` action can use GitHub's OIDC identity
-to sign SLSA build provenance for `SHA256SUMS`, the ELF, the QEMU tarball and
-the SBOM. It also has `contents: write` for `gh release upload`; the workflow
+to sign SLSA build provenance for `SHA256SUMS`, the ELF, the QEMU tarball, the
+Raspberry Pi raw image and the SBOM. It also has `contents: write` for `gh release upload`; the workflow
 default remains `contents: read`. No signing key or long-lived token is stored
 in the repository.
 
@@ -85,7 +86,7 @@ not copied into the release as another asset. The provenance records the
 workflow and source commit presented by the GitHub OIDC token. `gh attestation
 verify` fetches the matching attestation from GitHub.
 
-The attestation receives all 4 paths explicitly, 1 per release asset, so a
+The attestation receives all 5 paths explicitly, 1 per release asset, so a
 renamed or missing file fails before upload.
 
 ## Verify a release
@@ -98,13 +99,14 @@ produce different bytes and those local files are not attested.
 
 ```sh
 set -eu
-TAG=v0.4.3
+TAG=v0.4.4
 release_dir=$(mktemp -d)
 
 gh release download "$TAG" --repo pavanchow/aurora --dir "$release_dir" \
   --pattern SHA256SUMS \
   --pattern "aurora-kernel-${TAG}-aarch64.elf" \
   --pattern "aurora-${TAG}-qemu-aarch64.tar.gz" \
+  --pattern "aurora-${TAG}-raspi4b-selftest.img" \
   --pattern "aurora-${TAG}-sbom.cdx.json"
 
 (cd "$release_dir" && shasum -a 256 -c SHA256SUMS)
@@ -113,6 +115,7 @@ for asset in \
   SHA256SUMS \
   "aurora-kernel-${TAG}-aarch64.elf" \
   "aurora-${TAG}-qemu-aarch64.tar.gz" \
+  "aurora-${TAG}-raspi4b-selftest.img" \
   "aurora-${TAG}-sbom.cdx.json"
 do
   gh attestation verify "$release_dir/$asset" \

@@ -284,6 +284,11 @@ def artifact_components(dist: Path, version: str):
             "qemu-bundle",
             "QEMU wrapper, kernel ELF, LICENSE and README",
         ),
+        (
+            "aurora-v{}-raspi4b-selftest.img".format(version),
+            "raspi4-selftest-raw-image",
+            "experimental Raspberry Pi 4B raw kernel8.img (raspi4-hw-selftest build)",
+        ),
     ]
     components = []
     hashes = {}

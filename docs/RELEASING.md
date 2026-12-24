@@ -25,7 +25,7 @@ then let the release workflow build, attest and attach before announcement.
    ```
 
 5. The `Release artifacts` workflow now triggers on the published, asset-free
-   release. It rebuilds the default kernel, attests the four files with GitHub
+   release. It rebuilds the default kernel, attests the five files with GitHub
    OIDC, and uploads them. Wait for that workflow and the tag CI. Do not upload
    locally built files while it runs. If it fails, fix the workflow and rerun
    `gh workflow run release.yml --ref "v$version" -f tag="v$version"`; do not
@@ -35,7 +35,7 @@ then let the release workflow build, attest and attach before announcement.
    public release briefly has no assets; that is preferable to unattested bytes.
 
 The `Release artifacts` workflow checks out the tag, checks that the tag equals
-the version in `kernel/Cargo.toml`, builds, attests and uploads the four files.
+the version in `kernel/Cargo.toml`, builds, attests and uploads the five files.
 Wait for it and the tag CI before announcing. The Pages deploy is triggered by
 the main push.
 

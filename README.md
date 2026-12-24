@@ -176,7 +176,7 @@ The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-
 
 ## Release artifacts
 
-Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. From v0.4.0 it also carries a CycloneDX SBOM and signed GitHub build provenance; see [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md). Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
+Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. From v0.4.0 it also carries a CycloneDX SBOM and signed GitHub build provenance; from v0.4.4 it also carries an experimental, attested Raspberry Pi 4B selftest raw image. See [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md). Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
 
 ## Documentation
 
@@ -193,7 +193,7 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-Two layers, both run in CI. The v0.4.3 records are **243 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.4.4 records are **256 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe. A physical Raspberry Pi 4B also booted the experimental raspi4 headless selftest and used its RNG200 on 2026-12-24; see [docs/BOARD-PORT.md](docs/BOARD-PORT.md) for the transcript and the limits.
 

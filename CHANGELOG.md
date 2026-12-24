@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.4] - 2026-12-24
 
-- Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:
+Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:
   parse and store anchor constraints (two roots constrain the path), enforce
   them for both anchor-signed and presented-anchor chains, and add 3 regressions (246 host tests total).
 - Container CI now receives the build digest, needs the build job, anonymously
@@ -23,6 +23,9 @@
   bits before every accepted word and after the final word, and scrub the
   retained last word on both wipe paths. Add 10 simulated-register tests
   (256 host tests total). The physical Pi with this check still selects RNG200.
+- Add the tested `raspi4-hw-selftest` image to the digest-and-OIDC-attested
+  release set as `aurora-v<version>-raspi4b-selftest.img`, with its checksum and
+  SBOM file component. It remains explicitly experimental.
 
 ## [0.4.3] - 2026-12-24
 

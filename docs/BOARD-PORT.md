@@ -100,12 +100,12 @@ The headless subset builds with `--features raspi4-hw-selftest`, which enables
   printed `[entropy] source: RNG200 (BCM2711 hardware RNG)` twice.
 
 **Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
-(8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.3
+(8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.4
 `raspi4-hw-selftest` image through tryboot and passed the headless selftest. The
 [physical transcript](raspi4-real-boot.log) contains the startup amnesia and
 EL0-isolation checks, `[session] started`, `-> 42`, the vault round-trip, wipe
 lines, uptime and `[shutdown] powering off (exit code 0)`, with no FAIL or
-panic marker. The final v0.4.3 run took 18 s to return to Linux. Both session starts reported
+panic marker. The final v0.4.4 run took 18 s to return to Linux. Both session starts reported
 `[entropy] source: RNG200 (BCM2711 hardware RNG)`.
 
 **Cache-pressure wipe probe (same physical build).** The boot selftest now
@@ -216,3 +216,14 @@ The first named-board boot now passes the headless selftest on silicon. "Real
 ARM64 hardware support" remains experimental until the omitted subsystems and a
 physical power-cut wipe acceptance test are supplied; "hardware-rooted security"
 still requires secure boot, a root of trust and DMA confinement.
+
+## Release image
+
+The release asset `aurora-v<version>-raspi4b-selftest.img` is the
+`raspi4-hw-selftest` build used for the physical runs. It auto-runs the headless
+selftest and resets; it is not a general interactive image. Put it on a Pi 4B
+boot partition with `kernel_address=0x80000` and the reserved-log overlay, set
+`auto_initramfs=0` and `kernel=<image>`, and clear the log window before boot.
+The `[tryboot]` scheme is documented above. Read the reserved window with the
+lab `aurora_mem` module after the reset. The image contains RNG200, bootlog,
+early-watchdog and selftest features but no `test-anchors`.

@@ -13,13 +13,13 @@ The basic loop is short:
 
 ```sh
 ./scripts/demo.sh          # build the kernel, boot QEMU, run the tour
-cargo test --workspace     # host unit tests (243)
+cargo test --workspace     # host unit tests (256)
 ./scripts/boot-test.sh     # full QEMU gate (about 3 minutes)
 ```
 
 Requirements: Rust stable, the `aarch64-unknown-none-softfloat` target, and
-`qemu-system-aarch64`. The v0.4.2 records used rustc 1.100.1 and QEMU 11.1.2, with
-243 host tests and 158 `ok` boot-gate lines. `scripts/demo.sh` installs the target
+`qemu-system-aarch64`. The v0.4.4 records used rustc 1.100.1 and QEMU 11.1.2, with
+256 host tests and 158 `ok` boot-gate lines. `scripts/demo.sh` installs the target
 through rustup if it is missing. On macOS install QEMU with `brew install qemu`;
 on Debian/Ubuntu, use `sudo apt-get install qemu-system-arm`.
 
