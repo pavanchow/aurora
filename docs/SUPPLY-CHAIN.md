@@ -89,6 +89,25 @@ verify` fetches the matching attestation from GitHub.
 The attestation receives all 5 paths explicitly, 1 per release asset, so a
 renamed or missing file fails before upload.
 
+## Container image provenance
+
+The container build job publishes the manifest digest and runs the pinned
+`actions/attest-build-provenance` action with `subject-name: IMAGE_NAME` and
+`subject-digest: <digest>` and `push-to-registry: true`. This is a GitHub-OIDC
+SLSA provenance attestation in addition to buildx's own provenance and SBOM.
+Pull-request builds do not push and do not attest. The pushed digest smoke job
+still pulls `IMAGE_NAME@digest` anonymously and boots exactly those bytes.
+
+```sh
+gh attestation verify oci://ghcr.io/pavanchow/aurora:v0.4.4 \
+  --repo pavanchow/aurora \
+  --predicate-type https://slsa.dev/provenance/v1
+```
+
+The command requires GHCR authentication for the OCI lookup. It verifies the
+signature and the digest-to-image binding, not that the source is vulnerability
+free.
+
 ## Verify a release
 
 These commands work from a source checkout: `gh attestation verify` hashes the

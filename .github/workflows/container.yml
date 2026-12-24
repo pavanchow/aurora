@@ -37,6 +37,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # GitHub OIDC signing identity for the image attestation
+      attestations: write
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -78,6 +80,13 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Attest the pushed image digest with GitHub OIDC
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   smoke:
     name: Smoke test the published linux/amd64 digest

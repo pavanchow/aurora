@@ -98,9 +98,21 @@ Both base images are pinned by digest in the `Dockerfile`, apt uses the
 
 `.github/workflows/container.yml` builds `linux/amd64` and `linux/arm64` with
 Buildx and pushes to GitHub Container Registry on pushes to `main` and on
-`v*` tags. Pull requests build without pushing. The workflow has
-`contents: read` and `packages: write`; every action is pinned to a full commit
-SHA, and provenance and SBOM attestations are attached to the image.
+`v*` tags. Pull requests build without pushing. The build job has
+`contents: read`, `packages: write`, `id-token: write` and `attestations:
+write`; every action is pinned to a full commit SHA. BuildKit provenance and an
+SBOM attestation are attached by buildx, and after a push the pinned
+`actions/attest-build-provenance` action adds a GitHub-OIDC SLSA provenance
+attestation for the pushed image digest (`subject-name` + `subject-digest`,
+pushed to the registry).
+
+Verify it after authenticating to GHCR:
+
+```sh
+gh attestation verify oci://ghcr.io/pavanchow/aurora:v0.4.4 \
+  --repo pavanchow/aurora \
+  --predicate-type https://slsa.dev/provenance/v1
+```
 
 Tags are `latest` on the default branch, the branch or tag name, and
 `sha-<short commit>`. The smoke job `needs: build`; on push/tag runs it pulls

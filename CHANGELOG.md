@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Container provenance follow-up: add a GitHub-OIDC SLSA provenance attestation
+for the pushed container digest (pushed to GHCR alongside buildx provenance and
+SBOM); document `gh attestation verify oci://...`.
+
 Fuzz/coverage follow-up: a 300 s/target manual Fuzz run completed 79,515,178
 libFuzzer executions across the five targets with no artifacts. Instrumented
 host coverage is 89.16% lines / 91.93% functions / 89.30% regions (branch data
