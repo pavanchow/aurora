@@ -44,9 +44,11 @@ which ends the container. In a TTY you can also leave QEMU with `Ctrl-A` then
       | docker run --rm -i ghcr.io/pavanchow/aurora:latest
 
 The output contains `-> 42` and `[shutdown] powering off (exit code 0)`, and
-QEMU exits with status 0 after the guest powers off. The smoke job in the
-container workflow pipes these 3 commands through `docker run -i` on
-linux/amd64.
+QEMU exits with status 0 after the guest powers off. For push and tag builds,
+the container workflow's smoke job first pulls the **exact digest** exported by
+the build job, without a registry login, and pipes these 3 commands through
+`docker run -i` on linux/amd64. This proves both the digest and anonymous pull.
+Pull-request builds smoke their local candidate image because nothing is pushed.
 
 ## What the image contains
 
@@ -101,8 +103,10 @@ Buildx and pushes to GitHub Container Registry on pushes to `main` and on
 SHA, and provenance and SBOM attestations are attached to the image.
 
 Tags are `latest` on the default branch, the branch or tag name, and
-`sha-<short commit>`. A separate smoke job builds the linux/amd64 image and
-runs the scripted shell session above with no TTY.
+`sha-<short commit>`. The smoke job `needs: build`; on push/tag runs it pulls
+`IMAGE_NAME@<build digest>` anonymously, checks that `RepoDigests` contains that
+exact reference, then runs the scripted shell session above with no TTY.
+Pull-request runs still build and smoke a local candidate image.
 
 ## Registry namespace
 
@@ -140,8 +144,9 @@ To publish the name CI already targets:
 
 A new package scoped to a personal account is private by default, and package
 access permissions are inherited from the repository but its visibility is
-not. After the first publish, open the package's settings and set its
-visibility to Public; an anonymous `docker run` will not pull it before that.
+not. After the first publish, open the package's settings and set its visibility
+to Public. An anonymous `docker run` will not pull it before that. The digest
+smoke intentionally has no registry login, so a visibility regression fails CI.
 
 ## Limits
 

@@ -225,7 +225,7 @@ platform controls named above. The honest boundary is the measured one.
       a DNS answer owner bound to the question or CNAME target.
 - [ ] Build and attest draft release assets before first publication and stop
       `--clobber` on published assets.
-- [ ] Make the container smoke job run the exact pushed image digest.
+- [x] Make the container smoke job run the exact pushed image digest anonymously.
 - [ ] Pin the release workflow's Rust toolchain and record compiler identity.
 - [x] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).
 - [x] Validate ICMP echo reply headers/checksums/id/seq/source and payload,

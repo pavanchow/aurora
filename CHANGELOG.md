@@ -5,6 +5,9 @@
 - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:
   parse and store anchor constraints (two roots constrain the path), enforce
   them for both anchor-signed and presented-anchor chains, and add 3 regressions (246 host tests total).
+- Container CI now receives the build digest, needs the build job, anonymously
+  pulls that exact published digest, checks its RepoDigests, and boots it. PRs
+  still smoke a local candidate image.
 
 ## [0.4.3] - 2026-12-24
 
