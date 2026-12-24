@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:
+  parse and store anchor constraints (two roots constrain the path), enforce
+  them for both anchor-signed and presented-anchor chains, and add 3 regressions (246 host tests total).
+
 ## [0.4.3] - 2026-12-24
 
 Real Raspberry Pi 4B bring-up. First physical boot: the `raspi4-hw-selftest` image passed the

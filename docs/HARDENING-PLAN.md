@@ -227,7 +227,7 @@ platform controls named above. The honest boundary is the measured one.
       `--clobber` on published assets.
 - [ ] Make the container smoke job run the exact pushed image digest.
 - [ ] Pin the release workflow's Rust toolchain and record compiler identity.
-- [ ] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).
+- [x] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).
 - [x] Validate ICMP echo reply headers/checksums/id/seq/source and payload,
       and charge every received TCP frame to the receive budget.
 - [x] Reject empty DNS labels in the query builder instead of collapsing them.
