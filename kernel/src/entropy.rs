@@ -3,13 +3,12 @@
 //! Preference order:
 //!  1. ARMv8.5 RNDR/RNDRRS, a real on-chip hardware RNG, detected at runtime via
 //!     ID_AA64ISAR0_EL1.RNDR. This is a cryptographic entropy source.
-//!  2. (Documented alternative) a virtio-rng device on the QEMU `virt` machine.
-//!     Aurora reads hardware RNDR when present, which QEMU's `-cpu max` provides,
-//!     so the virtio path is not needed on our machine.
+//!  2. On the `raspi4` build, the BCM2711 RNG200 peripheral at 0xfe104000. It is
+//!     enabled and health-checked before a FIFO word is accepted.
 //!  3. Fallback: timing jitter from the generic timer counter (CNTPCT_EL0),
 //!     diffused through one ChaCha20 block. On deterministic QEMU this carries
 //!     little real unpredictability, so it is honestly labelled BEST-EFFORT and
-//!     is only reached when no hardware RNG exists.
+//!     is only reached when every hardware source is absent or fails.
 //!
 //! Whichever source is used, the key stays only in RAM and dies on wipe. The
 //! source actually used is recorded so the shell and the amnesia proof can report
@@ -22,6 +21,7 @@ use crate::crypto;
 const SRC_UNKNOWN: u8 = 0;
 const SRC_RNDR: u8 = 1;
 const SRC_TIMER: u8 = 2;
+const SRC_RNG200: u8 = 3;
 
 static LAST_SOURCE: AtomicU8 = AtomicU8::new(SRC_UNKNOWN);
 /// Number of keys that used the timer fallback. A handshake checks that this
@@ -117,6 +117,11 @@ pub fn session_key() -> [u8; 32] {
         LAST_SOURCE.store(SRC_RNDR, Ordering::Relaxed);
         return key;
     }
+    #[cfg(feature = "raspi4-rng200")]
+    if crate::rng200::fill(&mut key) {
+        LAST_SOURCE.store(SRC_RNG200, Ordering::Relaxed);
+        return key;
+    }
     LAST_SOURCE.store(SRC_TIMER, Ordering::Relaxed);
     FALLBACK_KEYS.fetch_add(1, Ordering::Relaxed);
     timer_key()
@@ -126,6 +131,7 @@ pub fn session_key() -> [u8; 32] {
 pub fn source_name() -> &'static str {
     match LAST_SOURCE.load(Ordering::Relaxed) {
         SRC_RNDR => "RNDR (ARMv8.5 hardware RNG)",
+        SRC_RNG200 => "RNG200 (BCM2711 hardware RNG)",
         SRC_TIMER => "timer jitter (best-effort)",
         _ => "none yet",
     }
@@ -134,7 +140,7 @@ pub fn source_name() -> &'static str {
 /// True when the most recent session key came from the hardware RNG, not the
 /// timer-jitter fallback. TLS refuses to use fallback entropy for ephemeral keys.
 pub fn last_key_was_hardware() -> bool {
-    LAST_SOURCE.load(Ordering::Relaxed) == SRC_RNDR
+    matches!(LAST_SOURCE.load(Ordering::Relaxed), SRC_RNDR | SRC_RNG200)
 }
 
 /// Count of session keys that came from the timer fallback. TLS uses this as

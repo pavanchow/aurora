@@ -27,6 +27,12 @@ Observed through the running Linux system:
 - `vcgencmd bootloader_config` shows only `BOOT_UART=0`, `WAKE_ON_GPIO=1`,
   `POWER_OFF_ON_HALT=0`. There is no `SIGNED_BOOT` or `DEVELOPER_KEY_HASH`, so
   Raspberry Pi firmware secure boot is not provisioned.
+- A separate `raspi4-rng200` feature (which implies `raspi4`) enables the BCM2711
+  RNG200 hardware entropy path in `kernel/src/rng200.rs`: CTRL enable, health-bit
+  checks, FIFO count/data reads with a bounded spin, and source label `RNG200
+  (BCM2711 hardware RNG)`. It must not be enabled on the QEMU raspi4b target,
+  which data-aborts on that MMIO address and does not model RNG200. It is built
+  but not yet booted on silicon.
 - The firmware device tree maps the GICv2 distributor/CPU interface through
   the SoC ranges to `0xff841000` / `0xff842000`, matching the QEMU target's
   addresses; RAM begins at 0 and the kernel currently only uses memory from
