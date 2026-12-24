@@ -27,8 +27,8 @@ const COMPUTE_STEP_LIMIT: u64 = 50_000_000;
 /// multi-line accumulation at the same ceiling so the input never piles up in RAM.
 pub const MAX_COMPUTE_BYTES: usize = 16 * 1024;
 
-// Capabilities an agent session can hold. CAP_NET is never granted: Aurora has
-// no network path, and the point is trace-free local work.
+// Capabilities an agent session can hold. CAP_NET is grantable but off by
+// default; scoped host grants are available separately through netcap.
 pub const CAP_VAULT: u32 = 1 << 0;
 pub const CAP_COMPUTE: u32 = 1 << 1;
 pub const CAP_MSG: u32 = 1 << 2;
@@ -211,10 +211,10 @@ pub fn copy_authorized_secret(
     out: &mut [u8; MAX_VAL],
 ) -> Option<usize> {
     let s = SESSION.lock();
-    if !s.active
-        || (s.caps & (CAP_NET | CAP_VAULT)) != (CAP_NET | CAP_VAULT)
-        || !s.broker.authorize(key, host, port)
-    {
+    // The caller performs the host/port network authorization (broad CAP_NET or
+    // the scoped CAP_NET_SCOPED grant) before calling this. Here we require only
+    // the vault capability and the exact secret-use grant.
+    if !s.active || (s.caps & CAP_VAULT) == 0 || !s.broker.authorize(key, host, port) {
         return None;
     }
     let g = VAULT.lock();
@@ -253,11 +253,16 @@ pub fn revoke_capability(cap: u32) -> bool {
         return false;
     }
     s.caps &= !cap;
-    if cap == CAP_NET {
+    if cap & CAP_NET != 0 {
         // "cap revoke net" means both the broad capability and every scoped
-        // host grant. Leaving the scoped bit behind would be a bypass.
+        // host grant. Also drop secret-use grants so regranting net cannot
+        // resurrect old broker authorizations.
         s.caps &= !CAP_NET_SCOPED;
         s.net_grants.clear();
+        s.broker.clear();
+    }
+    if cap & CAP_VAULT != 0 {
+        s.broker.clear();
     }
     println!(
         "[cap] revoked {:#07b}, session caps now {:#07b}",
@@ -498,9 +503,7 @@ pub fn run_task(name: &str) -> bool {
         }
     };
     // No-trace teardown of this task's scratch.
-    for b in scratch.iter_mut() {
-        *b = 0;
-    }
+    zeroize::bytes(&mut scratch);
     if known {
         println!("[agent] task '{}' done, scratch scrubbed", task);
     }

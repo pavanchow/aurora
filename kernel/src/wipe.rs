@@ -97,6 +97,7 @@ impl WipeReport {
 /// Scrub all reachable session RAM. Key first, then vault, then frame pool.
 pub fn wipe() -> WipeReport {
     let start = cntpct();
+    let saved_irqs = crate::exceptions::save_disable_irqs();
 
     // 1. Key material dies first.
     let key_bytes = session::zero_key_first();
@@ -200,11 +201,13 @@ pub fn wipe() -> WipeReport {
         + stack_bytes
         + task_stack_bytes
         + estack_bytes;
-    WipeReport {
+    let report = WipeReport {
         bytes,
         cycles,
         freq_hz: cntfrq(),
-    }
+    };
+    crate::exceptions::restore_irqs(saved_irqs);
+    report
 }
 
 /// Unconditional, lock-free wipe for the panic/fault path. Scrubs the key and
@@ -219,6 +222,7 @@ pub fn wipe() -> WipeReport {
 /// nodes living there: the machine halts after a forced wipe, except in the
 /// amnesia gate, which rebuilds the heap afterward.
 pub fn wipe_forced() -> usize {
+    let saved_irqs = crate::exceptions::save_disable_irqs();
     // 1. Key material dies first, without taking the VAULT lock.
     let key_bytes = unsafe { session::zero_key_forced() };
     // Lock-free but mandatory: never scrub frame-backed user memory while an
@@ -287,14 +291,16 @@ pub fn wipe_forced() -> usize {
     }
 
     GENERATION.fetch_add(1, Ordering::SeqCst);
-    key_bytes
+    let bytes = key_bytes
         + (ve - vs)
         + (fe - fs)
         + (ne - ns)
         + (he - hs)
         + stack_bytes
         + task_stack_bytes
-        + estack_bytes
+        + estack_bytes;
+    crate::exceptions::restore_irqs(saved_irqs);
+    bytes
 }
 
 /// Wipe and print a one-line report. Shared by the shell, syscall, and shutdown.

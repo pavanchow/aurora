@@ -2,10 +2,10 @@
 //!
 //! Each space has a private level-1 root copied from the kernel root, a private
 //! L2/L3 pair and three physical frames for code, data and stack. The user window
-//! lives at a high VA that has no identity mapping in the kernel root. All page
-//! tables and user pages come from the wipable frame pool; a switch installs the
-//! task's TTBR0 and a full TLB invalidate. Only one address space is executing in
-//! this first step, but every space has distinct page tables and pages.
+//! lives at a high VA that has no identity mapping in the kernel root. The three
+//! page tables are static BSS arrays (zeroed when a space is destroyed); the
+//! user pages come from the wipable frame pool. A switch installs the task's
+//! TTBR0 and performs a full TLB invalidate.
 
 use core::ptr::addr_of_mut;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -224,6 +224,9 @@ pub fn write_code(id: usize, words: &[u32]) -> bool {
 
 /// Copy arbitrary flat AArch64 code bytes into the backing code frame.
 pub fn write_code_bytes(id: usize, bytes: &[u8]) -> bool {
+    if id >= MAX_ASPACES {
+        return false;
+    }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
@@ -238,6 +241,9 @@ pub fn write_code_bytes(id: usize, bytes: &[u8]) -> bool {
 /// Copy a message into the beginning of the public stack page (leaving SP_EL0 at
 /// the page top so a no-push program can still use it).
 pub fn write_stack(id: usize, bytes: &[u8]) -> bool {
+    if id >= MAX_ASPACES {
+        return false;
+    }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
@@ -251,6 +257,9 @@ pub fn write_stack(id: usize, bytes: &[u8]) -> bool {
 
 /// Copy bytes to the task data page.
 pub fn write_data(id: usize, bytes: &[u8]) -> bool {
+    if id >= MAX_ASPACES {
+        return false;
+    }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
@@ -264,6 +273,9 @@ pub fn write_data(id: usize, bytes: &[u8]) -> bool {
 
 /// Install a space's root in TTBR0 and mark it as the current user range.
 pub fn activate(id: usize) -> bool {
+    if id >= MAX_ASPACES {
+        return false;
+    }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
@@ -294,6 +306,9 @@ pub fn destroy(id: usize) -> bool {
 }
 
 fn destroy_inner(id: usize) -> bool {
+    if id >= MAX_ASPACES {
+        return false;
+    }
     if ACTIVE.load(Ordering::SeqCst) == id {
         return false;
     }

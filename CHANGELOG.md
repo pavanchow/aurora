@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.2] - 2026-12-23
+
+Follow-up security hardening from independent agents 3 and 4.
+
+- Require valid TLS 1.3 ServerHello framing: legacy version, session-id echo,
+  compression method, `supported_versions`, exact extension lengths, duplicate
+  extension rejection, and explicit HelloRetryRequest rejection. Remove the
+  forbidden `rsa_pkcs1_sha256` from TLS 1.3 signature_algorithms.
+- Pick the earliest HTTP header terminator so an LF-only head cannot borrow a
+  later CRLFCRLF from its body as attacker-controlled headers; reject duplicate
+  Content-Length and Transfer-Encoding fields.
+- Mask IRQs for the whole wipe and make SpinLock guards save/restore DAIF, closing
+  timer-preemption windows where the IRQ path could spin on a held lock.
+- Bound all aspace operations by MAX_ASPACES; clear broker grants when CAP_NET
+  or CAP_VAULT is revoked; allow `fetch-with` with a matching scoped network
+  grant instead of requiring broad CAP_NET; zeroize the run-task scratch.
+- Correct remaining documentation inconsistencies; add 234-test count.
+
 ## [0.2.1] - 2026-12-23
 
 Security fix release. Supersedes 0.2.0; upgrade before using `fetch` or

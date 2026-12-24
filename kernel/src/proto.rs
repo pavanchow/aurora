@@ -421,21 +421,23 @@ pub fn parse_http_response(resp: &[u8]) -> Option<(u16, usize)> {
 }
 
 fn find_body(resp: &[u8]) -> Option<usize> {
-    let mut i = 0;
-    while i + 3 < resp.len() {
-        if &resp[i..i + 4] == b"\r\n\r\n" {
-            return Some(i + 4);
+    // Pick the earliest terminator. Searching for CRLFCRLF anywhere first (the
+    // old behaviour) lets an LF-only head borrow a later CRLFCRLF from its body,
+    // turning body bytes into attacker-controlled headers.
+    let mut best: Option<usize> = None;
+    for i in 0..resp.len().saturating_sub(1) {
+        let end = if i + 4 <= resp.len() && &resp[i..i + 4] == b"\r\n\r\n" {
+            i + 4
+        } else if &resp[i..i + 2] == b"\n\n" {
+            i + 2
+        } else {
+            continue;
+        };
+        if best.is_none_or(|b| end < b) {
+            best = Some(end);
         }
-        i += 1;
     }
-    let mut i = 0;
-    while i + 1 < resp.len() {
-        if &resp[i..i + 2] == b"\n\n" {
-            return Some(i + 2);
-        }
-        i += 1;
-    }
-    None
+    best
 }
 
 fn trim_http_ows(mut line: &[u8]) -> &[u8] {
@@ -535,6 +537,8 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
         return false;
     }
     let mut header_lines = 0usize;
+    let mut saw_content_length = false;
+    let mut saw_transfer_encoding = false;
     for raw in lines {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
         if line.contains(&b'\r') || line.starts_with(b" ") || line.starts_with(b"\t") {
@@ -552,6 +556,19 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
         };
         if colon == 0 || !line[..colon].iter().all(|&b| hdr_token_byte(b)) {
             return false;
+        }
+        let key = &line[..colon];
+        if key.eq_ignore_ascii_case(b"content-length") {
+            if saw_content_length {
+                return false;
+            }
+            saw_content_length = true;
+        }
+        if key.eq_ignore_ascii_case(b"transfer-encoding") {
+            if saw_transfer_encoding {
+                return false;
+            }
+            saw_transfer_encoding = true;
         }
     }
     true

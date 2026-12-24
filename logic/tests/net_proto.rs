@@ -274,6 +274,16 @@ fn content_length_is_parsed_and_invalid_values_are_rejected() {
 }
 
 #[test]
+fn lf_terminated_head_cannot_be_extended_by_crlfcrlf_in_the_body() {
+    let resp = b"HTTP/1.1 302 Found\nContent-Length: 5\n\nhello\r\n\r\nLocation: http://evil.example/\r\n\r\n";
+    let (status, off) = parse_http_response(resp).unwrap();
+    assert_eq!(status, 302);
+    assert_eq!(&resp[off..off + 5], b"hello");
+    assert_eq!(http_header_value(resp, off, b"location"), None);
+    assert_eq!(http_content_length(resp, off), Some(Some(5)));
+}
+
+#[test]
 fn http_chunked_transfer_is_detected_and_decoded_in_place() {
     let resp = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, Chunked\r\n\r\n";
     assert_eq!(parse_http_response(resp).unwrap().1, resp.len());

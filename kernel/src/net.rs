@@ -1551,7 +1551,7 @@ fn https_get(
         }
         let len = ((ts.rec[3] as usize) << 8) | ts.rec[4] as usize;
         ts.session.transcript.update(&ts.rec[5..5 + len]);
-        let sh = tls::parse_server_hello(&ts.rec[5..5 + len])?;
+        let sh = tls::parse_server_hello(&ts.rec[5..5 + len], &session_id)?;
         ts.session.cipher_suite = sh.cipher_suite;
         ts.session.group = sh.group;
         ts.session.server_pub = sh.server_pub;
@@ -2067,10 +2067,6 @@ pub fn shell_fetch(args: &str) {
 /// grant for this exact host/port. The caller receives the response; the secret
 /// is never printed or returned. `-k` is deliberately not accepted.
 pub fn shell_brokered_fetch(args: &str) {
-    if !crate::session::has_net() {
-        println!("[broker] denied: missing CAP_NET");
-        return;
-    }
     let mut it = args.split_whitespace();
     let key = match it.next() {
         Some(k) => k,
@@ -2099,6 +2095,13 @@ pub fn shell_brokered_fetch(args: &str) {
     };
     if !is_tls {
         println!("[broker] denied: secret-use requires HTTPS");
+        return;
+    }
+    if !crate::session::net_allowed(host, port) {
+        println!(
+            "[broker] denied: no network capability for {}:{} (try 'cap net' or 'cap net host {})",
+            host, port, host
+        );
         return;
     }
 

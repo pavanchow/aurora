@@ -175,6 +175,15 @@ platform controls named above. The honest boundary is the measured one.
       network device before scrubbing its buffers.
 - [x] Disable interrupts at the top of the panic handler; validate HTTP
       Content-Length against the received body; bound virtio receive lengths.
+- [x] Strict ServerHello validation (legacy version, session-id echo, compression,
+      supported_versions, extension lengths/duplicates, HRR rejection); drop the
+      forbidden TLS 1.3 RSA-PKCS1 signature scheme from ClientHello.
+- [x] Pick the earliest HTTP header terminator, reject duplicate Content-Length
+      and Transfer-Encoding, make SpinLocks save/restore DAIF, mask IRQs across
+      the entire wipe, and bound all address-space ids.
+- [x] Let `fetch-with` use a matching scoped network grant; clear broker grants
+      on CAP_NET/CAP_VAULT revocation; zeroize the run-task scratch via the
+      volatile helper.
 - [ ] A dedicated wipe stack to scrub the panic path's own live frames, and a full
       CPU-register/vector scrub.
 - [ ] Enforce X.509 nameConstraints; bound attacker-chosen RSA exponents.

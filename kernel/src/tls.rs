@@ -569,13 +569,12 @@ pub fn build_client_hello(
 
     // signature_algorithms (13): the schemes Aurora can verify.
     c.u16(13);
-    c.u16(2 + 10);
-    c.u16(10);
+    c.u16(2 + 8);
+    c.u16(8);
     c.u16(SIG_ED25519);
     c.u16(SIG_ECDSA_P256_SHA256);
     c.u16(SIG_ECDSA_P384_SHA384);
     c.u16(SIG_RSA_PSS_RSAE_SHA256);
-    c.u16(SIG_RSA_PKCS1_SHA256);
 
     // key_share (51): x25519 + secp384r1 entries.
     c.u16(51);
@@ -621,59 +620,107 @@ pub struct ServerHello {
 /// Parse a ServerHello handshake message (including its 4-byte header). Requires
 /// the negotiated suite to be TLS_CHACHA20_POLY1305_SHA256 and the key_share to
 /// be x25519, returning the server's ephemeral public key.
-pub fn parse_server_hello(msg: &[u8]) -> Option<ServerHello> {
+pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<ServerHello> {
     if msg.len() < 4 || msg[0] != HS_SERVER_HELLO {
         return None;
     }
     let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
     let body = msg.get(4..4 + body_len)?;
     let mut p = 0usize;
-    // legacy_version(2) + random(32).
-    if body.len() < 2 + 32 + 1 {
+    // legacy_version must be 0x0303 even for TLS 1.3; the real version is
+    // confirmed by the supported_versions extension below.
+    let legacy = u16::from_be_bytes([*body.get(p)?, *body.get(p + 1)?]);
+    if legacy != LEGACY_VERSION {
         return None;
     }
-    p += 2 + 32;
-    // legacy_session_id_echo.
+    p += 2;
+    let random = body.get(p..p + 32)?;
+    // RFC 8446's HelloRetryRequest sentinel. This client does not support HRR.
+    if random
+        == [
+            0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65,
+            0xb8, 0x91, 0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2,
+            0xc8, 0xa8, 0x33, 0x9c,
+        ]
+    {
+        return None;
+    }
+    p += 32;
+    // legacy_session_id_echo must exactly match what ClientHello sent.
     let sid_len = *body.get(p)? as usize;
-    p += 1 + sid_len;
+    p += 1;
+    let sid = body.get(p..p + sid_len)?;
+    if sid != expected_session_id {
+        return None;
+    }
+    p += sid_len;
     // cipher_suite(2) + legacy_compression_method(1).
     let cipher_suite = u16::from_be_bytes([*body.get(p)?, *body.get(p + 1)?]);
     p += 2;
-    p += 1; // compression method
-            // extensions.
+    if *body.get(p)? != 0 {
+        return None;
+    }
+    p += 1;
     let ext_total = u16::from_be_bytes([*body.get(p)?, *body.get(p + 1)?]) as usize;
     p += 2;
-    let ext_end = p + ext_total;
-    if ext_end > body.len() {
+    let ext_end = p.checked_add(ext_total)?;
+    if ext_end != body.len() {
         return None;
     }
     let mut group = 0u16;
     let mut server_pub = [0u8; 32];
     let mut server_p384 = [0u8; 97];
     let mut have_share = false;
-    while p + 4 <= ext_end {
+    let mut supported_version = 0u16;
+    let mut seen_exts = [0u16; 32];
+    let mut seen_n = 0usize;
+    while p < ext_end {
+        if p + 4 > ext_end {
+            return None;
+        }
         let etype = u16::from_be_bytes([body[p], body[p + 1]]);
         let elen = u16::from_be_bytes([body[p + 2], body[p + 3]]) as usize;
         p += 4;
-        let edata = body.get(p..p + elen)?;
-        if etype == 51 && elen >= 4 {
-            // key_share: group(2) + key_exchange_len(2) + key.
+        let edata = body.get(p..p.checked_add(elen)?)?;
+        if p + elen > ext_end {
+            return None;
+        }
+        if seen_exts[..seen_n].contains(&etype) || seen_n >= seen_exts.len() {
+            return None;
+        }
+        seen_exts[seen_n] = etype;
+        seen_n += 1;
+        if etype == 43 {
+            if elen != 2 {
+                return None;
+            }
+            supported_version = u16::from_be_bytes([edata[0], edata[1]]);
+        } else if etype == 51 {
+            // key_share: group(2) + key_exchange_len(2) + key (exact length).
+            if edata.len() < 4 {
+                return None;
+            }
             group = u16::from_be_bytes([edata[0], edata[1]]);
             let klen = u16::from_be_bytes([edata[2], edata[3]]) as usize;
-            if group == GROUP_X25519 && klen == 32 && edata.len() >= 4 + 32 {
+            if group == GROUP_X25519 && klen == 32 && edata.len() == 4 + 32 {
                 server_pub.copy_from_slice(&edata[4..4 + 32]);
                 have_share = true;
-            } else if group == GROUP_SECP384R1 && klen == 97 && edata.len() >= 4 + 97 {
+            } else if group == GROUP_SECP384R1 && klen == 97 && edata.len() == 4 + 97 {
                 server_p384.copy_from_slice(&edata[4..4 + 97]);
                 have_share = true;
+            } else {
+                return None;
             }
         }
         p += elen;
     }
-    if !matches!(
-        cipher_suite,
-        TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256
-    ) || !have_share
+    if p != ext_end
+        || supported_version != TLS_VERSION_13
+        || !matches!(
+            cipher_suite,
+            TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256
+        )
+        || !have_share
         || (group != GROUP_X25519 && group != GROUP_SECP384R1)
     {
         return None;
@@ -979,7 +1026,7 @@ mod tests {
              d3e2692800130300002e00330024001d0020c9828876112095fe66762bdbf7c672e1\
              56d6cc253b833df1dd69b1b04e751f0f002b00020304",
         );
-        let parsed = parse_server_hello(&sh).unwrap();
+        let parsed = parse_server_hello(&sh, &[]).unwrap();
         assert_eq!(parsed.cipher_suite, TLS_CHACHA20_POLY1305_SHA256);
         assert_eq!(parsed.group, GROUP_X25519);
         assert_eq!(

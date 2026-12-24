@@ -349,6 +349,23 @@ pub fn disable_irqs() {
     unsafe { core::arch::asm!("msr daifset, #2") }
 }
 
+/// Save DAIF and mask IRQs. The returned value must be passed to
+/// `restore_irqs`. Used around whole-wipe critical sections.
+#[inline]
+pub fn save_disable_irqs() -> u64 {
+    let daif: u64;
+    unsafe {
+        core::arch::asm!("mrs {}, daif", out(reg) daif);
+        core::arch::asm!("msr daifset, #2");
+    }
+    daif
+}
+
+#[inline]
+pub fn restore_irqs(daif: u64) {
+    unsafe { core::arch::asm!("msr daif, {}", in(reg) daif) };
+}
+
 /// Run `f` with IRQs masked, restoring the previous DAIF state afterwards. Used
 /// by task-context code that takes a lock the IRQ handler also needs, so a timer
 /// interrupt cannot deadlock against a lock the interrupted task is holding.

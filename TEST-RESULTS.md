@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.2.1** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.2.2** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -86,11 +86,11 @@ logic lib             169 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     page-table math, scheduler, history,
                                     uaccess, scoped network grants)
 kindling differential   5 passed
-net proto               14 passed  (HTTP, chunked, headers, redirects, TCP,
+net proto               15 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  233 passed, 0 failed
+total                  234 passed, 0 failed
 ```
 
 Clippy is clean on both sides:
@@ -103,7 +103,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.2.1 is committed at
+The fresh full boot-test transcript for v0.2.2 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.
