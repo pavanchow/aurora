@@ -23,6 +23,9 @@ jobs:
       - name: Clippy (host crates)
         run: cargo clippy -p aurora-logic -p aurora -- -D warnings
 
+      - name: Documentation link check
+        run: python3 scripts/check-links.py
+
   boot-test:
     name: Boot the real kernel in QEMU
     runs-on: ubuntu-latest

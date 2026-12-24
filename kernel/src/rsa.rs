@@ -290,4 +290,50 @@ mod tests {
         assert!(!verify_pss_sha256(&hexb(PUB), &hexb(MSG), &hexb(PKCS1_SIG)));
         assert!(!verify_pkcs1_sha256(&hexb(PUB), &hexb(MSG), &hexb(PSS_SIG)));
     }
+
+    fn der_tlv(tag: u8, body: &[u8]) -> std::vec::Vec<u8> {
+        let mut out = std::vec![tag];
+        if body.len() < 0x80 {
+            out.push(body.len() as u8);
+        } else if body.len() < 0x100 {
+            out.extend_from_slice(&[0x81, body.len() as u8]);
+        } else {
+            out.extend_from_slice(&[0x82, (body.len() >> 8) as u8, body.len() as u8]);
+        }
+        out.extend_from_slice(body);
+        out
+    }
+
+    fn der_uint(bytes: &[u8]) -> std::vec::Vec<u8> {
+        // DER INTEGER is signed: prepend 00 when the high bit is set.
+        if bytes.first().map_or(false, |b| b & 0x80 != 0) {
+            let mut content = std::vec![0];
+            content.extend_from_slice(bytes);
+            der_tlv(0x02, &content)
+        } else {
+            der_tlv(0x02, bytes)
+        }
+    }
+
+    fn rsa_der(n: &[u8], e: &[u8]) -> std::vec::Vec<u8> {
+        let mut body = der_uint(n);
+        body.extend_from_slice(&der_uint(e));
+        der_tlv(0x30, &body)
+    }
+
+    #[test]
+    fn rsa_exponent_bound() {
+        let modulus = [0x81u8; 128];
+        let e65537 = [0x01, 0x00, 0x01];
+        let key = rsa_der(&modulus, &e65537);
+        let (_, e, k) = parse_pubkey(&key).expect("e = 65537 must parse");
+        assert_eq!(e.cmp(&bigint::from_u64(65537)), core::cmp::Ordering::Equal);
+        assert_eq!(k, modulus.len());
+
+        assert!(parse_pubkey(&rsa_der(&modulus, &[0x00])).is_none());
+
+        let mut e65 = [0u8; 9];
+        e65[0] = 0x01;
+        assert!(parse_pubkey(&rsa_der(&modulus, &e65)).is_none());
+    }
 }

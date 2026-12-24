@@ -77,7 +77,7 @@ cargo test --workspace
 sim lib                35 passed
 sim bin                 0 passed
 sim gates               7 passed
-logic lib             171 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
+logic lib             172 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     TLS 1.3 key schedule, RFC 7748 x25519,
                                     RFC 5869 HKDF, RFC 8032 Ed25519,
                                     RFC 4231 HMAC, NIST SHA-256/384/512,
@@ -90,7 +90,7 @@ net proto               15 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  236 passed, 0 failed
+total                  237 passed, 0 failed
 ```
 
 Clippy is clean on both sides:

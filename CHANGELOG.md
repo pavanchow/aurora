@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `scripts/check-links.py`, a stdlib local-file and anchor checker, wired into host CI.
+- Add hand-built DER tests for the RSA public-exponent bound: 65537 accepted,
+  zero and 65-bit exponents rejected, and the modulus byte length checked.
+- Test count: 237 host tests.
+
 ## [0.4.0] - 2026-12-24
 
 Major security and ecosystem milestone.
@@ -26,7 +33,7 @@ Major security and ecosystem milestone.
 - Add performance/isolation benchmarks and raw results under `benchmarks/`.
 - Restore the detailed architecture diagram in a taller left-to-right layout;
   keep the development branch workflow (`development` -> PR -> `main`).
-- Totals: 236 host tests; 158 QEMU boot gates.
+- Totals: 237 host tests; 158 QEMU boot gates.
 
 ### Independent review remediation
 
