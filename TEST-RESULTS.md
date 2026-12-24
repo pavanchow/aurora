@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.3.2** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.3.3** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -77,7 +77,7 @@ cargo test --workspace
 sim lib                35 passed
 sim bin                 0 passed
 sim gates               7 passed
-logic lib             169 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
+logic lib             170 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     TLS 1.3 key schedule, RFC 7748 x25519,
                                     RFC 5869 HKDF, RFC 8032 Ed25519,
                                     RFC 4231 HMAC, NIST SHA-256/384/512,
@@ -103,7 +103,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.3.2 is committed at
+The fresh full boot-test transcript for v0.3.3 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

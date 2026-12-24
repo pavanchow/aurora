@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3] - 2026-12-24
+
+- Finish the re-review lows: assert the W^X descriptor access flags, correct the
+  logic test row to 170, and remove the last over-strong "verified" wording.
+- README and Pages now state that pre-wipe controls cover the vault, frame pool
+  and heap, stack classes are post-wipe scans only, and no seeded canary is read
+  from the session-key buffer. The final simulator headline and Twitter card now
+  use the bounded scope too.
 ## [0.3.2] - 2026-12-24
 
 Review follow-up and discoverability cleanup.

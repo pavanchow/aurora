@@ -54,7 +54,7 @@ Under all of that sits a full aarch64 kernel: boot from EL2 down to EL1, a PL011
 
 ## What the zeroization proof covers
 
-The verified claim is bounded. A wipe overwrites the session key, vault region, frame pool, network buffers, kernel heap, static command history, per-task kernel stacks, the exception stack except a live frame, and the free part of the main stack. The boot gate puts a distinctive secret in the vault, reads it back, scatters it across the frame pool and heap, wipes, then scans the managed RAM, heap and free kernel stack and requires zero occurrences. A separate shell-level probe runs an ordinary `wipe` and checks that a typed secret is absent from vault, frames, netbuf, heap, stacks and history. Either check fails the build.
+The zeroization claim is bounded. A wipe overwrites the session key, vault region, frame pool, network buffers, kernel heap, static command history, per-task kernel stacks, the exception stack except a live frame, and the free part of the main stack. The boot gate puts a distinctive secret in the vault, reads it back, scatters it across the frame pool and heap, wipes, then scans the managed RAM, heap and free kernel stack and requires zero occurrences. A separate shell-level probe runs an ordinary `wipe` and checks that a typed secret is absent from vault, frames, netbuf, heap, stacks and history. The pre-wipe controls cover the vault, frame pool and heap; stack classes are post-wipe scans only, and no seeded canary is read from the session-key buffer. The key and stack overwrites therefore rest on the wipe implementation and its zeroize calls. Either gate check failing fails the build.
 
 This is not a claim that every byte of physical DRAM, every cache line, device memory, CPU register or the live main-stack frame above SP is zero. The ordinary wipe runs on that stack and leaves its own live frame; the panic path uses a dedicated 32 KiB wipe stack and clears general registers, but neither path defeats a physical memory observer. The [honest limits](#honest-limits) spell out those boundaries. The boot gate and the [test record](TEST-RESULTS.md) are the evidence for the scope above, not for a broader promise.
 
@@ -178,7 +178,7 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-Two layers, both run in CI. The v0.3.2 records are **235 host tests passed, 0 failed** and **156 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.3.3 records are **235 host tests passed, 0 failed** and **156 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 

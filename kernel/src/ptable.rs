@@ -273,12 +273,14 @@ mod tests {
     #[test]
     fn kernel_wx_split_descriptors_have_expected_bits() {
         let text = kernel_text_page(0x4008_0000);
+        assert_ne!(text & AF, 0, "text page has access flag set");
         assert_eq!(text & 0b11, 0b11, "4 KiB page descriptor");
         assert_eq!((text >> 6) & 0b11, 0b10, "EL1 read-only text");
         assert_eq!(text & PXN, 0, "text is EL1 executable");
         assert_ne!(text & UXN, 0, "text is not EL0 executable");
 
         let data = block_2m_nx(0x4020_0000);
+        assert_ne!(data & AF, 0, "data block has access flag set");
         assert_eq!(data & 0b11, 0b01, "2 MiB block descriptor");
         assert_eq!((data >> 6) & 0b11, 0b00, "kernel data is EL1 writable");
         assert_ne!(data & PXN, 0, "kernel data is not EL1 executable");
