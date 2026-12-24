@@ -99,14 +99,15 @@ Pull-request builds do not push and do not attest. The pushed digest smoke job
 still pulls `IMAGE_NAME@digest` anonymously and boots exactly those bytes.
 
 ```sh
-gh attestation verify oci://ghcr.io/pavanchow/aurora:v0.4.4 \
+gh attestation verify oci://ghcr.io/pavanchow/aurora:latest \
   --repo pavanchow/aurora \
   --predicate-type https://slsa.dev/provenance/v1
 ```
 
 The command requires GHCR authentication for the OCI lookup. It verifies the
 signature and the digest-to-image binding, not that the source is vulnerability
-free.
+free. The v0.4.4 image predates this OIDC step; the attestation applies to
+images built after it, including the current main/latest image.
 
 ## Verify a release
 

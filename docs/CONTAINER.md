@@ -109,7 +109,7 @@ pushed to the registry).
 Verify it after authenticating to GHCR:
 
 ```sh
-gh attestation verify oci://ghcr.io/pavanchow/aurora:v0.4.4 \
+gh attestation verify oci://ghcr.io/pavanchow/aurora:latest \
   --repo pavanchow/aurora \
   --predicate-type https://slsa.dev/provenance/v1
 ```
