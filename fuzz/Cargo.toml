@@ -1,0 +1,52 @@
+[package]
+name = "aurora-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+
+[dependencies.aurora-logic]
+path = "../logic"
+
+[[bin]]
+name = "x509_cert"
+path = "fuzz_targets/x509_cert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tls_handshake"
+path = "fuzz_targets/tls_handshake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tls_record"
+path = "fuzz_targets/tls_record.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proto"
+path = "fuzz_targets/proto.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kindling"
+path = "fuzz_targets/kindling.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = 1

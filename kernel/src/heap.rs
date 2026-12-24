@@ -78,7 +78,7 @@ impl Heap {
         let mut cur = self.head;
         while !cur.is_null() {
             let rs = cur as usize;
-            let re = rs + (*cur).size;
+            let re = rs + (*cur).size; // codeql[rust/access-invalid-pointer] allocator invariant: cur came from the valid free-list head and was null-checked
             let next = (*cur).next;
 
             // Reserve room for the header ahead of an aligned payload pointer.
@@ -97,19 +97,19 @@ impl Heap {
                 if prev.is_null() {
                     self.head = next;
                 } else {
-                    (*prev).next = next;
+                    (*prev).next = next; // codeql[rust/access-invalid-pointer] allocator invariant: prev is a valid non-null link from the address-ordered free list
                 }
 
                 // Return the tail remainder to the pool.
                 if tail >= NODE_SIZE {
                     let node = block_end as *mut FreeRegion;
-                    (*node).size = tail;
+                    (*node).size = tail; // codeql[rust/access-invalid-pointer] allocator invariant: block_end lies inside the caller-provided writable heap range
                     (*node).next = ptr::null_mut();
                     self.insert_sorted(node);
                 }
 
                 let hdr = (payload - HDR) as *mut Header;
-                (*hdr).block_start = rs;
+                (*hdr).block_start = rs; // codeql[rust/access-invalid-pointer] allocator invariant: payload is inside the caller-provided heap range and reserves HDR bytes
                 (*hdr).block_end = block_end;
                 self.used += block_end - rs;
                 return payload as *mut u8;
@@ -147,7 +147,7 @@ impl Heap {
             return;
         }
         let mut prev = self.head;
-        while !(*prev).next.is_null() && ((*prev).next as usize) < addr {
+        while !(*prev).next.is_null() && ((*prev).next as usize) < addr { // codeql[rust/access-invalid-pointer] allocator invariant: prev is non-null here (head was checked) and is a live free-list node
             prev = (*prev).next;
         }
         (*node).next = (*prev).next;
@@ -186,7 +186,7 @@ impl Heap {
         let mut cur = self.head;
         while !cur.is_null() {
             n += 1;
-            cur = unsafe { (*cur).next };
+            cur = unsafe { (*cur).next }; // codeql[rust/access-invalid-pointer] allocator invariant: the walk checks the list link for null before dereferencing it
         }
         n
     }

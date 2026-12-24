@@ -1,0 +1,46 @@
+Aurora benchmark summary
+========================
+See metadata.txt for exact git HEAD, host, rustc/QEMU versions, build command,
+QEMU arguments, and the worktree status recorded at run time.
+
+Boot-to-interactive-shell, 7 runs (host wall includes QEMU start):
+  boot -> first aurora> prompt (ms): n=7 min=450.671 median=453.753 max=457.34
+  guest uptime at first prompt (ms): n=7 min=320 median=330 max=340
+  guest timer ticks at first prompt: n=7 min=32 median=33 max=34
+  (kernel timer is 100 Hz; guest uptime has 10 ms resolution)
+
+Shell command round-trip, host wall from write() to next prompt (ms):
+  session start (cold boot):         n=7 min=0.654 median=0.77 max=0.787
+  vault put bench-key:               n=7 min=0.677 median=0.775 max=0.895
+  vault get bench-key, all samples:  n=119 min=0.237 median=0.292 max=0.59
+    first get of each run:           n=7 min=0.312 median=0.347 max=0.448
+    repeat gets (16 per run):        n=112 min=0.237 median=0.29 max=0.59
+  wipe command (includes the wipe):  n=7 min=19.269 median=20.085 max=21.611
+  exit -> QEMU process exit:         n=7 min=21.032 median=21.277 max=21.871
+
+Ordinary wipe reports parsed from the logs (1000000000 Hz counter):
+  context                n   bytes med      cycles min/med/max        us min/med/max
+  boot_amnesia_gate       7  41286736      19804000 / 20785000 / 20989000   19804 / 20785 / 20989
+  shell_wipe_command      7  41281552      18893000 / 19692000 / 21180000   18893 / 19692 / 21180
+  shutdown_exit           7  41281424      19002000 / 19295000 / 19706000   19002 / 19295 / 19706
+  all ordinary           21  41281552      18893000 / 19701000 / 21180000   18893 / 19701 / 21180
+
+Forced wipe (fatal-fault path, 3 runs):
+  bytes: n=3 min=41286848 median=41286848 max=41286848
+  cycles/us: NOT REPORTED by this kernel. wipe_forced() returns only a
+  byte count and its report line has no cycle field; no forced timing is claimed.
+  faulttest command -> halt (end-to-end, includes sentinel scans; not wipe time):
+    n=3 min=213.901 median=215.017 max=226.348
+
+EL0 isolation workload, host-observed boot-marker deltas (ms):
+  probe (header -> runtime header):  n=7 min=2.275 median=2.471 max=2.868
+  runtime demo (header -> final PASS): n=7 min=78.434 median=79.667 max=80.644
+  total (probe header -> final PASS): n=7 min=81.159 median=81.942 max=83.076
+  The runtime demo includes the 1M-iteration EL0 busy loop and its timer
+  preemption, a fault-kill, an FP/SIMD trap-kill, and a denied syscall.
+
+Limits: one host, one QEMU binary, one TCG build; serial/echo and host
+scheduling are inside host-wall values; n is small; these are observations,
+not guarantees or a universal bound. See docs/BENCHMARKS.md for definitions.
+
+Raw logs: boot-01.log..boot-07.log, fault-01.log..fault-03.log

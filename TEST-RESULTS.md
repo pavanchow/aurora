@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.3.3** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.4.0** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -12,7 +12,7 @@ through every gate. A gate is an `ok` line only when the asserted serial marker
 actually appeared.
 
 ```
-156 `ok` gate lines, 0 MISS, 0 BAD
+158 `ok` gate lines, 0 MISS, 0 BAD
 BOOT TEST PASSED
 ```
 
@@ -41,8 +41,8 @@ The boot gates cover, among others:
   1000 and the 561 Carmichael verdict), parameterized compute works, and every
   crash shape is a clean error instead of a kernel crash (deep assignment,
   nested blocks, nested if and while, deep call chains, long binary chains,
-  over-deep nesting rejected, heap limit trips, arity mismatch caught, no stack
-  leak).
+  over-deep nesting rejected, heap limit trips, arity mismatch caught, a
+  self-capturing local function rejected at compile time, no stack leak).
 - **Networking:** NIC up, ARP and ICMP round trips, HTTP/1.1 GET status 200,
   chunked decoding, bounded `fetch -L` redirects and a five-hop loop cut-off,
   malformed response headers rejected, scoped-host `cap net host` permission
@@ -77,7 +77,7 @@ cargo test --workspace
 sim lib                35 passed
 sim bin                 0 passed
 sim gates               7 passed
-logic lib             170 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
+logic lib             171 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     TLS 1.3 key schedule, RFC 7748 x25519,
                                     RFC 5869 HKDF, RFC 8032 Ed25519,
                                     RFC 4231 HMAC, NIST SHA-256/384/512,
@@ -90,7 +90,7 @@ net proto               15 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  235 passed, 0 failed
+total                  236 passed, 0 failed
 ```
 
 Clippy is clean on both sides:
@@ -103,7 +103,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.3.3 is committed at
+The fresh full boot-test transcript for v0.4.0 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

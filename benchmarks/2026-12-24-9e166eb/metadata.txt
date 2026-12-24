@@ -1,0 +1,41 @@
+run_utc=2026-12-24T07:53:52Z
+argv=./scripts/benchmark.sh --runs 7 --fault-runs 3 --out <repo>/benchmarks/2026-12-24-9e166eb
+repo=/tmp/aurora-bench-wt-9e166eb
+git_head=9e166eb723eaed402307b950661f50c21089b60c
+git_branch=HEAD
+git_describe=9e166eb
+kernel_sha256=106f3bd9a582f658142b055985f85f7cef264bde9841501f227b768a5e414be3
+build_command=(cd kernel && cargo build --release --features test-anchors)
+qemu_command=qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting -global virtio-mmio.force-legacy=false -netdev user,id=n0 -device virtio-net-device,netdev=n0 -kernel /tmp/aurora-bench-wt-9e166eb/kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel
+linux_release=27.4.0
+uname=Darwin <hostname> 27.4.0 Darwin Kernel Version 27.4.0: Fri Dec  4 23:57:05 PST 2026; root:xnu-13432.80.42~45/RELEASE_ARM64_T8112 arm64
+hostname=<redacted>
+sw_vers:
+  ProductName:		macOS
+  ProductVersion:		27.4
+  BuildVersion:		26D5036g
+sysctl.machdep.cpu.brand_string=Apple M2
+sysctl.hw.model=Mac14,2
+sysctl.hw.ncpu=8
+sysctl.hw.memsize=17179869184
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+rustc_verbose:
+  rustc 1.100.1 (20ddd0171 2026-11-25)
+  binary: rustc
+  commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+  commit-date: 2026-11-25
+  host: aarch64-apple-darwin
+  release: 1.100.1
+  LLVM version: 23.1.5
+cargo=cargo 1.100.1 (3acc79c0c 2026-11-05)
+qemu_version:
+  QEMU emulator version 11.1.2
+  Copyright (c) 2003-2026 Fabrice Bellard and the QEMU Project developers
+python3=Python 3.15.0
+benchmark_runs=7
+fault_runs=3
+load_at_start= 2:53  up  8:47, 2 users, load averages: 5.31 12.59 12.08
+worktree_status_porcelain:
+  ?? scripts/benchmark.sh
+run_finished_utc=2026-12-24T07:53:58Z
+load_at_finish= 2:53  up  8:47, 2 users, load averages: 5.05 12.42 12.02

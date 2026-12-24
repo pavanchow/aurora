@@ -1,0 +1,1 @@
+fn make(x) { fn add(n) { return n + x; } return add; } let a = make(5); return a(3);

@@ -395,9 +395,9 @@ mod tests {
     fn chacha20_block_kat() {
         let key: [u8; 32] = core::array::from_fn(|i| i as u8);
         let nonce: [u8; 12] = {
-            let mut n = [0u8; 12];
-            n[3] = 0x09;
-            n[7] = 0x4a;
+            let mut n = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.3.2 known-answer test nonce
+            n[3] = 0x09; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.3.2 known-answer test nonce
+            n[7] = 0x4a; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.3.2 known-answer test nonce
             n
         };
         let mut out = [0u8; 64];
@@ -414,9 +414,9 @@ mod tests {
     fn chacha20_encrypt_kat() {
         let key: [u8; 32] = core::array::from_fn(|i| i as u8);
         let nonce: [u8; 12] = {
-            let mut n = [0u8; 12];
-            n[3] = 0;
-            n[7] = 0x4a;
+            let mut n = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.4.2 known-answer test nonce
+            n[3] = 0; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.4.2 known-answer test nonce
+            n[7] = 0x4a; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.4.2 known-answer test nonce
             n
         };
         let mut buf = b"Ladies and Gentlemen of the class of '99: If I could offer you \
@@ -449,7 +449,7 @@ mod tests {
     fn aead_seal_kat() {
         let key: [u8; 32] = core::array::from_fn(|i| (0x80 + i) as u8);
         let nonce = hex("070000004041424344454647");
-        let mut n = [0u8; 12];
+        let mut n = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] RFC 8439 section 2.8.2 known-answer test nonce
         n.copy_from_slice(&nonce);
         let aad = hex("50515253c0c1c2c3c4c5c6c7");
         let mut buf = b"Ladies and Gentlemen of the class of '99: If I could offer you \
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn aead_round_trip_and_reject_tamper() {
         let key = [0x42u8; 32];
-        let nonce = [0x24u8; 12];
+        let nonce = [0x24u8; 12]; // codeql[rust/hard-coded-cryptographic-value] unit-test round-trip nonce, not a production nonce
         let aad = b"session-42";
         let plain = b"the session key must never be recoverable from RAM";
         let mut buf = plain.to_vec();
@@ -491,7 +491,7 @@ mod tests {
     #[test]
     fn key_bytes_never_appear_in_ciphertext() {
         let key: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(7).wrapping_add(3));
-        let nonce = [0u8; 12];
+        let nonce = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] unit-test nonce for the ciphertext-leak property test
         // A long, low-entropy plaintext is the easiest case to accidentally leak
         // key material into, so encrypt 4 KiB of zeros and scan for the key.
         let mut buf = std::vec![0u8; 4096];

@@ -1,0 +1,645 @@
+{
+  "aggregates": {
+    "boot_to_prompt_wall_ms": {
+      "max": 457.34,
+      "median": 453.753,
+      "min": 450.671,
+      "n": 7
+    },
+    "el0_probe_ms": {
+      "max": 2.868,
+      "median": 2.471,
+      "min": 2.275,
+      "n": 7
+    },
+    "el0_runtime_demo_ms": {
+      "max": 80.644,
+      "median": 79.667,
+      "min": 78.434,
+      "n": 7
+    },
+    "el0_total_ms": {
+      "max": 83.076,
+      "median": 81.942,
+      "min": 81.159,
+      "n": 7
+    },
+    "exit_ms": {
+      "max": 21.871,
+      "median": 21.277,
+      "min": 21.032,
+      "n": 7
+    },
+    "faulttest_to_halt_ms": {
+      "max": 226.348,
+      "median": 215.017,
+      "min": 213.901,
+      "n": 3
+    },
+    "forced_wipe_bytes": {
+      "max": 41286848,
+      "median": 41286848,
+      "min": 41286848,
+      "n": 3
+    },
+    "guest_ticks": {
+      "max": 34,
+      "median": 33,
+      "min": 32,
+      "n": 7
+    },
+    "guest_uptime_ms": {
+      "max": 340,
+      "median": 330,
+      "min": 320,
+      "n": 7
+    },
+    "ordinary_wipes_all": {
+      "bytes": {
+        "max": 41286736,
+        "median": 41281552,
+        "min": 41281424,
+        "n": 21
+      },
+      "count": 21,
+      "cycles": {
+        "max": 21180000,
+        "median": 19701000,
+        "min": 18893000,
+        "n": 21
+      },
+      "freq_hz": [
+        1000000000
+      ],
+      "us": {
+        "max": 21180,
+        "median": 19701,
+        "min": 18893,
+        "n": 21
+      }
+    },
+    "ordinary_wipes_by_context": {
+      "boot_amnesia_gate": {
+        "bytes": {
+          "max": 41286736,
+          "median": 41286736,
+          "min": 41286736,
+          "n": 7
+        },
+        "cycles": {
+          "max": 20989000,
+          "median": 20785000,
+          "min": 19804000,
+          "n": 7
+        },
+        "us": {
+          "max": 20989,
+          "median": 20785,
+          "min": 19804,
+          "n": 7
+        }
+      },
+      "shell_wipe_command": {
+        "bytes": {
+          "max": 41281552,
+          "median": 41281552,
+          "min": 41281552,
+          "n": 7
+        },
+        "cycles": {
+          "max": 21180000,
+          "median": 19692000,
+          "min": 18893000,
+          "n": 7
+        },
+        "us": {
+          "max": 21180,
+          "median": 19692,
+          "min": 18893,
+          "n": 7
+        }
+      },
+      "shutdown_exit": {
+        "bytes": {
+          "max": 41281424,
+          "median": 41281424,
+          "min": 41281424,
+          "n": 7
+        },
+        "cycles": {
+          "max": 19706000,
+          "median": 19295000,
+          "min": 19002000,
+          "n": 7
+        },
+        "us": {
+          "max": 19706,
+          "median": 19295,
+          "min": 19002,
+          "n": 7
+        }
+      }
+    },
+    "session_start_ms": {
+      "max": 0.787,
+      "median": 0.77,
+      "min": 0.654,
+      "n": 7
+    },
+    "vault_get_all_ms": {
+      "max": 0.59,
+      "median": 0.292,
+      "min": 0.237,
+      "n": 119
+    },
+    "vault_get_first_ms": {
+      "max": 0.448,
+      "median": 0.347,
+      "min": 0.312,
+      "n": 7
+    },
+    "vault_get_repeat_ms": {
+      "max": 0.59,
+      "median": 0.29,
+      "min": 0.237,
+      "n": 112
+    },
+    "vault_put_ms": {
+      "max": 0.895,
+      "median": 0.775,
+      "min": 0.677,
+      "n": 7
+    },
+    "wipe_command_ms": {
+      "max": 21.611,
+      "median": 20.085,
+      "min": 19.269,
+      "n": 7
+    }
+  },
+  "boot_runs": [
+    {
+      "boot_to_prompt_wall_ms": 456.585,
+      "el0_probe_ms": 2.275,
+      "el0_runtime_demo_ms": 79.667,
+      "el0_total_ms": 81.942,
+      "exit_ms": 21.342,
+      "guest_ticks": 32,
+      "guest_uptime_ms": 320,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 20842000,
+            "freq_hz": 1000000000,
+            "us": 20842
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 19701000,
+            "freq_hz": 1000000000,
+            "us": 19701
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19103000,
+            "freq_hz": 1000000000,
+            "us": 19103
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 1,
+      "session_start_ms": 0.726,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.338,
+      "vault_get_repeat_ms": [
+        0.314,
+        0.273,
+        0.292,
+        0.283,
+        0.29,
+        0.276,
+        0.291,
+        0.29,
+        0.428,
+        0.251,
+        0.267,
+        0.28,
+        0.26,
+        0.254,
+        0.263,
+        0.256
+      ],
+      "vault_put_ms": 0.814,
+      "wipe_command_ms": 20.085
+    },
+    {
+      "boot_to_prompt_wall_ms": 451.339,
+      "el0_probe_ms": 2.432,
+      "el0_runtime_demo_ms": 80.644,
+      "el0_total_ms": 83.076,
+      "exit_ms": 21.422,
+      "guest_ticks": 33,
+      "guest_uptime_ms": 330,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 20989000,
+            "freq_hz": 1000000000,
+            "us": 20989
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 21180000,
+            "freq_hz": 1000000000,
+            "us": 21180
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19378000,
+            "freq_hz": 1000000000,
+            "us": 19378
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 2,
+      "session_start_ms": 0.778,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.446,
+      "vault_get_repeat_ms": [
+        0.436,
+        0.59,
+        0.255,
+        0.373,
+        0.299,
+        0.321,
+        0.38,
+        0.317,
+        0.412,
+        0.376,
+        0.427,
+        0.377,
+        0.451,
+        0.247,
+        0.271,
+        0.312
+      ],
+      "vault_put_ms": 0.895,
+      "wipe_command_ms": 21.611
+    },
+    {
+      "boot_to_prompt_wall_ms": 457.34,
+      "el0_probe_ms": 2.646,
+      "el0_runtime_demo_ms": 79.77,
+      "el0_total_ms": 82.417,
+      "exit_ms": 21.871,
+      "guest_ticks": 33,
+      "guest_uptime_ms": 330,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 20654000,
+            "freq_hz": 1000000000,
+            "us": 20654
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 19031000,
+            "freq_hz": 1000000000,
+            "us": 19031
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19706000,
+            "freq_hz": 1000000000,
+            "us": 19706
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 3,
+      "session_start_ms": 0.787,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.34,
+      "vault_get_repeat_ms": [
+        0.292,
+        0.294,
+        0.294,
+        0.243,
+        0.319,
+        0.273,
+        0.252,
+        0.29,
+        0.291,
+        0.237,
+        0.287,
+        0.29,
+        0.306,
+        0.302,
+        0.302,
+        0.259
+      ],
+      "vault_put_ms": 0.775,
+      "wipe_command_ms": 19.427
+    },
+    {
+      "boot_to_prompt_wall_ms": 450.671,
+      "el0_probe_ms": 2.36,
+      "el0_runtime_demo_ms": 78.799,
+      "el0_total_ms": 81.159,
+      "exit_ms": 21.194,
+      "guest_ticks": 33,
+      "guest_uptime_ms": 330,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 20785000,
+            "freq_hz": 1000000000,
+            "us": 20785
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 19692000,
+            "freq_hz": 1000000000,
+            "us": 19692
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19121000,
+            "freq_hz": 1000000000,
+            "us": 19121
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 4,
+      "session_start_ms": 0.77,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.368,
+      "vault_get_repeat_ms": [
+        0.328,
+        0.271,
+        0.303,
+        0.293,
+        0.266,
+        0.286,
+        0.34,
+        0.296,
+        0.292,
+        0.275,
+        0.255,
+        0.286,
+        0.284,
+        0.27,
+        0.275,
+        0.3
+      ],
+      "vault_put_ms": 0.742,
+      "wipe_command_ms": 20.249
+    },
+    {
+      "boot_to_prompt_wall_ms": 453.753,
+      "el0_probe_ms": 2.471,
+      "el0_runtime_demo_ms": 80.35,
+      "el0_total_ms": 82.821,
+      "exit_ms": 21.145,
+      "guest_ticks": 33,
+      "guest_uptime_ms": 330,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 20983000,
+            "freq_hz": 1000000000,
+            "us": 20983
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 19934000,
+            "freq_hz": 1000000000,
+            "us": 19934
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19295000,
+            "freq_hz": 1000000000,
+            "us": 19295
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 5,
+      "session_start_ms": 0.654,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.312,
+      "vault_get_repeat_ms": [
+        0.263,
+        0.304,
+        0.243,
+        0.312,
+        0.282,
+        0.278,
+        0.307,
+        0.283,
+        0.273,
+        0.315,
+        0.302,
+        0.303,
+        0.261,
+        0.371,
+        0.32,
+        0.239
+      ],
+      "vault_put_ms": 0.677,
+      "wipe_command_ms": 20.33
+    },
+    {
+      "boot_to_prompt_wall_ms": 454.09,
+      "el0_probe_ms": 2.868,
+      "el0_runtime_demo_ms": 78.434,
+      "el0_total_ms": 81.302,
+      "exit_ms": 21.032,
+      "guest_ticks": 34,
+      "guest_uptime_ms": 340,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 20328000,
+            "freq_hz": 1000000000,
+            "us": 20328
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 18893000,
+            "freq_hz": 1000000000,
+            "us": 18893
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19002000,
+            "freq_hz": 1000000000,
+            "us": 19002
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 6,
+      "session_start_ms": 0.75,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.448,
+      "vault_get_repeat_ms": [
+        0.325,
+        0.325,
+        0.304,
+        0.295,
+        0.28,
+        0.296,
+        0.301,
+        0.342,
+        0.318,
+        0.262,
+        0.297,
+        0.283,
+        0.334,
+        0.321,
+        0.316,
+        0.295
+      ],
+      "vault_put_ms": 0.83,
+      "wipe_command_ms": 19.269
+    },
+    {
+      "boot_to_prompt_wall_ms": 451.479,
+      "el0_probe_ms": 2.552,
+      "el0_runtime_demo_ms": 79.059,
+      "el0_total_ms": 81.611,
+      "exit_ms": 21.277,
+      "guest_ticks": 32,
+      "guest_uptime_ms": 320,
+      "ordinary_wipes": {
+        "boot_amnesia_gate": [
+          {
+            "bytes": 41286736,
+            "cycles": 19804000,
+            "freq_hz": 1000000000,
+            "us": 19804
+          }
+        ],
+        "shell_wipe_command": [
+          {
+            "bytes": 41281552,
+            "cycles": 19666000,
+            "freq_hz": 1000000000,
+            "us": 19666
+          }
+        ],
+        "shutdown_exit": [
+          {
+            "bytes": 41281424,
+            "cycles": 19297000,
+            "freq_hz": 1000000000,
+            "us": 19297
+          }
+        ]
+      },
+      "qemu_rc": 0,
+      "run": 7,
+      "session_start_ms": 0.777,
+      "tick_hz": 100,
+      "vault_get_first_ms": 0.347,
+      "vault_get_repeat_ms": [
+        0.28,
+        0.263,
+        0.25,
+        0.317,
+        0.312,
+        0.278,
+        0.265,
+        0.276,
+        0.272,
+        0.274,
+        0.28,
+        0.274,
+        0.267,
+        0.278,
+        0.26,
+        0.244
+      ],
+      "vault_put_ms": 0.755,
+      "wipe_command_ms": 20.035
+    }
+  ],
+  "fault_runs": [
+    {
+      "faulttest_to_forced_report_ms": 214.833,
+      "faulttest_to_halt_ms": 215.017,
+      "forced_wipe_bytes": 41286848,
+      "run": 1
+    },
+    {
+      "faulttest_to_forced_report_ms": 213.708,
+      "faulttest_to_halt_ms": 213.901,
+      "forced_wipe_bytes": 41286848,
+      "run": 2
+    },
+    {
+      "faulttest_to_forced_report_ms": 226.109,
+      "faulttest_to_halt_ms": 226.348,
+      "forced_wipe_bytes": 41286848,
+      "run": 3
+    }
+  ],
+  "generated_utc": "2026-12-24T07:53:58Z",
+  "note": "Host-wall timings on one machine under QEMU TCG. They are observations, not upper/lower bounds. See metadata.txt and docs/BENCHMARKS.md.",
+  "parameters": {
+    "boot_workload": [
+      "wait for aurora> ",
+      "uptime",
+      "session start",
+      "vault put bench-key bench-secret-value",
+      "vault get bench-key",
+      "vault get bench-key (16 repeats)",
+      "wipe",
+      "exit"
+    ],
+    "fault_runs": 3,
+    "fault_workload": [
+      "wait for aurora> ",
+      "faulttest",
+      "wait for *** halted ***"
+    ],
+    "runs": 7,
+    "vault_get_repeats_per_run": 16
+  },
+  "schema": 1
+}

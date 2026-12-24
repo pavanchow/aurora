@@ -365,7 +365,6 @@ impl Compiler {
             Some(self.add_constant(Constant::Str(decl.name.clone())))
         } else {
             self.declare_local(&decl.name)?;
-            self.mark_initialized();
             None
         };
 
@@ -390,6 +389,12 @@ impl Compiler {
 
         if let Some(gi) = global_idx {
             self.emit_op_short(OP_DEF_GLOBAL, gi);
+        } else {
+            // A local function name is not bound until OP_CLOSURE has pushed its
+            // value. Marking it initialized before compiling the body let a
+            // nested function capture the still-empty slot as its own upvalue
+            // (and index past the VM stack). Reject that self-capture cleanly.
+            self.mark_initialized();
         }
         Ok(())
     }

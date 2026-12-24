@@ -98,7 +98,7 @@ fn timer_key() -> [u8; 32] {
         }
     }
     let t = cntpct();
-    let mut nonce = [0u8; 12];
+    let mut nonce = [0u8; 12]; // codeql[rust/hard-coded-cryptographic-value] fallback seed diffusion nonce uses the 64-bit counter value; no production nonce reuse
     nonce[..8].copy_from_slice(&t.to_le_bytes());
     let mut block = [0u8; 64];
     crypto::chacha20_block(&seed, t as u32, &nonce, &mut block);

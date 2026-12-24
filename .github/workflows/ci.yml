@@ -49,3 +49,7 @@ jobs:
           ./scripts/demo.sh > /tmp/aurora-demo.log
           grep -q -- '-> 42' /tmp/aurora-demo.log
           grep -q '\[shutdown\] powering off' /tmp/aurora-demo.log
+      - name: Full-RAM canary scan (QEMU external oracle)
+        run: python3 scripts/physical-memory-test.py
+      - name: AI-agent example tests
+        run: python3 examples/ai-agent/test_aurora_agent.py

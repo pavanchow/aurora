@@ -398,6 +398,10 @@ shell_script() {
     # Too many args: exact-match arity means over-supply is a consistent error too.
     printf 'compute fn g(){return 42;} return g(1,2,3);\n'
     printf 'compute 800 + 41\n'
+    # A local function named inside its own body must be a compile error. It once
+    # captured a not-yet-bound slot and indexed past the VM stack (found by fuzzing).
+    printf 'compute fn f(){ fn g(){ g; } g; } f();\n'
+    printf 'compute 500 + 447\n'
     # Parser recursion bound: a deeply nested program (20000 nested '(' then,
     # separately, 20000 nested '!') must trip the parser nesting cap and return a
     # clean compile error BEFORE the native kernel stack overflows into a data
@@ -630,6 +634,8 @@ refute "missing arg does not leak"   "-> 18"
 require "shell alive after missing"  "-> 919"
 require "too-many-args clean error"  "[compute] error: wrong number of arguments (expected 0, got 3)"
 require "shell alive after too-many" "-> 841"
+require "self-capture local fn rejected" "cannot read local 'g' in its own initializer"
+require "shell alive after self-capture" "-> 947"
 
 # Parser recursion bound: deeply nested '(' and '!' programs must be rejected with
 # a clean "nesting too deep" compile error (no data abort, no halt), and the shell

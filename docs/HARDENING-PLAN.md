@@ -206,3 +206,5 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Validate IPv4, TCP and UDP checksums and strict RST sequence numbers; emit
       untrusted bodies with terminal escape bytes filtered and escape control
       bytes from EL0 SYS_WRITE.
+- [x] Add a host-side QEMU QMP full declared-RAM canary scan
+      (`scripts/physical-memory-test.py`); still QEMU-only, not a hardware claim.

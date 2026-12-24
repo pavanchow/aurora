@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.4.0] - 2026-12-24
+
+Major security and ecosystem milestone.
+
+- Triage all 23 open CodeQL alerts (17 hard-coded cryptographic values which are
+  RFC/NIST test vectors, TLS zero salts, or unique counter nonces; 6 allocator
+  invariant false positives). Inline suppressions and dismissals record each
+  reason in `docs/CODE-SCANNING.md`.
+- Fix the fuzz-found Kindling panic: self-capturing local functions are rejected
+  at compile time and VM closure upvalue indices are bounds-checked. A host test
+  and a QEMU compute gate cover the 37-byte reproducer.
+- Add an external QEMU full-RAM canary check (`scripts/physical-memory-test.py`):
+  a per-run canary appears 3 times in a QMP `pmemsave` dump before an ordinary
+  wipe and 0 times in the complete 512 MiB after it. This is QEMU-only evidence;
+  hardware-rooted security and whole-sanitization remain explicitly pending.
+- Add `examples/ai-agent/` with an offline tour, an OpenAI-compatible planner,
+  markers, redaction and 18 tests; add `docs/AI-AGENT.md`.
+- Add cargo-fuzz targets for X.509, TLS handshake, TLS records, network protocol
+  parsing, and Kindling, plus a scheduled fuzz workflow and `docs/FUZZING.md`.
+- Add a multi-platform container image, GHCR workflow and
+  `docs/CONTAINER.md`; add an SBOM generator, signed GitHub build provenance and
+  OpenSSF Scorecard workflow.
+- Add performance/isolation benchmarks and raw results under `benchmarks/`.
+- Restore the detailed architecture diagram in a taller left-to-right layout;
+  keep the development branch workflow (`development` -> PR -> `main`).
+- Totals: 236 host tests; 158 QEMU boot gates.
 ## [0.3.3] - 2026-12-24
 
 - Finish the re-review lows: assert the W^X descriptor access flags, correct the
