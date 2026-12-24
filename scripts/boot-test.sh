@@ -246,7 +246,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
 fi
 
 # Signed ephemeral bundle fixture: the code is the same write/yield/exit EL0
-# program as the runtime demo; the signature covers code, data, lengths and entry.
+# program as the runtime demo; the signature covers code, data, lengths, entry and the time window.
 BUNDLE_SIG=""; BUNDLE_CODE=""; BUNDLE_DATA=""; BUNDLE_BAD_SIG=""; BUNDLE_OK=0
 BUNDLE_STALE_OK=0; BUNDLE_STALE_SIG=""; BUNDLE_STALE_CODE=""; BUNDLE_STALE_DATA=""; BUNDLE_STALE_NOT_BEFORE=0; BUNDLE_STALE_NOT_AFTER=0
 if BUNDLE_STALE_OUT="$(AURORA_BUNDLE_NOW=$(( $(date +%s) - 3600 )) python3 "$ROOT/scripts/make-bundle-fixture.py" 2>/dev/null)"; then
@@ -331,6 +331,7 @@ shell_script() {
         if [ "$BUNDLE_STALE_OK" -eq 1 ]; then
             printf 'bundle %s %s %s %s %s\n' "$BUNDLE_STALE_NOT_BEFORE" "$BUNDLE_STALE_NOT_AFTER" "$BUNDLE_STALE_SIG" "$BUNDLE_STALE_CODE" "$BUNDLE_STALE_DATA"
         fi
+        printf 'bundle %s %s %s %s %s\n' "$BUNDLE_CAP_NOT_BEFORE" "$BUNDLE_CAP_NOT_AFTER" "$BUNDLE_CAP_SIG" "$BUNDLE_CAP_CODE" "$BUNDLE_CAP_DATA"
     fi
     # -k insecure self-test against the self-signed Ed25519 server: the full
     # handshake and record layer still run and return the payload.
@@ -748,6 +749,7 @@ if [ "$BUNDLE_OK" -eq 1 ]; then
     require "bundle bad signature rejected" "[bundle] rejected: signature did not verify"
     require "bundle replay rejected"        "[bundle] rejected: this exact signed bundle was already used"
     require "bundle stale workload rejected" "[bundle] rejected: signed bundle is outside its validity window"
+    require "bundle task lacks message capability" "[syscall] DENIED EL0 syscall 7: task lacks capability"
     require "bundle exit destroyed space"   "[bundle] workload exited; its EL0 address space was destroyed"
 else
     red "  MISS signed bundle fixture could not be generated"

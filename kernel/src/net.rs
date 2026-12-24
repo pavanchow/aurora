@@ -1876,7 +1876,9 @@ fn print_tls_info() {
     );
     if s.subject_len > 0 {
         let subj = core::str::from_utf8(&s.subject[..s.subject_len]).unwrap_or("<binary>");
-        println!("[tls] certificate subject CN: {}", subj);
+        print!("[tls] certificate subject CN: ");
+        print_untrusted(subj.as_bytes());
+        println!();
     } else {
         println!("[tls] certificate subject CN: <none>");
     }

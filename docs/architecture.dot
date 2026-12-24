@@ -1,67 +1,43 @@
 digraph AuroraArchitecture {
-  graph [rankdir=TB, bgcolor="white", pad="0.35", nodesep="0.28", ranksep="0.55",
-         fontname="Helvetica", fontsize=13, labelloc="t",
-         label=<<b>Aurora module architecture</b><br/><font point-size="10" color="#6e6e73">Connectors orchestrate. Domains own mechanisms and state. Dependencies point downward.</font>>];
-  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11,
-        color="#b7c2c4", fillcolor="#f6fbfa", fontcolor="#1d1d1f", margin="0.16,0.10", penwidth=1.1];
-  edge [color="#0d9488", penwidth=1.3, arrowsize=0.7, arrowhead="vee"];
+  graph [rankdir=TB, bgcolor="white", pad="0.35", nodesep="0.35", ranksep="0.55",
+         fontname="Helvetica", fontsize=16, labelloc="t",
+         label=<<b>Target Aurora module architecture</b><br/><font point-size="11" color="#6e6e73">Planned split: connectors orchestrate; domains own mechanisms and state.</font>>];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=14,
+        color="#b7c2c4", fillcolor="#f6fbfa", fontcolor="#1d1d1f", margin="0.22,0.14", penwidth=1.1];
+  edge [color="#0d9488", penwidth=1.4, arrowsize=0.7, arrowhead="vee"];
 
   main [shape=box, fillcolor="#1d1d1f", fontcolor="white", color="#1d1d1f",
-        label="main.rs\ncomposition root only"];
+        label="main.rs  ·  composition root only"];
 
-  subgraph cluster_connectors {
-    label=<<b>connect/</b>  orchestration only — imports domains, owns no policy>;
-    style="rounded,dashed"; color="#0d9488"; bgcolor="#eefaf8"; fontcolor="#0b6b62"; fontsize=12; margin=14;
-    connect_boot     [label=<connect/boot<br/><font point-size="10">arch · memory · exec</font>>];
-    connect_syscall  [label=<connect/syscall<br/><font point-size="10">exec · session</font>>];
-    connect_network  [label=<connect/network<br/><font point-size="10">net · tls · trust · rtc</font>>];
-    connect_shell    [label=<connect/shell<br/><font point-size="10">shell · session · network · bundle</font>>];
-    connect_wipe     [label=<connect/wipe<br/><font point-size="10">memory owners · exec · net</font>>];
-  }
+  connectors [fillcolor="#eefaf8", color="#0d9488", label=<
+    <b>connect/</b> &nbsp; orchestration only; imports domains, holds no policy<br align="left"/>
+    <font point-size="11">
+    boot → arch, memory, exec<br align="left"/>
+    syscall → exec, session<br align="left"/>
+    network → net, tls, trust, rtc, memory<br align="left"/>
+    shell → shell, session, bundle, network, compute<br align="left"/>
+    wipe → memory owners, exec, net<br align="left"/>
+    </font>
+  >];
 
-  subgraph cluster_platform {
-    label="platform + memory"; style="rounded"; color="#b7c2c4"; fontcolor="#6e6e73"; fontsize=11;
-    arch   [label=<arch<br/><font point-size="10">MMU · exceptions · timer · devices</font>>, fillcolor="#eef4f5"];
-    memory [label=<memory<br/><font point-size="10">frames · heap · zeroize · wipe</font>>, fillcolor="#eef4f5"];
-    crypto [label=<crypto<br/><font point-size="10">hash · AEAD · curves · RSA</font>>, fillcolor="#eef4f5"];
-  }
+  domains [fillcolor="#ffffff", label=<
+    <table border="0" cellborder="0" cellspacing="9" cellpadding="3">
+      <tr><td align="left"><b>platform + memory</b></td><td align="left">arch &nbsp;·&nbsp; memory &nbsp;·&nbsp; crypto</td></tr>
+      <tr><td align="left"><b>state + policy</b></td><td align="left">exec &nbsp;·&nbsp; session &nbsp;·&nbsp; trust</td></tr>
+      <tr><td align="left"><b>interaction</b></td><td align="left">net &nbsp;·&nbsp; tls &nbsp;·&nbsp; compute &nbsp;·&nbsp; shell</td></tr>
+      <tr><td align="left"><b>domain edges</b></td><td align="left">tls, trust, session → crypto &nbsp;·&nbsp; exec → memory</td></tr>
+    </table>
+  >];
 
-  subgraph cluster_state {
-    label="state + policy"; style="rounded"; color="#b7c2c4"; fontcolor="#6e6e73"; fontsize=11;
-    exec    [label=<exec<br/><font point-size="10">scheduler · address spaces · EL0</font>>, fillcolor="#f4f2ff"];
-    session [label=<session<br/><font point-size="10">caps · vault · broker · bundle</font>>, fillcolor="#f4f2ff"];
-    trust   [label=<trust<br/><font point-size="10">X.509 · certificate chains</font>>, fillcolor="#f4f2ff"];
-  }
+  rules [shape=note, fillcolor="#fff8e6", color="#d4a72c", fontsize=12, label=<
+    <b>Dependency rules</b><br align="left"/>
+    <font point-size="10">No domain imports a connector or the shell.<br align="left"/>
+    A module asks the owner for state; it does not reach into its globals.<br align="left"/>
+    New behavior goes in a domain module or a named connector.<br align="left"/>
+    Wipe ranges and residue scans use one owner table.<br align="left"/></font>
+  >];
 
-  subgraph cluster_io {
-    label="interaction"; style="rounded"; color="#b7c2c4"; fontcolor="#6e6e73"; fontsize=11;
-    net     [label=<net<br/><font point-size="10">virtio · IP · TCP · HTTP</font>>, fillcolor="#faf2e9"];
-    tls     [label=<tls<br/><font point-size="10">records · key schedule · handshake</font>>, fillcolor="#faf2e9"];
-    compute [label=<compute<br/><font point-size="10">Kindling · native tasks</font>>, fillcolor="#faf2e9"];
-    shell   [label=<shell<br/><font point-size="10">line editor · argument parser</font>>, fillcolor="#faf2e9"];
-  }
-
-  main -> connect_boot;
-  main -> connect_syscall;
-  main -> connect_network;
-  main -> connect_shell;
-  main -> connect_wipe;
-
-  connect_boot -> arch;
-  connect_boot -> memory;
-  connect_boot -> exec;
-  connect_syscall -> exec;
-  connect_syscall -> session;
-  connect_network -> net;
-  connect_network -> tls;
-  connect_network -> trust;
-  connect_network -> arch;
-  connect_shell -> shell;
-  connect_shell -> session;
-  connect_shell -> compute;
-  connect_shell -> connect_network [style=dashed, label="calls"];
-  connect_wipe -> memory;
-  connect_wipe -> exec;
-  connect_wipe -> net;
-
+  main -> connectors;
+  connectors -> domains;
+  domains -> rules [style=invis];
 }

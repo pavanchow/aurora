@@ -24,3 +24,6 @@ id_ecdsa*
 
 # locally generated release packages
 dist/
+
+# Python bytecode from local validation
+__pycache__/

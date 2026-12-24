@@ -1,8 +1,8 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.3.1** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
-rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none). Reproduce them with
+from a real run of **v0.3.2** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
 ## Boot test (the real proof)
@@ -12,7 +12,7 @@ through every gate. A gate is an `ok` line only when the asserted serial marker
 actually appeared.
 
 ```
-155 `ok` gate lines, 0 MISS, 0 BAD
+156 `ok` gate lines, 0 MISS, 0 BAD
 BOOT TEST PASSED
 ```
 
@@ -90,20 +90,20 @@ net proto               15 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  234 passed, 0 failed
+total                  235 passed, 0 failed
 ```
 
 Clippy is clean on both sides:
 
 ```
 cargo clippy -p aurora-logic -p aurora -- -D warnings
-(cd kernel && cargo clippy --release --target aarch64-unknown-none \
+(cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat \
     --features test-anchors -- -D warnings)
 ```
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.3.1 is committed at
+The fresh full boot-test transcript for v0.3.2 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

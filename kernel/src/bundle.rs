@@ -2,7 +2,7 @@
 //!
 //! Wire format (all integers little-endian):
 //!   signed message = "AURBNDL2" || code_len:u32 || data_len:u32 || entry:u32 || not_before:u64 || not_after:u64 || code || data
-//!   command        = bundle <64-byte signature hex> <code hex> [<data hex>|-]
+//!   command        = bundle <not-before-unix> <not-after-unix> <64-byte signature hex> <code hex> [<data hex>|-]
 //! The 32-byte Ed25519 public key is compiled only in `test-anchors` builds; the
 //! private key is a test key under `scripts/tls-testchain/bundle.key`. A production
 //! provisioner must replace both. The signature covers lengths and entry too, so

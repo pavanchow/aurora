@@ -49,3 +49,11 @@ remaining work. The [architecture](docs/ARCHITECTURE.md) explains where each
 mechanism belongs. Threat-model details are in
 [DESIGN.md](DESIGN.md#honest-limits) and
 [docs/HARDWARE-SECURITY.md](docs/HARDWARE-SECURITY.md).
+
+## GitHub security automation
+
+Default CodeQL setup covers 3 languages: Rust, Python and GitHub Actions. It
+runs weekly with the default query suite. Dependabot security updates, secret
+scanning and push protection are enabled as well. Findings and alerts appear in
+the repository's Security tab; they do not replace a private report for an
+unannounced vulnerability.

@@ -29,6 +29,7 @@ stage="$OUT/aurora-v${version}-qemu-aarch64"
 rm -rf "$stage"
 mkdir -p "$stage"
 cp "$elf" "$stage/aurora-kernel.elf"
+cp "$ROOT/LICENSE" "$stage/LICENSE"
 cat > "$stage/run.sh" <<'RUNNER'
 #!/bin/sh
 set -eu
@@ -62,7 +63,8 @@ The kernel boots at 0x40080000 under QEMU virt and gives you the aurora> shell.
 Try: session start, compute 40 + 2, vault put demo s3cr3t, vault get demo,
 wipe, exit. The CPU needs ARMv8.5 RNDR for the hardware RNG (QEMU -cpu max).
 
-Verify the download with SHA256SUMS before running it.
+Verify the download with SHA256SUMS before running it. This bundle is MIT
+licensed; see LICENSE.
 
 Source, test records and the architecture:
   https://github.com/pavanchow/aurora

@@ -1,8 +1,8 @@
 # Aurora architecture
 
-![Aurora module architecture: domain modules composed by connectors](architecture.svg)
+[![Target Aurora module architecture: domains composed by connectors](architecture.svg)](architecture.svg)
 
-*Connectors orchestrate; domain modules own the mechanism and state. The editable source is [architecture.dot](architecture.dot).*
+*Connectors orchestrate; domain modules own the mechanism and state. Click for full size. The editable source is [architecture.dot](architecture.dot).*
 
 This is the target modular architecture. It is a rulebook for where new code
 belongs, not a claim that the whole tree has already been moved. The current
@@ -37,8 +37,8 @@ would move or be split.
 
 ```text
 kernel/src/
-├── arch/                 boot, exceptions, mmu, ptable, gic, timer, uart, rtc
-├── memory/               mem, heap, frame_alloc, zeroize, wipe, amnesia
+├── arch/                 boot, exceptions, mmu, ptable, gic, timer, uart, rtc, entropy, sync
+├── memory/               mem, heap, frame_alloc, zeroize, wipe, amnesia, persistence
 ├── crypto/               sha2, aes_gcm, crypto, bigint, x25519, ed25519,
 │                         ecdsa_p256, ecdsa_p384, rsa
 ├── trust/                x509, certchain, trust_store, public_roots
@@ -55,8 +55,9 @@ kernel/src/
 ```
 
 Platform modules own hardware: UART, GIC, timer, RTC, MMU registers, virtio
-MMIO. They expose narrow functions and types. Memory modules own frame and heap
-lifetime and the wipe/zeroize invariant. Crypto owns mechanisms and known-answer
+MMIO. They also own the hardware entropy source and the IRQ-masking spinlock. They
+expose narrow functions and types. Memory modules own frame and heap lifetime, the
+persistence guard and the wipe/zeroize invariant. Crypto owns mechanisms and known-answer
 tests only. Trust owns certificate parsing, time and chain policy. Exec owns
 tasks, roots and syscall context. Session owns capabilities and secret-use
 policy. Network owns packet parsing and a single connection's state. TLS owns
@@ -137,7 +138,7 @@ not to introduce a framework.
 
 ## Current size debt
 
-At v0.3.1 the largest hand-written files are `kernel/src/net.rs` (~2.5k lines),
+At v0.3.2 the largest hand-written files are `kernel/src/net.rs` (~2.5k lines),
 `kernel/src/tls.rs` (~1.2k), `kernel/src/x509.rs` (~1k), `proto.rs` (~0.8k),
 `sha2.rs` (~0.7k), `session.rs` (~0.6k), `certchain.rs` (~0.6k) and
 `shell.rs` (~0.6k). Generated `public_roots.rs` is data and is excluded from

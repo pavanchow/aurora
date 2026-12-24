@@ -17,7 +17,7 @@ Before editing, read:
 
 ```sh
 ./scripts/demo.sh                     # one-command QEMU tour
-cargo test --workspace                # 234 host tests
+cargo test --workspace                # 235 host tests
 ./scripts/boot-test.sh                # full QEMU gate, about 3 minutes
 cargo clippy -p aurora-logic -p aurora -- -D warnings
 (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings)

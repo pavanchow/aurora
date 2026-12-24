@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.2] - 2026-12-24
+
+Review follow-up and discoverability cleanup.
+
+- Fix the browser model so the vault table and secret count drop to zero when
+  the vault is wiped; label the architecture section and diagram as the target
+  layout, not the current tree, and redraw it vertically so it is readable.
+- Escape server-controlled certificate subject text on the console; add a
+  signed bundle gate where a task without CAP_MSG is denied, and host tests for
+  the W^X page-table descriptors. Totals are now 235 host tests and 156 QEMU
+  gate lines.
+- Fix stale version metadata, bundle help text, clippy target, release
+  prerequisite wording and the Code of Conduct reporting path.
+- Pin actions to immutable commits, narrow workflow permissions, validate the
+  release tag against the crate version, add a draft-first release checklist,
+  and include LICENSE in the release bundle.
+- Tighten README and Pages zeroization claims to the verified owned-region
+  scope; enable CodeQL default setup (Rust, Python, GitHub Actions), secret
+  scanning, push protection, Dependabot security updates; and use a curated
+  10-topic list on the repository.
+
 ## [0.3.1] - 2026-12-24
 
 Discoverability and documentation release. No kernel behavior changed.

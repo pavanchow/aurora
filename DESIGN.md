@@ -1,8 +1,9 @@
 # Aurora design
 
 Aurora is Tails for agents, a real aarch64 kernel that boots on the QEMU `virt`
-machine, runs entirely in RAM, encrypts its session secrets in memory, and scrubs
-everything to zero on shutdown or wipe. This document explains how it boots, how
+machine, runs entirely in RAM, encrypts its session secrets in memory, and zeroes
+the named session-owned regions on shutdown or wipe. It does not claim that all
+physical RAM, CPU state or device memory is zero. This document explains how it boots, how
 each subsystem works, how the amnesic model is enforced, and how the boot test
 proves the whole thing actually ran. The kernel is `no_std`, `no_main`, and uses
 no external crates. It uses only `core` and the built-in `alloc` crate behind a

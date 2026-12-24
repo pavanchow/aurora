@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/pavanchow/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pavanchow/aurora/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/pavanchow/aurora)](https://github.com/pavanchow/aurora/releases/latest) [![Hardening plan](https://img.shields.io/badge/hardening-plan-0d9488)](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md)
 
-Aurora is a from-scratch amnesic aarch64 operating system kernel in Rust for work you want to leave no trace of, a Tails-style leave-no-trace environment. It boots on ARM64, runs entirely in RAM, keeps its secrets encrypted while they sit in memory, and scrubs everything to zero the moment you are done. Nothing ever touches a disk, so when a session ends there is nothing left to find. It is a readable reference for bare-metal kernel components: MMU, scheduler, syscalls, EL0 isolation, a network stack, and a from-scratch TLS 1.3 client.
+Aurora is a from-scratch amnesic aarch64 operating system kernel in Rust for short-lived, RAM-only computational sessions. It boots on ARM64, runs entirely in RAM, keeps its vault secrets encrypted while they sit in memory, and has a measured zeroization path for a defined set of session-owned regions. The guarantee is scoped: the boot gate checks those regions, not every byte of physical RAM, CPU state, device memory, or a machine that leaves no forensic trace. It is a readable reference for bare-metal kernel components: MMU, scheduler, syscalls, EL0 isolation, a network stack, and a from-scratch TLS 1.3 client.
 
 **[Live demo](https://pavanchow.github.io/aurora/)** · MIT licensed · pure Rust, no_std, zero crates
 
@@ -16,7 +16,9 @@ It is a real kernel, not a simulation. Every line under `kernel/` is code the CP
 
 AI agents can start with [llms.txt](docs/llms.txt) or [AGENTS.md](AGENTS.md).
 
-![Aurora module architecture: domains composed by connectors](docs/architecture.svg)
+[![Target Aurora module architecture: domains composed by connectors](docs/architecture.svg)](docs/architecture.svg)
+
+*The architecture is a target, not a claim that the current flat tree is already split. Click the diagram for full size.*
 
 The module map, connector rules and migration order are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -28,13 +30,13 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency; `./scripts/boot-test.sh` runs the full 155-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 156-gate proof.
 
 ## Why it exists
 
-An agent often needs to do something sensitive and temporary. Handle a secret. Run an untrusted piece of code. Fetch something off the web, reason over it, and then forget the whole thing happened. On a normal machine that leaves traces everywhere, in swap, in logs, on disk, in RAM that outlives the process. Aurora is built so the honest answer to "what did this session leave behind" is nothing.
+An agent often needs to do something sensitive and temporary. Handle a secret. Run an untrusted piece of code. Fetch something off the web, reason over it, and then move on. On a normal machine that leaves traces in swap, logs, disk, and RAM that outlives the process. Aurora narrows the tail of a session to a set of memory regions it owns and measures.
 
-Secrets live encrypted in RAM. The session key exists only in registers and memory and is never written out. When the session ends, the key is the first thing zeroed, then every byte it protected. A stolen or imaged machine yields noise. That is the whole point, and it is built for untrusted or sensitive agent runs, secret handling, and throwaway compute.
+Secrets live encrypted in RAM. The session key exists in registers and memory and is never written out. When the session ends, the key is zeroed first, then the managed regions it protected. That is a narrower statement than "a stolen machine yields nothing": the [zeroization scope](#what-the-zeroization-proof-covers) names what the tests measure and what they do not. It is built for untrusted or sensitive agent runs, secret handling, and throwaway compute.
 
 ## What it can do
 
@@ -50,9 +52,11 @@ Secrets live encrypted in RAM. The session key exists only in registers and memo
 
 Under all of that sits a full aarch64 kernel: boot from EL2 down to EL1, a PL011 UART console, an exception vector table with ESR and FAR decode, an MMU with caches on, a bitmap physical frame allocator, a free-list heap, GICv2 with a 100 Hz generic timer, a preemptive round-robin scheduler with an assembly context switch, and SVC syscalls.
 
-## The one claim that matters
+## What the zeroization proof covers
 
-Everything rests on a single promise: a wipe really erases the session. So Aurora proves it on every build. The boot test starts a session, puts a distinctive secret in the vault and reads it back, scatters that secret across the frame pool and the heap, wipes, then scans the managed RAM, the heap and the free kernel stack and asserts the secret appears zero times. A separate shell-level probe types a secret, checks that it is present in command history, runs an ordinary `wipe`, then proves the byte pattern is absent from vault, frames, netbuf, heap, stacks and history. If that check ever failed, the build would fail.
+The verified claim is bounded. A wipe overwrites the session key, vault region, frame pool, network buffers, kernel heap, static command history, per-task kernel stacks, the exception stack except a live frame, and the free part of the main stack. The boot gate puts a distinctive secret in the vault, reads it back, scatters it across the frame pool and heap, wipes, then scans the managed RAM, heap and free kernel stack and requires zero occurrences. A separate shell-level probe runs an ordinary `wipe` and checks that a typed secret is absent from vault, frames, netbuf, heap, stacks and history. Either check fails the build.
+
+This is not a claim that every byte of physical DRAM, every cache line, device memory, CPU register or the live main-stack frame above SP is zero. The ordinary wipe runs on that stack and leaves its own live frame; the panic path uses a dedicated 32 KiB wipe stack and clears general registers, but neither path defeats a physical memory observer. The [honest limits](#honest-limits) spell out those boundaries. The boot gate and the [test record](TEST-RESULTS.md) are the evidence for the scope above, not for a broader promise.
 
 ## How it got hard to break
 
@@ -159,7 +163,7 @@ The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-
 
 ## Release artifacts
 
-Every GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
+Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
 
 ## Documentation
 
@@ -169,11 +173,12 @@ Every GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`
 - [Hardening plan](docs/HARDENING-PLAN.md) — implemented checks and open work
 - [Test results](TEST-RESULTS.md) — host totals and the boot-gate transcript
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
+- [Releasing](docs/RELEASING.md) — maintainer checklist for tagged artifacts
 - [AGENTS.md](AGENTS.md) — short guide for AI coding agents
 
 ## Test
 
-Two layers, both run in CI. The v0.3.1 records are **234 host tests passed, 0 failed** and **155 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.3.2 records are **235 host tests passed, 0 failed** and **156 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 

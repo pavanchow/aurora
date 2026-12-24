@@ -11,19 +11,33 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-artifacts-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
 
 jobs:
   package:
     name: Build and attach the bootable ELF
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-unknown-none-softfloat
+      - name: Install Rust and the bare-metal target
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-unknown-none-softfloat
+      - name: Verify tag matches kernel version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)
+          test "v$version" = "$TAG" || { echo "::error::tag $TAG does not match kernel version $version"; exit 1; }
       - name: Build the default release artifact
         run: ./scripts/package-release.sh
       - name: Attach artifacts

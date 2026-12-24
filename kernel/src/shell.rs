@@ -332,7 +332,7 @@ pub fn exec(line: &str) -> bool {
         "bundle" => {
             let rest = line.strip_prefix("bundle").unwrap_or("").trim();
             if rest.is_empty() {
-                println!("usage: bundle <64-byte-signature-hex> <code-hex> [data-hex|-]");
+                println!("usage: bundle <not-before-unix> <not-after-unix> <64-byte-signature-hex> <code-hex> [data-hex|-]");
             } else {
                 crate::bundle::shell_run(rest);
             }

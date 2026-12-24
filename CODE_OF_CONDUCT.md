@@ -10,12 +10,8 @@ Harassment, threats, doxxing, sexualized comments, and deliberate disruption
 are not welcome here. They apply to issues, pull requests, Discussions, and
 commit comments alike.
 
-If a thread gets heated, stop and come back to the technical point. If you
-believe someone has crossed the line, contact the maintainer privately through
-a [GitHub security advisory](https://github.com/pavanchow/aurora/security/advisories/new)
-if confidentiality matters, or by direct message otherwise. Include a link and
-what happened. The maintainer may edit, lock, or remove content and restrict
-participation.
+If a thread gets heated, stop. Come back to the technical point. If you believe
+someone has crossed the line, report the comment through GitHub's [Report abuse form](https://github.com/contact/report-abuse). If confidentiality matters, open a [GitHub security advisory](https://github.com/pavanchow/aurora/security/advisories/new) only to ask for a private channel; do not include conduct details there. Include a link and what happened. The maintainer may edit, lock, or remove content and restrict participation.
 
 This is intentionally shorter than the Contributor Covenant. We borrow its
 spirit and keep the same standard.
