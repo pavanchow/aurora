@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Exact compiler that built v0.4.3, pinned so later releases do not drift.
+  RUST_TOOLCHAIN: "1.101.0"
+
 concurrency:
   group: release-artifacts-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
@@ -29,11 +33,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
-      - name: Install Rust and the bare-metal target
+      - name: Install the pinned Rust and the bare-metal target
         run: |
-          rustup update stable
-          rustup default stable
-          rustup target add aarch64-unknown-none-softfloat
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+          rustup target add --toolchain "$RUST_TOOLCHAIN" aarch64-unknown-none-softfloat
+          rustc --version
+          cargo --version
       - name: Verify tag matches kernel version
         id: version
         env:

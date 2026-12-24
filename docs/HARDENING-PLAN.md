@@ -226,7 +226,7 @@ platform controls named above. The honest boundary is the measured one.
 - [ ] Build and attest draft release assets before first publication and stop
       `--clobber` on published assets.
 - [x] Make the container smoke job run the exact pushed image digest anonymously.
-- [ ] Pin the release workflow's Rust toolchain and record compiler identity.
+- [x] Pin the release workflow to Rust 1.101.0 and record rustc/cargo in the SBOM.
 - [x] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).
 - [x] Validate ICMP echo reply headers/checksums/id/seq/source and payload,
       and charge every received TCP frame to the receive budget.

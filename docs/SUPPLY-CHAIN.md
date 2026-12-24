@@ -36,9 +36,11 @@ The resulting components include the resolved Cargo packages for both
 metadata graphs, their versions, licences, descriptions, target kinds, manifest
 paths, available features and dependency relationships. The ELF and QEMU
 tarball are separate `type: "file"` components with their actual SHA-256
-digests and sizes. The root component records the release tag, kernel target
-and, when git is available, the source commit and whether tracked files were
-dirty. Release builds run from a clean tag.
+digests and sizes. The root component records the release tag, kernel target,
+the exact `rustc --version` and `cargo --version` used for the build, and, when
+git is available, the source commit and whether tracked files were dirty.
+Release builds run from a clean tag. The release workflow pins Rust 1.101.0,
+the compiler recorded in the v0.4.3 release log.
 
 The SBOM does not hash itself or `SHA256SUMS`: the SBOM's hash is written into
 `SHA256SUMS`, and a file cannot contain its own digest without a circular

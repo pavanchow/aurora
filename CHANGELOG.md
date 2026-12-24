@@ -8,6 +8,9 @@
 - Container CI now receives the build digest, needs the build job, anonymously
   pulls that exact published digest, checks its RepoDigests, and boots it. PRs
   still smoke a local candidate image.
+- Pin the release workflow to Rust 1.101.0 (the compiler in the v0.4.3 release
+  log) instead of moving `stable`, and record the exact rustc/cargo versions in
+  the SBOM root properties.
 
 ## [0.4.3] - 2026-12-24
 
