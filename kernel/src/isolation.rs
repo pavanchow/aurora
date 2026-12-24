@@ -423,7 +423,7 @@ const USER_SPIN_PROG: [u32; 16] = [
     0xAA1403E1, // mov x1, x20
     0xD2800008, // mov x8, #SYS_WRITE
     0xD4000001, // svc #0
-    0xD2A00215, // movz x21, #0x20, lsl #16 (0x200000 loops)
+    0xD2A08015, // movz x21, #0x400, lsl #16 (0x04000000 loops): spans a tick even on a fast host
     0xF10006B5, // subs x21, x21, #1
     0x54FFFFE1, // b.ne loop
     0xAA1303E0, // mov x0, x19

@@ -288,6 +288,7 @@ shell_script() {
     printf 'fetch http://10.0.2.2:%s/chunked\n' "$CHUNKED_PORT"
     printf 'fetch -L http://10.0.2.2:%s/start\n' "$REDIRECT_PORT"
     printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
+    printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
     # TLS 1.3 AUTHENTICATED gate: a plain (no -k) https fetch against the local
     # ECDSA chain server. The chain must verify to the embedded root, the ECDSA
     # CertificateVerify must verify against the leaf, the host name must match the

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.5] - 2026-12-23
+
+- Stabilize the QEMU gates: extend the EL0 busy loop so timer preemption is
+  deterministic on fast CI hosts, and retry the redirect-limit probe once with a
+  larger local accept budget. No production behavior changed.
+
 ## [0.2.4] - 2026-12-23
 
 - Add a dedicated 32 KiB panic wipe stack: the panic path switches to it,

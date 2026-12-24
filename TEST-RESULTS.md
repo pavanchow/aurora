@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.2.4** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.2.5** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -103,7 +103,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.2.4 is committed at
+The fresh full boot-test transcript for v0.2.5 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

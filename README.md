@@ -139,7 +139,7 @@ The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-
 
 ## Test
 
-Two layers, both run in CI. The v0.2.4 records are **234 host tests passed, 0 failed** and **156 boot-gate assertions passed, 0 missing, 0 bad**; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.2.5 records are **234 host tests passed, 0 failed** and **156 boot-gate assertions passed, 0 missing, 0 bad**; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 

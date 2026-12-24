@@ -1,23 +1,23 @@
 [1/3] building kernel (release, aarch64-unknown-none-softfloat)
-   Compiling aurora-kernel v0.2.4 (/Users/pavan/temp/aurora/kernel)
-    Finished `release` profile [optimized] target(s) in 5.63s
-[server] starting local HTTP server on 127.0.0.1:51386 serving collatz.txt
-[server] starting local TLS 1.3 server on 127.0.0.1:51387 (Ed25519, ChaCha20)
-[server] starting authenticated ECDSA chain server on 127.0.0.1:51388
-[server] starting untrusted-root server on 127.0.0.1:51389
-[server] starting broken-chain server on 127.0.0.1:51390
-[server] starting wrong-name server on 127.0.0.1:51391
-[server] starting AES-128-GCM TLS 1.3 server on 127.0.0.1:51392
-[server] starting P-384 ECDHE TLS 1.3 server on 127.0.0.1:51393
+   Compiling aurora-kernel v0.2.5 (/Users/pavan/temp/aurora/kernel)
+    Finished `release` profile [optimized] target(s) in 4.06s
+[server] starting local HTTP server on 127.0.0.1:51848 serving collatz.txt
+[server] starting local TLS 1.3 server on 127.0.0.1:51849 (Ed25519, ChaCha20)
+[server] starting authenticated ECDSA chain server on 127.0.0.1:51850
+[server] starting untrusted-root server on 127.0.0.1:51851
+[server] starting broken-chain server on 127.0.0.1:51852
+[server] starting wrong-name server on 127.0.0.1:51853
+[server] starting AES-128-GCM TLS 1.3 server on 127.0.0.1:51854
+[server] starting P-384 ECDHE TLS 1.3 server on 127.0.0.1:51855
 [2/3] booting in QEMU (timeout 60s)
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.2.4)
+  Aurora aarch64 kernel  (v0.2.5)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798088892
+[rtc] PL031 online, unix time 1798089989
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
 [frames] allocated 0x40806000 and 0x40807000, 8190 of 8192 free
@@ -42,18 +42,18 @@
 [task-B] step 5 (tick 3)
 [task-A] done
 [task-B] done
-[demo] both workers finished after 4 ticks
-[syscall] gettime -> 4 ticks
+[demo] both workers finished after 3 ticks
+[syscall] gettime -> 3 ticks
 [syscall] write ok
 [syscall] write returned 19
 
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: 3110b228c61d59191f6125f48d126067e4267ef93fc23db05045d8780ca6e46c427997eb1d6aefe9caf87a8bc5 (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: a18ce0f6025a1193fb1b5a5f5c4520095f2bd2b3ef421846903274359bead3a79060afd1e36afbb83a67c645bf (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 26572000 cycles (26572 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 21444000 cycles (21444 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
 [amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
@@ -136,7 +136,7 @@ aurora> session start
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> vault put api-key s3cr3t-token-value
-[vault] put 'api-key' -> 18 bytes ciphertext: 8bea75fbf19dddc9c99369665f9d77e44c8f (encrypted, RAM-only)
+[vault] put 'api-key' -> 18 bytes ciphertext: 9984f28d281a1668790fda018070a641344d (encrypted, RAM-only)
 aurora> vault get api-key
 [vault] get 'api-key' -> "s3cr3t-token-value" (decrypted)
 aurora> run hello
@@ -183,42 +183,57 @@ aurora> net aurora-agent-task-01
 [net] ARP reply: gateway is at 52:55:0a:00:02:02 (round trip ok)
 [net] ICMP echo reply received: "aurora-agent-tas" (payload match: true)
 [net] round trip complete: sent a task and received the result back
-aurora> fetch http://10.0.2.2:51386/collatz.txt
-[fetch] GET http://10.0.2.2:51386/collatz.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch http://10.0.2.2:51848/collatz.txt
+[fetch] GET http://10.0.2.2:51848/collatz.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch http://10.0.2.2:51394/chunked
-[fetch] GET http://10.0.2.2:51394/chunked -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch http://10.0.2.2:51856/chunked
+[fetch] GET http://10.0.2.2:51856/chunked -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 16 bytes
 [fetch] body: CHUNKED-OK-Zx9Q
 
-aurora> fetch -L http://10.0.2.2:51395/start
-[fetch] GET http://10.0.2.2:51395/start -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/next
-[fetch] GET http://10.0.2.2:51395/next -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/final
-[fetch] GET http://10.0.2.2:51395/final -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch -L http://10.0.2.2:51857/start
+[fetch] GET http://10.0.2.2:51857/start -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/next
+[fetch] GET http://10.0.2.2:51857/next -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/final
+[fetch] GET http://10.0.2.2:51857/final -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 17 bytes
 [fetch] body: REDIRECT-OK-Zx9Q
 
-aurora> fetch -L http://10.0.2.2:51395/loop
-[fetch] GET http://10.0.2.2:51395/loop -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/loop
-[fetch] GET http://10.0.2.2:51395/loop -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/loop
-[fetch] GET http://10.0.2.2:51395/loop -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/loop
-[fetch] GET http://10.0.2.2:51395/loop -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/loop
-[fetch] GET http://10.0.2.2:51395/loop -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect 302 -> http://10.0.2.2:51395/loop
-[fetch] GET http://10.0.2.2:51395/loop -> resolving 10.0.2.2 ... 10.0.2.2
-[fetch] redirect limit reached (5 redirects); not following http://10.0.2.2:51395/loop
+aurora> fetch -L http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect limit reached (5 redirects); not following http://10.0.2.2:51857/loop
 [fetch] HTTP status: 302, body 0 bytes
 [fetch] body:
-aurora> fetch https://10.0.2.2:51388/secure.txt
-[fetch] GET https://10.0.2.2:51388/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch -L http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:51857/loop
+[fetch] GET http://10.0.2.2:51857/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect limit reached (5 redirects); not following http://10.0.2.2:51857/loop
+[fetch] HTTP status: 302, body 0 bytes
+[fetch] body:
+aurora> fetch https://10.0.2.2:51850/secure.txt
+[fetch] GET https://10.0.2.2:51850/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -228,8 +243,8 @@ aurora> fetch https://10.0.2.2:51388/secure.txt
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch https://10.0.2.2:51392/secure.txt
-[fetch] GET https://10.0.2.2:51392/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch https://10.0.2.2:51854/secure.txt
+[fetch] GET https://10.0.2.2:51854/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_AES_128_GCM_SHA256 (0x1301)
 [tls] key exchange group: x25519 (0x001d)
@@ -239,8 +254,8 @@ aurora> fetch https://10.0.2.2:51392/secure.txt
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch https://10.0.2.2:51393/secure.txt
-[fetch] GET https://10.0.2.2:51393/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch https://10.0.2.2:51855/secure.txt
+[fetch] GET https://10.0.2.2:51855/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: secp384r1 (0x0018)
@@ -250,8 +265,8 @@ aurora> fetch https://10.0.2.2:51393/secure.txt
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> tlsinfo https://10.0.2.2:51388/secure.txt
-[tlsinfo] handshaking with 10.0.2.2:51388 ... 10.0.2.2
+aurora> tlsinfo https://10.0.2.2:51850/secure.txt
+[tlsinfo] handshaking with 10.0.2.2:51850 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -259,36 +274,36 @@ aurora> tlsinfo https://10.0.2.2:51388/secure.txt
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [tlsinfo] handshake ok, server answered HTTP 200
-aurora> fetch https://10.0.2.2:51389/secure.txt
-[fetch] GET https://10.0.2.2:51389/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch https://10.0.2.2:51851/secure.txt
+[fetch] GET https://10.0.2.2:51851/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: no path to an embedded trusted root
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 1
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 201
 [compute] done, scratch scrubbed
-aurora> fetch https://10.0.2.2:51390/secure.txt
-[fetch] GET https://10.0.2.2:51390/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch https://10.0.2.2:51852/secure.txt
+[fetch] GET https://10.0.2.2:51852/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: a chain signature did not verify
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 2
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 202
 [compute] done, scratch scrubbed
-aurora> fetch https://10.0.2.2:51391/secure.txt
-[fetch] GET https://10.0.2.2:51391/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch https://10.0.2.2:51853/secure.txt
+[fetch] GET https://10.0.2.2:51853/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: host name does not match certificate
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 3
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 203
 [compute] done, scratch scrubbed
-aurora> fetch-with api-key https://10.0.2.2:51396/broker
+aurora> fetch-with api-key https://10.0.2.2:51858/broker
 [broker] denied: no matching secret-use grant for this host and port
-aurora> vault grant api-key 10.0.2.2:51396
-[broker] granted 'api-key' for https://10.0.2.2:51396
-aurora> fetch-with api-key https://10.0.2.2:51396/broker
-[broker] GET https://10.0.2.2:51396/broker with api-key (value hidden) -> resolving ... 10.0.2.2
+aurora> vault grant api-key 10.0.2.2:51858
+[broker] granted 'api-key' for https://10.0.2.2:51858
+aurora> fetch-with api-key https://10.0.2.2:51858/broker
+[broker] GET https://10.0.2.2:51858/broker with api-key (value hidden) -> resolving ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -300,7 +315,7 @@ aurora> fetch-with api-key https://10.0.2.2:51396/broker
 
 aurora> vault revoke api-key
 [broker] revoked 'api-key'
-aurora> fetch-with api-key https://10.0.2.2:51396/broker
+aurora> fetch-with api-key https://10.0.2.2:51858/broker
 [broker] denied: no matching secret-use grant for this host and port
 aurora> bundle 6be4827631c62073c77c59a5f6def959700260cda4d0adb6728428686493ac211b1a2af0f881c237f768157e5c048a2554fb67f3911d299cbd6e676ccc4ef30f f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] signature verified; EL0 task 1 started (code 60B, data 33B, aspace 0)
@@ -311,8 +326,8 @@ aurora> bundle 00e4827631c62073c77c59a5f6def959700260cda4d0adb6728428686493ac211
 [bundle] rejected: signature did not verify
 aurora> bundle 6be4827631c62073c77c59a5f6def959700260cda4d0adb6728428686493ac211b1a2af0f881c237f768157e5c048a2554fb67f3911d299cbd6e676ccc4ef30f f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] rejected: this exact signed bundle was already used
-aurora> fetch -k https://10.0.2.2:51387/secure.txt
-[fetch] GET https://10.0.2.2:51387/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+aurora> fetch -k https://10.0.2.2:51849/secure.txt
+[fetch] GET https://10.0.2.2:51849/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -334,7 +349,7 @@ aurora> fetch https://example.com/
 [fetch] body: <!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content="width=device-width,initial-scale=1"><title>Example Domain</title><style>html{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}</style></head><body><p>This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.</p><script src=/s.js></script></body></html>
 
 aurora> fetch https://google.com/
-[fetch] GET https://google.com:443/ -> resolving google.com ... 142.251.211.174
+[fetch] GET https://google.com:443/ -> resolving google.com ... 142.250.217.14
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -13729,10 +13744,10 @@ aurora> compute 10 + 7
 [compute] running 7 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 17
 [compute] done, scratch scrubbed
-aurora> netamnesia http://10.0.2.2:51386/collatz.txt
+aurora> netamnesia http://10.0.2.2:51848/collatz.txt
 [netamnesia] === proving fetched network bytes do not survive a wipe ===
-[netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 3 time(s) in the network buffers before wipe
-[wipe] scrubbed 41282560 bytes (key+vault+frames+net+heap+stack) in 20708000 cycles (20708 us at 1000000000 Hz), caches flushed
+[netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 4 time(s) in the network buffers before wipe
+[wipe] scrubbed 41282560 bytes (key+vault+frames+net+heap+stack) in 19518000 cycles (19518 us at 1000000000 Hz), caches flushed
 [netamnesia] post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers
 [netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone
 aurora> session start
@@ -13740,14 +13755,14 @@ aurora> session start
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> cap net
 [cap] granted 0b10000, session caps now 0b11111
-aurora> netamnesia -k https://10.0.2.2:51387/secure.txt
+aurora> netamnesia -k https://10.0.2.2:51849/secure.txt
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
 [net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [netamnesia] === proving fetched network bytes do not survive a wipe ===
 [netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region
 [netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 2 time(s) in the network buffers before wipe
-[wipe] scrubbed 41282560 bytes (key+vault+frames+net+heap+stack) in 20606000 cycles (20606 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41282560 bytes (key+vault+frames+net+heap+stack) in 18531000 cycles (18531 us at 1000000000 Hz), caches flushed
 [netamnesia] post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers
 [netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone
 aurora> session start
@@ -13762,7 +13777,7 @@ aurora> netamnesia http://example.com/
 [netamnesia] === proving fetched network bytes do not survive a wipe ===
 [netamnesia] FAIL: fetch returned no response
 aurora> wipe
-[wipe] scrubbed 41281472 bytes (key+vault+frames+net+heap+stack) in 20673000 cycles (20673 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281472 bytes (key+vault+frames+net+heap+stack) in 18149000 cycles (18149 us at 1000000000 Hz), caches flushed
 aurora> session start
 [session] started id=4 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
@@ -13771,7 +13786,7 @@ Zx9Q-SECRET-WIPE-7f3a9c
 aurora> residue 5a7839512d5345435245542d574950452d376633613963
 [residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 estack=0 task_stacks=0 history=1 total=1
 aurora> wipe
-[wipe] scrubbed 41281472 bytes (key+vault+frames+net+heap+stack) in 21517000 cycles (21517 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281472 bytes (key+vault+frames+net+heap+stack) in 18243000 cycles (18243 us at 1000000000 Hz), caches flushed
 aurora> residue 5a7839512d5345435245542d574950452d376633613963
 [residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 estack=0 task_stacks=0 history=0 total=0
 aurora> session start
@@ -13781,15 +13796,15 @@ aurora> compute 11 + 33
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 44
 [compute] done, scratch scrubbed
-aurora> fetch http://10.0.2.2:51386/scoped.txt
-[net] denied: no network capability for 10.0.2.2:51386 (try 'cap net' or 'cap net host 10.0.2.2)
-aurora> cap net host 10.0.2.2:51386
-[netcap] granted fetch to 10.0.2.2:51386
-aurora> fetch http://10.0.2.2:51386/scoped.txt
+aurora> fetch http://10.0.2.2:51848/scoped.txt
+[net] denied: no network capability for 10.0.2.2:51848 (try 'cap net' or 'cap net host 10.0.2.2)
+aurora> cap net host 10.0.2.2:51848
+[netcap] granted fetch to 10.0.2.2:51848
+aurora> fetch http://10.0.2.2:51848/scoped.txt
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
 [net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
-[fetch] GET http://10.0.2.2:51386/scoped.txt -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] GET http://10.0.2.2:51848/scoped.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 19 bytes
 [fetch] body: SCOPED-NET-OK-Q8v3
 
@@ -13797,15 +13812,15 @@ aurora> fetch http://10.0.2.2:1/scoped.txt
 [net] denied: no network capability for 10.0.2.2:1 (try 'cap net' or 'cap net host 10.0.2.2)
 aurora> cap revoke net
 [cap] revoked 0b10000, session caps now 0b01111
-aurora> fetch http://10.0.2.2:51386/scoped.txt
-[net] denied: no network capability for 10.0.2.2:51386 (try 'cap net' or 'cap net host 10.0.2.2)
+aurora> fetch http://10.0.2.2:51848/scoped.txt
+[net] denied: no network capability for 10.0.2.2:51848 (try 'cap net' or 'cap net host 10.0.2.2)
 aurora> ps
   ID  STATE
   *0  running
   (1 tasks, 1 runnable)
   session: id=5 active=true
 aurora> uptime
-  up 6030 ms  (603 timer ticks at 100 Hz)
+  up 5460 ms  (546 timer ticks at 100 Hz)
 aurora> mem
   heap:   24 / 4194304 bytes used  (4194280 free)
   frames: 8192 / 8192 free (4 KiB each)
@@ -13814,7 +13829,7 @@ aurora> echo hello from aurora
 hello from aurora
 aurora> exit
 [shutdown] powering off (exit code 0)
-[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 21915000 cycles (21915 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 18226000 cycles (18226 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
 QEMU exit code: 0
 [3/3] asserting boot markers
@@ -13953,11 +13968,11 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.2.4)
+  Aurora aarch64 kernel  (v0.2.5)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798088902
+[rtc] PL031 online, unix time 1798089997
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
 [frames] allocated 0x40806000 and 0x40807000, 8190 of 8192 free
@@ -13977,11 +13992,11 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 [task-B] step 3 (tick 2)
 [task-A] step 3 (tick 2)
 [task-B] step 4 (tick 2)
-[task-A] step 4 (tick 3)
-[task-A] step 5 (tick 3)
+[task-A] step 4 (tick 2)
 [task-B] step 5 (tick 3)
-[task-A] done
 [task-B] done
+[task-A] step 5 (tick 3)
+[task-A] done
 [demo] both workers finished after 3 ticks
 [syscall] gettime -> 3 ticks
 [syscall] write ok
@@ -13990,10 +14005,10 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: 9c409004fbc07d82d3a664864c7d5e7257c2392e2869b7b4c07816b163f6760fc2d113280b499ab4e3fc427cee (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 265005227e048ed699ee0de1e9c22982b63d74c68945946f0f78706c1ab4c6f4e23cfa033175bc63bfaa18c196 (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 24069000 cycles (24069 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 19334000 cycles (19334 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
 [amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
@@ -14055,7 +14070,7 @@ aurora> faulttest
 [wipe] scrubbed 41286848 bytes (forced, lock-free: key+vault+frames+net+heap+stack+history), caches flushed
 [fault] post-scrub sentinel scan: secret plaintext appears 0 times in session RAM
 *** halted ***
-qemu-system-aarch64: terminating on signal 15 from pid 94998 (<unknown process>)
+qemu-system-aarch64: terminating on signal 15 from pid 99182 (<unknown process>)
 ----------------------------------------------------------------
   ok   fault-gate raised a fatal fault
   ok   fault-gate planted a sentinel
@@ -14070,11 +14085,11 @@ qemu-system-aarch64: terminating on signal 15 from pid 94998 (<unknown process>)
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.2.4)
+  Aurora aarch64 kernel  (v0.2.5)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798088927
+[rtc] PL031 online, unix time 1798090022
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
 [frames] allocated 0x40806000 and 0x40807000, 8190 of 8192 free
@@ -14094,11 +14109,11 @@ qemu-system-aarch64: terminating on signal 15 from pid 94998 (<unknown process>)
 [task-B] step 3 (tick 2)
 [task-A] step 3 (tick 2)
 [task-B] step 4 (tick 2)
-[task-A] step 4 (tick 3)
-[task-A] step 5 (tick 3)
+[task-A] step 4 (tick 2)
 [task-B] step 5 (tick 3)
-[task-A] done
 [task-B] done
+[task-A] step 5 (tick 3)
+[task-A] done
 [demo] both workers finished after 3 ticks
 [syscall] gettime -> 3 ticks
 [syscall] write ok
@@ -14107,10 +14122,10 @@ qemu-system-aarch64: terminating on signal 15 from pid 94998 (<unknown process>)
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: ed21cca692a9b1f0faff0b9d1d7a2b4063d66d4412517130fd1287ee74b43e222f8a8068b7cc1d22ed8ad99be3 (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 3b95c662854ba5c06c46baf9ff7326e27c7753ac9745d7d798d7624d6e4f422a9b13f3501369cc9d4611c0fd7a (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 20798000 cycles (20798 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 19995000 cycles (19995 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
 [amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
@@ -14163,11 +14178,11 @@ aurora> session start
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> cap net
 [cap] granted 0b10000, session caps now 0b11111
-aurora> fetch -k https://10.0.2.2:51445/x
+aurora> fetch -k https://10.0.2.2:51904/x
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
 [net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
-[fetch] GET https://10.0.2.2:51445/x -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] GET https://10.0.2.2:51904/x -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] handshake exceeded record/byte budget
 [fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)
 aurora> compute 7 + 7
@@ -14176,7 +14191,7 @@ aurora> compute 7 + 7
 [compute] done, scratch scrubbed
 aurora> exit
 [shutdown] powering off (exit code 0)
-[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 20407000 cycles (20407 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 18311000 cycles (18311 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
   ok   ccs-gate hit the handshake budget
   ok   ccs-gate shell alive after flood
@@ -14186,11 +14201,11 @@ aurora> exit
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.2.4)
+  Aurora aarch64 kernel  (v0.2.5)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798088927
+[rtc] PL031 online, unix time 1798090023
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
 [frames] allocated 0x40806000 and 0x40807000, 8190 of 8192 free
@@ -14210,11 +14225,11 @@ aurora> exit
 [task-B] step 3 (tick 2)
 [task-A] step 3 (tick 2)
 [task-B] step 4 (tick 2)
-[task-A] step 4 (tick 3)
-[task-A] step 5 (tick 3)
+[task-A] step 4 (tick 2)
 [task-B] step 5 (tick 3)
-[task-A] done
 [task-B] done
+[task-A] step 5 (tick 3)
+[task-A] done
 [demo] both workers finished after 3 ticks
 [syscall] gettime -> 3 ticks
 [syscall] write ok
@@ -14223,10 +14238,10 @@ aurora> exit
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: 7d9efe9a1f937f5f72422a5c5785591e845d779614bb4ff0f979cca482a2865fb8c3a64428976905166b17538f (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: bb217b26169a0f7f507d02b3e082f32684d6f0a08b388d8c79833e01234ad6df5ba46ba543e7bed6608f0a8e9b (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 21674000 cycles (21674 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 19151000 cycles (19151 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
 [amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
@@ -14279,11 +14294,11 @@ aurora> session start
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> cap net
 [cap] granted 0b10000, session caps now 0b11111
-aurora> fetch -k https://10.0.2.2:51449/x
+aurora> fetch -k https://10.0.2.2:51923/x
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
 [net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
-[fetch] GET https://10.0.2.2:51449/x -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] GET https://10.0.2.2:51923/x -> resolving 10.0.2.2 ... 10.0.2.2
 [net] receive deadline exceeded (connection too slow)
 [fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)
 aurora> compute 7 + 7
@@ -14292,7 +14307,7 @@ aurora> compute 7 + 7
 [compute] done, scratch scrubbed
 aurora> exit
 [shutdown] powering off (exit code 0)
-[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 22407000 cycles (22407 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 18346000 cycles (18346 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
 [dribble-gate] elapsed 16s (a 75s+ hang would be killed at the 45s watchdog)
   ok   dribble-gate hit the receive deadline
@@ -14303,11 +14318,11 @@ aurora> exit
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.2.4)
+  Aurora aarch64 kernel  (v0.2.5)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798088943
+[rtc] PL031 online, unix time 1798090039
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
 [frames] allocated 0x40806000 and 0x40807000, 8190 of 8192 free
@@ -14326,24 +14341,24 @@ aurora> exit
 [task-B] step 2 (tick 2)
 [task-B] step 3 (tick 2)
 [task-A] step 3 (tick 2)
-[task-B] step 4 (tick 3)
+[task-B] step 4 (tick 2)
+[task-A] step 4 (tick 2)
 [task-B] step 5 (tick 3)
-[task-A] step 4 (tick 3)
 [task-B] done
 [task-A] step 5 (tick 3)
 [task-A] done
-[demo] both workers finished after 4 ticks
-[syscall] gettime -> 4 ticks
+[demo] both workers finished after 3 ticks
+[syscall] gettime -> 3 ticks
 [syscall] write ok
 [syscall] write returned 19
 
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: f021461c9a97accb3a535feeae38d60eda89f4d7c5c39826437bdd14930cfb7565a19f0d0a1a4652ac7f43d4eb (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 1eb9507741b0b86408f2d8ca53f56b9b4f70ec53695dd8e67b991c091f7280e13bb609dc7c6f6e71c712abc84d (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 23046000 cycles (23046 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 19081000 cycles (19081 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
 [amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
@@ -14396,8 +14411,8 @@ aurora> session start
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> cap net
 [cap] granted 0b10000, session caps now 0b11111
-aurora> resolve blackhole.aurora.test 10.0.2.2 51453
-[dns] resolving blackhole.aurora.test via 10.0.2.2:51453 ... [net] virtio-net at 0xa003e00 (mmio version 2)
+aurora> resolve blackhole.aurora.test 10.0.2.2 51948
+[dns] resolving blackhole.aurora.test via 10.0.2.2:51948 ... [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
 [net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [dns] no response within deadline
@@ -14408,7 +14423,7 @@ aurora> compute 7 + 7
 [compute] done, scratch scrubbed
 aurora> exit
 [shutdown] powering off (exit code 0)
-[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 23797000 cycles (23797 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 18109000 cycles (18109 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
 [dns-gate] elapsed 4s (an unbounded resolver would be killed at the 30s watchdog)
   ok   dns-gate hit the receive deadline
@@ -14456,9 +14471,9 @@ aurora> mem
   durable writes: 0 (RAM-only, 1 attempt(s) refused)
 aurora> exit
 [shutdown] powering off (exit code 0)
-[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 26514000 cycles (26514 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 41281376 bytes (key+vault+frames+net+heap+stack) in 24528000 cycles (24528 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
-[history-gate] elapsed 152s (an unbounded history would OOM before finishing)
+[history-gate] elapsed 143s (an unbounded history would OOM before finishing)
   ok   history-gate shell alive after flood
   ok   history-gate compute answers post-flood
   ok   history-gate clean shutdown
