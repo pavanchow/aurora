@@ -23,6 +23,8 @@
   it does not change the hardware-support status.
 - Fix a fuzz-found out-of-bounds read in the new DNS question-name validator
   with a regression case and corpus seed; the protocol target then ran 3.3M clean.
+- Add a nightly `Fuzz targets compile` CI job so API drift cannot break the
+  fuzz targets until the next weekly run.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.
