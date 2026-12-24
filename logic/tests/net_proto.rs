@@ -55,6 +55,9 @@ fn dns_query_encoding_is_correct() {
     // Question labels: 7 example 3 com 0, then qtype=1 qclass=1.
     let q = b"\x07example\x03com\x00\x00\x01\x00\x01";
     assert_eq!(&out[12..n], q);
+    // Empty labels are not silently collapsed by the encoder.
+    assert!(build_dns_query(0x1234, "a..b", &mut out).is_none());
+    assert!(build_dns_query(0x1234, "", &mut out).is_none());
 }
 
 #[test]
