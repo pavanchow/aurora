@@ -9,7 +9,7 @@ hardware claim.
 
 | Area | Result |
 | --- | --- |
-| Hardware entropy | Reviewed RNDR, RNG200, the timer fallback and every caller. No new exploitable defect found. TLS's fallback rejection is sticky. The RNG200 path is still not validated on working silicon and no RNDR health testing beyond the architectural failure flag exists. |
+| Hardware entropy | Reviewed RNDR, RNG200, the timer fallback and every caller. No new exploitable defect found. TLS's fallback rejection is sticky. RNG200 has since run on physical Pi silicon; its failure/health state machine now has host simulated tests, but no physical fault injection or RNDR health testing beyond the architectural flag exists. |
 | Board-specific memory mapping | Fixed: on the Pi 4, 0xC0000000-0xFBFFFFFF is RAM but was mapped Device. Split the top 1 GiB block. Low/RAM/W^X mapping otherwise rechecked. |
 | Diagnostic memory | Fixed: the new bootlog mirror captured vault plaintext in an unwiped window. It now stops before the interactive shell; the hidden vault prompt avoids the old echoed inline form. |
 | Hardware zeroization | Fixed: the vault key, session metadata and history are in .bss but their cache lines were never cleaned after zeroing. Both wipe paths now clean the whole BSS after scrubbing. |
@@ -138,11 +138,11 @@ hardware claim.
   publishes an asset-free draft and lets CI build/attest into it; no local
   asset is uploaded. It still needs review while performing the next release.
 
-Hardware entropy quality and physical-memory guarantees remain open: the RNDR
-path has no statistical health test beyond the architectural failure flag, and
-RNG200 has now run on physical Pi silicon but still needs independent failure
-handling/health testing. A physical Pi boot exists now (see BOARD-PORT.md);
-independently checked full-RAM physical sanitization remains open.
+Hardware entropy quality still has limits: the RNDR path has no statistical
+health test beyond the architectural failure flag. RNG200 now has a host-tested
+failure state machine and duplicate-word health check, but no physical silicon
+fault injection. A physical Pi boot exists (see BOARD-PORT.md); an immediate
+physical post-wipe full-RAM oracle and power-cut testing remain open.
 
 
 ## Verification after the fixes

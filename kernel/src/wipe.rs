@@ -214,6 +214,8 @@ pub fn wipe() -> WipeReport {
     // the heap/frame/vault ranges. They were zeroed with volatile stores; clean
     // those cache lines as well so the old bytes cannot remain in RAM.
     let (bs, be) = mem::bss_region_range();
+    #[cfg(feature = "raspi4-rng200")]
+    crate::rng200::on_wipe();
     clean_invalidate(bs, be);
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
@@ -318,6 +320,8 @@ pub extern "C" fn wipe_forced() -> usize {
 
     crate::mmu::invalidate_icache_all();
     let (bs, be) = mem::bss_region_range();
+    #[cfg(feature = "raspi4-rng200")]
+    crate::rng200::on_wipe();
     clean_invalidate(bs, be);
     GENERATION.fetch_add(1, Ordering::SeqCst);
     let bytes = key_bytes

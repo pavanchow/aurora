@@ -39,6 +39,12 @@ pub mod x509;
 #[path = "../../kernel/src/trust_store.rs"]
 pub mod trust_store;
 
+// Included only for its host-testable generic state machine; the MMIO wrapper is
+// cfg-gated out when `test` is enabled, so the host crate still has no hardware access.
+#[cfg(test)]
+#[path = "../../kernel/src/rng200.rs"]
+mod rng200;
+
 #[path = "../../kernel/src/public_roots.rs"]
 mod public_roots;
 

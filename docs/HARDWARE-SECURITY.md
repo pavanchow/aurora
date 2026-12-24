@@ -117,6 +117,18 @@ over all 8,442,081,280 bytes of System RAM found no sentinel (positive control
 found matches); this is not an immediate post-wipe oracle, and physical
 power-cut testing remains open.
 
+The RNG200 failure state machine is now host-tested through a simulated register
+interface (10 tests: success, master-fail and NIST-fail bits, FIFO starvation,
+partial-fill zeroing, duplicate word, duplicate across calls, fail bits with a
+non-empty FIFO, fail after the final word, and wipe history). A hardware
+fail bit, FIFO timeout or repeated 32-bit word latches the source unavailable and
+zeroes the destination, so no partial hardware fill is used. Fail bits are now
+checked before every accepted word and again after the final word; the previous
+word-based health state is scrubbed on both wipe paths. An independent read-only
+review caught the initial fail-bit gap. The physical Pi run with this check still
+selected RNG200 for both session keys and exited 0. This is simulated fault
+injection, not physical silicon fault injection.
+
 ## SMP
 
 The current kernel parks secondary cores and is single-core by construction. SMP
