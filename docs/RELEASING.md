@@ -1,9 +1,10 @@
 # Releasing Aurora
 
-Releases are treated as immutable once published. Land work through a pull request
-from `dev` to `main`; do not commit directly to `main`. Run the checks first. Do
-not upload locally built assets to a public release: publish an asset-free draft,
-then let the release workflow build, attest and attach before announcement.
+Releases are immutable once published, and the repository-level GitHub
+immutable-releases setting is enabled. Land work through a pull request from
+`dev` to `main`; do not commit directly to `main`. Never publish an asset-free
+release: assets can only be added to a draft, so the release workflow builds,
+attests and uploads first and publishes last.
 
 1. Set the same version in `kernel/Cargo.toml`, `logic/Cargo.toml`,
    `sim/Cargo.toml`, the lockfiles, `docs/index.html`, `TEST-RESULTS.md`,
@@ -14,30 +15,36 @@ then let the release workflow build, attest and attach before announcement.
    merge it. Wait for the main CI run and Pages deploy to pass.
 4. Optional: run `./scripts/package-release.sh` locally as a build smoke check.
    Never upload those bytes; they were not built by the attested workflow.
-   Create a **draft** release with no assets and publish only after its notes are
-   final:
+   Create a **draft** release — not published — from the target commit. Do not
+   publish it yet:
 
    ```sh
    version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)
    gh release create "v$version" --draft --target "$(git rev-parse HEAD)" \
      --title "Aurora v$version — Short name" --notes-file CHANGELOG.md
-   gh release edit "v$version" --draft=false
    ```
 
-5. The `Release artifacts` workflow now triggers on the published, asset-free
-   release. It rebuilds the default kernel, attests the five files with GitHub
-   OIDC, and uploads them. Wait for that workflow and the tag CI. Do not upload
-   locally built files while it runs. If it fails, fix the workflow and rerun
-   `gh workflow run release.yml --ref "v$version" -f tag="v$version"`; do not
-   publish or upload unattested replacements.
+5. Dispatch the `Release artifacts` workflow **from the target tag**. It requires
+   an existing draft, rebuilds the default kernel, attests the five files with
+   GitHub OIDC, uploads them to the draft, verifies the exact asset set, and only
+   then publishes the release. Do not upload locally built files. If it fails,
+   fix the workflow and rerun the same dispatch; the draft stays writable:
+
+   ```sh
+   gh workflow run release.yml --ref "v$version" -f tag="v$version"
+   ```
+
+   The workflow no longer listens for `release: published`: with immutable
+   releases enabled, an already published release rejects asset uploads.
 6. Verify the downloaded assets with the recipe in `SUPPLY-CHAIN.md`, including
-   `--source-ref "refs/tags/$version"`, before announcing the release. An empty
-   public release briefly has no assets; that is preferable to unattested bytes.
+   `--source-ref "refs/tags/$version"`, before announcing the release. Wait for
+   the workflow and tag CI. A draft with no assets is preferable to unattested
+   bytes.
 
 The `Release artifacts` workflow checks out the tag, checks that the tag equals
-the version in `kernel/Cargo.toml`, builds, attests and uploads the five files.
-Wait for it and the tag CI before announcing. The Pages deploy is triggered by
-the main push.
+the version in `kernel/Cargo.toml`, requires a draft release, builds, attests,
+uploads and verifies the five files, then publishes. Wait for it and the tag CI
+before announcing. The Pages deploy is triggered by the main push.
 
 Older releases stay available. Do not move a published tag; add a changelog
 entry and a new version instead.

@@ -1,12 +1,10 @@
 name: Release artifacts
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to attach assets to"
+        description: "Draft release tag to build, attest, upload and publish"
         required: true
         type: string
 
@@ -48,6 +46,17 @@ jobs:
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)
           test "v$version" = "$TAG" || { echo "::error::tag $TAG does not match kernel version $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Require an existing draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          test "$draft" = "true" || {
+            echo "::error::release $TAG must be a draft before immutable release assets can be uploaded"
+            exit 1
+          }
       - name: Build the default release artifact
         run: ./scripts/package-release.sh
       - name: Recover the SBOM generator for a tag that predates it
@@ -76,12 +85,13 @@ jobs:
             dist/aurora-v${{ steps.version.outputs.version }}-qemu-aarch64.tar.gz
             dist/aurora-v${{ steps.version.outputs.version }}-raspi4b-selftest.img
             dist/aurora-v${{ steps.version.outputs.version }}-sbom.cdx.json
-      - name: Attach artifacts
+      - name: Attach artifacts to the draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           gh release upload "$TAG" \
             dist/SHA256SUMS \
             "dist/aurora-kernel-v${VERSION}-aarch64.elf" \
@@ -89,3 +99,26 @@ jobs:
             "dist/aurora-v${VERSION}-raspi4b-selftest.img" \
             "dist/aurora-v${VERSION}-sbom.cdx.json" \
             --clobber
+      - name: Verify the draft has exactly the five release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          actual=$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)
+          expected=$(printf '%s\n' \
+            SHA256SUMS \
+            "aurora-kernel-v${VERSION}-aarch64.elf" \
+            "aurora-v${VERSION}-qemu-aarch64.tar.gz" \
+            "aurora-v${VERSION}-raspi4b-selftest.img" \
+            "aurora-v${VERSION}-sbom.cdx.json" | sort)
+          test "$actual" = "$expected" || {
+            echo "::error::draft asset set is not the expected five files"
+            exit 1
+          }
+      - name: Publish the immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release edit "$TAG" --draft=false

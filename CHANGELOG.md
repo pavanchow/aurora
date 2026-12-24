@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+Repository immutable releases enabled. Because immutable releases reject asset
+uploads after publication, the release workflow is now dispatched from the tag,
+requires a draft, builds/attests/uploads all five files, verifies the exact asset
+set, and publishes last. Releases published before this change are not
+retroactively immutable.
+
 Container provenance follow-up: add a GitHub-OIDC SLSA provenance attestation
 for the pushed container digest (pushed to GHCR alongside buildx provenance and
 SBOM); document `gh attestation verify oci://...`.
