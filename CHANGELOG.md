@@ -25,6 +25,8 @@
   with a regression case and corpus seed; the protocol target then ran 3.3M clean.
 - Add a nightly `Fuzz targets compile` CI job so API drift cannot break the
   fuzz targets until the next weekly run.
+- Record physical Raspberry Pi 4B reconnaissance (RNG200 present, no RTC or
+  IOMMU, PL011 owned by Bluetooth, secure boot unprovisioned) in BOARD-PORT.md.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.

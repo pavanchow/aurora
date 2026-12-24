@@ -162,7 +162,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | SMMU/IOMMU DMA confinement | not implemented; QEMU proof cannot show it |
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
 | Remote attestation | not implemented; needs hardware root of trust |
-| Real-board bring-up | experimental QEMU raspi4b target (`raspi4` feature, smoke test); no silicon run |
+| Real-board bring-up | experimental QEMU raspi4b target; physical Pi 4B connected for reconnaissance, no Aurora silicon boot |
 | SMP | not implemented; secondary cores parked |
 | Post-quantum hybrid key exchange | not implemented |
 
