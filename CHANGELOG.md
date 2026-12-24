@@ -33,6 +33,11 @@
 - Add a lab-only Pi reserved-memory window plus reader module so QEMU-free
   real-board logging survives a warm reboot without a serial adapter; tested
   persistence across reboot.
+- Add `raspi4-bootlog` (UART mirror into the reserved Pi window with per-line
+  cache flush), `raspi4-selftest` (no-UART command sequence), `raspi4-reboot`
+  (real BCM2711 watchdog restart), and an experimental `raspi4-early-watchdog`
+  stage-marker path; the QEMU headless selftest runs in CI. Physical Aurora
+  bring-up is still incomplete and not claimed.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.

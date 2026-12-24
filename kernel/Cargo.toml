@@ -20,6 +20,16 @@ test-anchors = []
 raspi4 = []
 # Real BCM2711 RNG200. QEMU raspi4b does not map this device.
 raspi4-rng200 = ["raspi4"]
+# Mirror the UART output into the DT-reserved 0x50000000 window for headless boot logs.
+raspi4-bootlog = ["raspi4"]
+# Run the raspi4 smoke command sequence without UART input, then reset.
+raspi4-selftest = ["raspi4"]
+# Real BCM2711 PM watchdog restart (instead of QEMU's halt-style PM shutdown).
+raspi4-reboot = ["raspi4"]
+# Arm the BCM2711 PM watchdog in early boot (real board only).
+raspi4-early-watchdog = ["raspi4"]
+# Real-Pi aggregate: RNG200 + reserved log window + automatic selftest/exit.
+raspi4-hw-selftest = ["raspi4-rng200", "raspi4-bootlog", "raspi4-selftest", "raspi4-reboot", "raspi4-early-watchdog"]
 
 [profile.dev]
 panic = "abort"
