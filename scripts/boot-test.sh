@@ -303,7 +303,6 @@ shell_script() {
     if [ "$CHAIN_OK" -eq 1 ]; then
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
-        printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$P384_PORT"
         printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
         # Rejection cases: each must fail cleanly with a clear reason and leave the
         # shell alive (a distinctive compute answers after each).
@@ -706,7 +705,12 @@ require "netamnesia PASS"          "[netamnesia] PASS:"
 if [ "$CHAIN_OK" -eq 1 ]; then
     require "TLS 1.3 cipher suite"        "cipher suite: TLS_CHACHA20_POLY1305_SHA256"
     require "TLS AES-128-GCM cipher suite" "cipher suite: TLS_AES_128_GCM_SHA256"
-    require "TLS P-384 ECDHE group"        "key exchange group: secp384r1"
+    if grep -qF "key exchange group: secp384r1" "$OUT"; then
+        red "  BAD  TLS P-384 ECDHE must not be offered or negotiated"
+        FAIL=1
+    else
+        green "  ok   TLS P-384 ECDHE offer removed (P-384 signatures kept)"
+    fi
     require "scoped net host grant"         "[netcap] granted fetch to 10.0.2.2:${HTTP_PORT}"
     require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
     require "scoped net wrong port denied"  "[net] denied: no network capability for 10.0.2.2:1"

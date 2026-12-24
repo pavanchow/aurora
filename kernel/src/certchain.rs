@@ -332,16 +332,19 @@ pub fn split_certs<'a>(msg: &'a [u8], out: &mut [&'a [u8]]) -> Option<(usize, bo
     let end = 4usize.checked_add(body_len)?;
     let body = msg.get(4..end)?;
     let mut p = 0usize;
-    // certificate_request_context: 1-byte length + bytes.
+    // Server Certificate: certificate_request_context must be empty (RFC 8446).
     let ctx_len = *body.get(p)? as usize;
-    p += 1 + ctx_len;
+    if ctx_len != 0 {
+        return None;
+    }
+    p += 1;
     // certificate_list: 3-byte length.
     let list_len = ((*body.get(p)? as usize) << 16)
         | ((*body.get(p + 1)? as usize) << 8)
         | *body.get(p + 2)? as usize;
     p += 3;
     let list_end = p.checked_add(list_len)?;
-    if list_end > body.len() {
+    if list_end != body.len() {
         return None;
     }
     let mut count = 0usize;
@@ -362,12 +365,18 @@ pub fn split_certs<'a>(msg: &'a [u8], out: &mut [&'a [u8]]) -> Option<(usize, bo
         }
         count += 1;
         p = cend;
-        // per-entry extensions: 2-byte length + bytes.
+        // per-entry extensions: 2-byte length + bytes, and every byte must be consumed.
         if p + 2 > list_end {
-            break;
+            return None;
         }
         let ext_len = ((body[p] as usize) << 8) | body[p + 1] as usize;
+        if p + 2 + ext_len > list_end {
+            return None;
+        }
         p += 2 + ext_len;
+    }
+    if p != list_end {
+        return None;
     }
     Some((core::cmp::min(count, out.len()), overflow))
 }
@@ -672,4 +681,43 @@ mod tests {
             Err(ChainError::UntrustedRoot)
         );
     }
+
+    fn cert_message(ctx: &[u8], certs: &[&[u8]], trailing: &[u8], with_ext: bool) -> Vec<u8> {
+        let mut list = Vec::new();
+        for der in certs {
+            let n = der.len();
+            list.extend_from_slice(&[(n >> 16) as u8, (n >> 8) as u8, n as u8]);
+            list.extend_from_slice(der);
+            if with_ext {
+                list.extend_from_slice(&[0, 0]);
+            }
+        }
+        let mut body = vec![ctx.len() as u8];
+        body.extend_from_slice(ctx);
+        let n = list.len();
+        body.extend_from_slice(&[(n >> 16) as u8, (n >> 8) as u8, n as u8]);
+        body.extend_from_slice(&list);
+        body.extend_from_slice(trailing);
+        let mut msg = vec![crate::tls::HS_CERTIFICATE, 0, 0, 0];
+        let n = body.len();
+        msg[1] = (n >> 16) as u8;
+        msg[2] = (n >> 8) as u8;
+        msg[3] = n as u8;
+        msg.extend_from_slice(&body);
+        msg
+    }
+
+    #[test]
+    fn certificate_message_framing_is_exact() {
+        let good = cert_message(&[], &[LEAF], &[], true);
+        let mut out = [&[][..]; MAX_CHAIN];
+        assert_eq!(split_certs(&good, &mut out), Some((1, false)));
+        let nonempty_ctx = cert_message(&[9], &[LEAF], &[], true);
+        assert!(split_certs(&nonempty_ctx, &mut out).is_none());
+        let trailing = cert_message(&[], &[LEAF], &[0], true);
+        assert!(split_certs(&trailing, &mut out).is_none());
+        let missing_ext = cert_message(&[], &[LEAF], &[], false);
+        assert!(split_certs(&missing_ext, &mut out).is_none());
+    }
+
 }

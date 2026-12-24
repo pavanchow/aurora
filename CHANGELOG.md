@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+Cryptographic review follow-up: withdraw secp384r1 ECDHE (variable-time scalar)
+while keeping P-384 signature verification; cap ECDSA DER integer sizes; reject
+oversized CertificateVerify signatures and malformed Certificate framing; check
+the RSA-PSS leading octet for modBits≡1 mod 8; tokenize vault-put history
+redaction; zero the request buffer on overflow. 259 host tests.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:

@@ -7,11 +7,11 @@
 //! point (X/Z^2, Y/Z^3) so the double-and-add scalar multiply needs only one
 //! modular inversion at the very end, not one per step.
 //!
-//! Only what TLS 1.3 server authentication needs is here: verify an (r, s)
-//! signature against a public-key point and a message digest. There is no
-//! signing, no key generation, and no secret-dependent branching requirement
-//! (verification is all public data). It is checked on the host against the RFC
-//! 6979 P-384/SHA-384 deterministic-signature known answers.
+//! ECDSA P-384 verification is public-data work and is the path TLS still uses.
+//! The `ecdh_public`/`ecdh_shared` helpers below are NOT offered in TLS: they use
+//! the variable-time `jac_mul` and must not be used with a secret scalar until a
+//! constant-time replacement is reviewed and enabled. Verification is checked on
+//! the host against RFC 6979 P-384/SHA-384 deterministic-signature vectors.
 
 use crate::bigint::{self, Big};
 
@@ -335,7 +335,12 @@ fn parse_der_sig(der: &[u8]) -> Option<(&[u8], &[u8])> {
     if t_s != 0x02 || r_len + s_len != body.len() {
         return None;
     }
-    Some((der_positive_int(r)?, der_positive_int(s)?))
+    let r = der_positive_int(r)?;
+    let s = der_positive_int(s)?;
+    if r.len() > 48 || s.len() > 48 {
+        return None;
+    }
+    Some((r, s))
 }
 
 /// Strict DER positive INTEGER: no sign bit, no redundant leading zero, and a
@@ -408,6 +413,11 @@ mod tests {
         let mut trailing = sig.clone();
         trailing.push(0);
         assert!(!verify_der(&point, &digest, &trailing), "trailing DER bytes must be rejected");
+        let mut oversized = vec![0x30, 0x36, 0x02, 0x31];
+        oversized.extend_from_slice(&[0x7f; 49]);
+        oversized.extend_from_slice(&[0x02, 0x01, 0x01]);
+        assert!(parse_der_sig(&oversized).is_none(), "oversized r must not be truncated to 48 bytes");
+        assert!(!verify_der(&point, &digest, &oversized));
     }
 
     #[test]

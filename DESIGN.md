@@ -605,7 +605,7 @@ over TLS, confirms the decrypted sentinel is present in the network region, wipe
 and asserts the sentinel is gone.
 
 Honest limits: TLS 1.3 only with no TLS 1.2 fallback, two cipher suites and
-two key-exchange groups (x25519 and P-384 ECDHE), one connection at a time, no session resumption or 0-RTT
+one key-exchange group (x25519; P-384 ECDHE was withdrawn after review), one connection at a time, no session resumption or 0-RTT
 (tickets received after the handshake are ignored), and the certificate-validation
 scope described above.
 
@@ -812,7 +812,7 @@ shell continues; it still does not scrub the live kernel stack frames it is runn
 on or CPU registers. The kernel remains single-core with secondary cores parked.
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
 P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256
-and TLS_AES_128_GCM_SHA256 with x25519 or secp384r1 ECDHE; there is no revocation
+and TLS_AES_128_GCM_SHA256 with x25519 (P-384 is signature-only); there is no revocation
 check and no TLS 1.2 fallback. Its real RTC date check
 uses a 32-bit PL031 counter that wraps in 2106. `docs/HARDENING-PLAN.md` separates
 what is landed from the remaining work.

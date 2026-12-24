@@ -257,7 +257,12 @@ fn parse_der_sig(der: &[u8]) -> Option<(&[u8], &[u8])> {
     if t_s != 0x02 || r_len + s_len != body.len() {
         return None;
     }
-    Some((der_positive_int(r)?, der_positive_int(s)?))
+    let r = der_positive_int(r)?;
+    let s = der_positive_int(s)?;
+    if r.len() > 32 || s.len() > 32 {
+        return None;
+    }
+    Some((r, s))
 }
 
 /// Strict DER positive INTEGER: no sign bit, no redundant leading zero, and a
@@ -381,5 +386,10 @@ mod tests {
         let mut trailing = der.clone();
         trailing.push(0);
         assert!(!verify_der(&pubkey(), &e, &trailing), "trailing DER bytes must be rejected");
+        let mut oversized = vec![0x30, 0x26, 0x02, 0x21];
+        oversized.extend_from_slice(&[0x7f; 33]);
+        oversized.extend_from_slice(&[0x02, 0x01, 0x01]);
+        assert!(parse_der_sig(&oversized).is_none(), "oversized r must not be truncated to 32 bytes");
+        assert!(!verify_der(&pubkey(), &e, &oversized));
     }
 }

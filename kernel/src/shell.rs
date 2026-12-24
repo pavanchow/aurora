@@ -377,7 +377,7 @@ pub fn run() -> ! {
         // Never keep a typed vault secret in the recallable command history.
         // (It is still on the host operator's terminal, which is outside the
         // machine's wipe boundary.) Other commands are recorded normally.
-        if line.trim_start().starts_with("vault put ") {
+        if crate::history::is_vault_put_inline(&line) {
             HISTORY.lock().remember("vault put <redacted>");
         } else {
             HISTORY.lock().remember(&line);
