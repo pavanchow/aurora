@@ -335,10 +335,36 @@ pub fn shutdown() -> ! {
     }
 }
 
-/// BCM2711 poweroff: select the "halt" reset partition (0x555), then request a
-/// full reset through PM_RSTC. QEMU's bcm2835_powermgt turns that request into a
+/// Real BCM2711 reboot: arm the PM watchdog and request a full reset. This is
+/// the same sequence as Linux's bcm2835 watchdog restart. It returns the board
+/// to the firmware, where the one-shot tryboot flag is already cleared.
+#[cfg(all(feature = "raspi4", feature = "raspi4-reboot"))]
+pub fn shutdown() -> ! {
+    const PM_BASE: usize = 0xfe10_0000;
+    const PM_RSTC: usize = 0x1c;
+    const PM_WDOG: usize = 0x24;
+    const PM_PASSWORD: u32 = 0x5a00_0000;
+    const PM_RSTC_WRCFG_CLR: u32 = 0xffff_ffcf;
+    const PM_RSTC_WRCFG_FULL_RESET: u32 = 0x20;
+    #[cfg(feature = "raspi4-bootlog")]
+    crate::bootlog::flush();
+    unsafe {
+        core::ptr::write_volatile((PM_BASE + PM_WDOG) as *mut u32, PM_PASSWORD | 10);
+        let mut val = core::ptr::read_volatile((PM_BASE + PM_RSTC) as *const u32);
+        val &= PM_RSTC_WRCFG_CLR;
+        val |= PM_PASSWORD | PM_RSTC_WRCFG_FULL_RESET;
+        core::ptr::write_volatile((PM_BASE + PM_RSTC) as *mut u32, val);
+    }
+    loop {
+        unsafe { core::arch::asm!("wfe", options(nostack)) }
+    }
+}
+
+/// BCM2711 QEMU shutdown: select the "halt" reset partition (0x555), then request
+/// a full reset through PM_RSTC. QEMU's bcm2835_powermgt turns that request into a
 /// guest shutdown when PM_RSTS is 0x555, which is how its raspi4b machine exits.
-#[cfg(feature = "raspi4")]
+/// Real boards use the `raspi4-reboot` path above.
+#[cfg(all(feature = "raspi4", not(feature = "raspi4-reboot")))]
 pub fn shutdown() -> ! {
     const PM_BASE: usize = 0xfe10_0000;
     const PM_RSTC: usize = 0x1c;
@@ -346,6 +372,8 @@ pub fn shutdown() -> ! {
     const PM_PASSWORD: u32 = 0x5a00_0000;
     const PM_RSTC_WRCFG_FULL_RESET: u32 = 0x20;
     const PM_RSTS_POWEROFF: u32 = 0x555;
+    #[cfg(feature = "raspi4-bootlog")]
+    crate::bootlog::flush();
     unsafe {
         core::ptr::write_volatile(
             (PM_BASE + PM_RSTS) as *mut u32,

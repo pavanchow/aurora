@@ -69,3 +69,8 @@ jobs:
         run: python3 examples/ai-agent/test_aurora_agent.py
       - name: QEMU raspi4b board smoke (experimental)
         run: ./scripts/boot-test-raspi4.sh
+      - name: QEMU raspi4b headless bootlog selftest (experimental)
+        env:
+          RASPI4_FEATURES: raspi4-bootlog,raspi4-selftest
+          RASPI4_SELFTEST: "1"
+        run: ./scripts/boot-test-raspi4.sh

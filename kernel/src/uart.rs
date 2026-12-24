@@ -8,6 +8,10 @@
 use core::fmt::{self, Write};
 
 use crate::sync::SpinLock;
+#[cfg(feature = "raspi4-bootlog")]
+use core::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "raspi4-bootlog")]
+static TX_WEDGED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(feature = "raspi4")]
 const UART0_BASE: usize = 0xfe20_1000;
@@ -59,9 +63,34 @@ impl Uart {
         }
     }
 
+    #[cfg(not(feature = "raspi4-bootlog"))]
     pub fn put(&self, c: u8) {
         unsafe {
             while self.reg(FR).read_volatile() & FR_TXFF != 0 {
+                core::hint::spin_loop();
+            }
+            self.reg(DR).write_volatile(c as u32);
+        }
+    }
+
+    /// Headless Pi path: record the byte first, then make the UART write bounded.
+    /// A PL011 left unclocked by firmware would otherwise block the first banner
+    /// byte and hide all evidence. After one timeout the UART is disabled for
+    /// the rest of the boot and every byte still reaches the RAM log.
+    #[cfg(feature = "raspi4-bootlog")]
+    pub fn put(&self, c: u8) {
+        crate::bootlog::put(c);
+        if TX_WEDGED.load(Ordering::Relaxed) {
+            return;
+        }
+        unsafe {
+            let mut spins = 0u32;
+            while self.reg(FR).read_volatile() & FR_TXFF != 0 {
+                spins += 1;
+                if spins > 100_000 {
+                    TX_WEDGED.store(true, Ordering::Relaxed);
+                    return;
+                }
                 core::hint::spin_loop();
             }
             self.reg(DR).write_volatile(c as u32);

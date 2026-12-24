@@ -8,6 +8,7 @@
 
 #![no_std]
 #![no_main]
+#![cfg_attr(feature = "raspi4-selftest", allow(dead_code))]
 
 extern crate alloc;
 
@@ -17,6 +18,8 @@ mod aspace;
 mod bigint;
 mod boot;
 mod broker;
+#[cfg(feature = "raspi4-bootlog")]
+mod bootlog;
 mod bundle;
 mod certchain;
 mod crypto;
@@ -68,6 +71,9 @@ const WORKER_STEPS: usize = 6;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
+    // Initialize the RAM log before the UART: a firmware-left PL011 can block.
+    #[cfg(feature = "raspi4-bootlog")]
+    bootlog::init();
     uart::init();
     banner();
 
@@ -147,8 +153,35 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Hand off to the interactive shell. In headless boot tests, commands are
     // piped in over the UART and the `exit` command powers the machine off.
-    println!("\n[shell] interactive console ready. Type 'help'.");
-    shell::run();
+    #[cfg(not(feature = "raspi4-selftest"))]
+    {
+        println!("\n[shell] interactive console ready. Type 'help'.");
+        shell::run();
+    }
+    #[cfg(feature = "raspi4-selftest")]
+    {
+        println!("\n[raspi4-selftest] running built-in command sequence");
+        run_raspi4_selftest();
+    }
+}
+
+/// Drive the same commands as the QEMU raspi4 smoke test without UART input.
+/// The final normal syscall exit path wipes session RAM and resets the board.
+#[cfg(feature = "raspi4-selftest")]
+fn run_raspi4_selftest() -> ! {
+    for line in [
+        "help",
+        "session start",
+        "compute 40 + 2",
+        "vault put r4-key raspi4-smoke-secret",
+        "vault get r4-key",
+        "wipe",
+        "uptime",
+    ] {
+        shell::exec(line);
+    }
+    let _ = shell::exec("exit");
+    syscall::sys_exit(0);
 }
 
 fn banner() {

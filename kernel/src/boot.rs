@@ -13,6 +13,12 @@ _start:
     and     x0, x0, #0xff
     cbnz    x0, .Lpark
 
+    mov     w3, #0x41
+    bl      arm_probe
+    // On the real BCM2711 this arms a 15 s PM watchdog before touching
+    // anything that can hang. It is a no-op stub in every other build.
+    bl      arm_early_watchdog
+
     // Which exception level did QEMU drop us in? QEMU's raspi4 model
     // starts at EL3; set up the non-secure state and drop to EL2 first.
     mrs     x0, CurrentEL
@@ -30,6 +36,8 @@ _start:
     eret
 
 .Lcheck_el2:
+    mov     w3, #0x42
+    bl      arm_probe
     mrs     x0, CurrentEL
     lsr     x0, x0, #2
     cmp     x0, #2
@@ -59,6 +67,8 @@ _start:
     eret
 
 .Lin_el1:
+    mov     w3, #0x43
+    bl      arm_probe
     // Allow FP/SIMD at EL1 only (CPACR_EL1.FPEN = 0b01). The kernel's Rust code
     // can use FP registers, but an EL0 task attempting FP/SIMD traps (EC 0x07)
     // and is killed rather than leaking unsaved vector state across tasks.
@@ -74,6 +84,8 @@ _start:
     // Set up the boot stack.
     ldr     x0, =__stack_top
     mov     sp, x0
+    mov     w3, #0x44
+    bl      arm_probe
 
     // Zero the BSS.
     ldr     x0, =__bss_start
@@ -84,11 +96,55 @@ _start:
     str     xzr, [x0], #8
     b       .Lbss
 .Lbss_done:
+    mov     w3, #0x45
+    bl      arm_probe
 
+    mov     w3, #0x46
+    bl      arm_probe
     bl      kernel_main
 
 .Lpark:
     wfe
     b       .Lpark
+"#
+);
+
+
+// Real-board early watchdog. 20 s in PM_WDOG ticks, then a full reset. The
+// one-shot tryboot flag is already cleared, so a failed boot returns to the
+// normal Linux config and its text. Must not use the stack; callable very early.
+#[cfg(feature = "raspi4-early-watchdog")]
+global_asm!(
+    r#"
+.global arm_probe
+arm_probe:
+    ldr     x4, =0x50000000
+    strb    w3, [x4]
+    ret
+
+.global arm_early_watchdog
+arm_early_watchdog:
+    ldr     x0, =0xfe100000
+    ldr     w1, =0x5a0f0000       // PM_PASSWORD | (15 s << 16)
+    str     w1, [x0, #0x24]       // PM_WDOG
+    ldr     w1, [x0, #0x1c]       // PM_RSTC
+    bic     w1, w1, #0x30         // clear WRCFG
+    ldr     w2, =0x5a000020       // PM_PASSWORD | full reset
+    orr     w1, w1, w2
+    str     w1, [x0, #0x1c]
+    ret
+"#
+);
+
+#[cfg(not(feature = "raspi4-early-watchdog"))]
+global_asm!(
+    r#"
+.global arm_probe
+arm_probe:
+    ret
+
+.global arm_early_watchdog
+arm_early_watchdog:
+    ret
 "#
 );
