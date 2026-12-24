@@ -26,7 +26,12 @@ The first commands look like this:
     aurora> compute 40 + 2
       -> 42
 
-`vault put api-key s3cr3t`, `vault get api-key`, and `exit` work from there.
+Use `vault put api-key` and enter the value at the hidden prompt;
+`vault get api-key`, and `exit` work from there. Do not use the legacy inline
+`vault put key value` form for a real secret: the line editor echoes the value
+before execution, and Docker's default json-file log driver can retain it. For a
+strict no-host-log setup, add `--log-driver=none`. The startup demo's fixed test
+secret is public, not user data.
 The `exit` command scrubs RAM-only state and powers the virtual machine off,
 which ends the container. In a TTY you can also leave QEMU with `Ctrl-A` then
 `X` (without the guest-side wipe); `Ctrl-A` then `H` shows QEMU's own help.

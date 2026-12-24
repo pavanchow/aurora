@@ -208,3 +208,26 @@ platform controls named above. The honest boundary is the measured one.
       bytes from EL0 SYS_WRITE.
 - [x] Add a host-side QEMU QMP full declared-RAM canary scan
       (`scripts/physical-memory-test.py`); still QEMU-only, not a hardware claim.
+
+
+### v0.4.1 follow-up audit
+
+- [x] Clean the secret-bearing BSS cache lines after zeroing, not just the
+      heap/frame/vault/stack ranges.
+- [x] Stop the diagnostic bootlog before the interactive shell and use a hidden
+      `vault put` prompt so plaintext cannot persist in host/container logs.
+- [x] Split the Pi 4's top 1 GiB into RAM and Device segments instead of mapping
+      960 MiB of RAM as Device.
+- [x] Reject small-order Ed25519 A/R points, enforce a 2048-bit RSA floor, make
+      ECDSA DER and TLS handshake lengths strict, and reject unsolicited TLS
+      extensions.
+- [x] Require a strict HTTP/1.0 or HTTP/1.1 status line, a single bare `chunked` TE coding, and
+      a DNS answer owner bound to the question or CNAME target.
+- [ ] Build and attest draft release assets before first publication and stop
+      `--clobber` on published assets.
+- [ ] Make the container smoke job run the exact pushed image digest.
+- [ ] Pin the release workflow's Rust toolchain and record compiler identity.
+- [ ] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).
+- [ ] Validate ICMP echo reply headers/checksums/id/seq/source, and charge every
+      received byte to the TCP receive budget.
+- [ ] Normalise or reject empty DNS labels consistently in build and validate.

@@ -47,6 +47,11 @@ fn parse_pubkey(der: &[u8]) -> Option<(Big, Big, usize)> {
     let n_mag = if n_bytes.first() == Some(&0x00) { &n_bytes[1..] } else { n_bytes };
     let n = bigint::from_be_bytes(n_mag);
     let e = bigint::from_be_bytes(e_bytes);
+    // Reject legacy/weak RSA keys (and n=0, which would underflow the PSS
+    // emBits = modBits - 1 calculation). A 2048-bit floor is the TLS policy.
+    if n.bit_len() < 2048 {
+        return None;
+    }
     // RSA public exponents are odd and at least 3; e=1 would make the
     // signature check the identity. Bound attacker-controlled exponent work:
     // 64 bits is far above normal RSA exponents (typically 65537).
@@ -324,13 +329,15 @@ mod tests {
 
     #[test]
     fn rsa_exponent_bound() {
-        let modulus = [0x81u8; 128];
+        let modulus = [0x81u8; 256]; // 2048-bit modulus (minimum accepted)
         let e65537 = [0x01, 0x00, 0x01];
         let key = rsa_der(&modulus, &e65537);
         let (_, e, k) = parse_pubkey(&key).expect("e = 65537 must parse");
         assert_eq!(e.cmp(&bigint::from_u64(65537)), core::cmp::Ordering::Equal);
         assert_eq!(k, modulus.len());
 
+        assert!(parse_pubkey(&rsa_der(&[0x81u8; 248], &[0x01, 0x00, 0x01])).is_none(), "modulus below 2048 bits");
+        assert!(parse_pubkey(&rsa_der(&[], &[0x01, 0x00, 0x01])).is_none(), "zero modulus");
         assert!(parse_pubkey(&rsa_der(&modulus, &[0x00])).is_none());
         assert!(parse_pubkey(&rsa_der(&modulus, &[0x01])).is_none(), "e=1 is identity");
         assert!(parse_pubkey(&rsa_der(&modulus, &[0x02])).is_none(), "even e is invalid");

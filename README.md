@@ -128,7 +128,8 @@ session start
 compute 40 + 2
 cap net
 resolve example.com
-vault put api-key s3cr3t
+vault put api-key
+# enter the value at the hidden prompt; the inline value form is echoed
 vault get api-key
 wipe
 ```
@@ -147,7 +148,7 @@ Start a session, do some math in the sandbox, grant the network, resolve a name,
 | `session start`     | start a fresh agent session with a new key          |
 | `run <task> [arg]`  | run a bounded native workload, e.g. `run sum 1000` (a huge or bad arg returns at once, never hangs) |
 | `compute <expr>`    | run a Kindling program (bare `compute` for multi-line, end with `.`) |
-| `vault put <k> <v>` | encrypt a secret into the in-RAM vault              |
+| `vault put <k>` | encrypt a secret (value read without echo; inline `<v>` is test-only) |
 | `vault get <k>`     | decrypt and read a secret back                       |
 | `vault list`        | list stored secret names (values stay encrypted)    |
 | `vault grant <k> <host[:port]>` | bind this vault key to one HTTPS destination for `fetch-with` |

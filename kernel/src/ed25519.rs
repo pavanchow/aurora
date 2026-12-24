@@ -460,6 +460,15 @@ fn big_sub_assign(a: &mut [u64; 5], b: &[u64; 5]) {
     }
 }
 
+/// A point in the curve's 8-torsion subgroup satisfies [8]P = identity. The
+/// cofactorless verification equation can be satisfied by an identity/small-
+/// order public key for every message, so reject such keys (and R) outright.
+fn point_is_small_order(p: &Point, d2: &Fe) -> bool {
+    let mut eight = [0u8; 32];
+    eight[0] = 8;
+    point_encode(&scalar_mul(&eight, p, d2)) == point_encode(&point_identity())
+}
+
 pub fn verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool {
     let mut s = [0u8; 32];
     s.copy_from_slice(&signature[32..64]);
@@ -481,6 +490,9 @@ pub fn verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bo
         Some(p) => p,
         None => return false,
     };
+    if point_is_small_order(&a_point, &d2) || point_is_small_order(&r_point, &d2) {
+        return false;
+    }
 
     // k = SHA512(R || A || M) mod L, hashed incrementally to avoid allocation.
     let mut hasher = crate::sha2::Sha512::new();
@@ -570,4 +582,21 @@ mod tests {
         let msg = [0xaf, 0x82u8];
         assert!(verify(&pk, &msg, &sig));
     }
+    #[test]
+    fn identity_public_key_universal_forgery_is_rejected() {
+        // A = identity, R = base point, S = 1 satisfies [S]B == R + [k]A for all
+        // messages under the cofactorless equation. The small-order guard must
+        // reject it before the equation is evaluated.
+        let mut identity = [0u8; 32];
+        identity[0] = 1;
+        let mut base = [0x66u8; 32];
+        base[0] = 0x58;
+        let mut forged = [0u8; 64];
+        forged[..32].copy_from_slice(&base);
+        forged[32] = 1;
+        for message in [&b"hello"[..], &b"world"[..], &b"any transcript"[..]] {
+            assert!(!verify(&identity, message, &forged));
+        }
+    }
+
 }

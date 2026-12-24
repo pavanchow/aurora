@@ -96,8 +96,8 @@ fn dns_response_cname_then_a_record() {
         0x01, // question www.abc A IN
         0xc0, 0x0c, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x10, 0x00, 0x02, 0xc0,
         0x10, // answer1 CNAME rdlen=2 -> pointer 0xC010
-        0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x10, 0x00, 0x04, 1, 2, 3,
-        4, // answer2 A -> 1.2.3.4
+        0xc0, 0x10, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x10, 0x00, 0x04, 1, 2, 3,
+        4, // answer2 A owner = the CNAME target "abc" -> 1.2.3.4
     ];
     assert_eq!(
         parse_dns_response(&msg, 0xabcd, "www.abc"),
@@ -114,6 +114,12 @@ fn dns_response_question_must_match() {
     assert_eq!(parse_dns_response(&msg, 0x1234, "example.com"), DnsResult::Ipv4([93, 184, 216, 34]));
     assert_eq!(parse_dns_response(&msg, 0x1234, "EXAMPLE.COM"), DnsResult::Ipv4([93, 184, 216, 34]));
     assert_eq!(parse_dns_response(&msg, 0x1234, "example.org"), DnsResult::Invalid);
+    // The answer owner must match the question (not just have an A/IN record).
+    let mut bad_owner = msg.clone();
+    let ans_off = 12 + 17; // header + example.com question wire
+    bad_owner[ans_off] = 0xc0;
+    bad_owner[ans_off + 1] = 0x14; // pointer to "com", not example.com
+    assert_eq!(parse_dns_response(&bad_owner, 0x1234, "example.com"), DnsResult::Invalid);
     // A QTYPE/QCLASS mismatch is not the A/IN question that was sent.
     let mut bad = msg.clone();
     bad[26] = 0; // QTYPE 0 instead of A
@@ -206,6 +212,17 @@ fn http_response_parsing() {
 
     // Not HTTP at all.
     assert!(parse_http_response(b"garbage").is_none());
+
+    // A missing status-line space cannot borrow one from a header or the body.
+    for bad in [
+        &b"HTTP/1.1\r\nContent-Length: 7\r\n\r\n 200 OK"[..],
+        &b"HTTP/1.1 200OK\r\n\r\n"[..],
+        &b"HTTP/1.0\r\n\r\n200 OK"[..],
+    ] {
+        assert!(parse_http_response(bad).is_none());
+    }
+    // A bare CR in the reason phrase is invalid.
+    assert!(parse_http_response(b"HTTP/1.1 200 O\rK\r\n\r\n").is_none());
 }
 
 #[test]
@@ -321,9 +338,19 @@ fn lf_terminated_head_cannot_be_extended_by_crlfcrlf_in_the_body() {
 
 #[test]
 fn http_chunked_transfer_is_detected_and_decoded_in_place() {
-    let resp = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, Chunked\r\n\r\n";
+    let resp = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
     assert_eq!(parse_http_response(resp).unwrap().1, resp.len());
     assert!(is_chunked_transfer(resp, resp.len()));
+    // Other codings are unsupported; comma lists and non-final chunked must fail.
+    for bad in [
+        &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, Chunked\r\n\r\n"[..],
+        &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, gzip\r\n\r\n"[..],
+        &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked;x\r\n\r\n"[..],
+        &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: identity\r\n\r\n"[..],
+    ] {
+        assert!(!is_chunked_transfer(bad, bad.len()));
+        assert!(!validate_http_headers(bad, bad.len()));
+    }
     let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nHELLO";
     assert!(!is_chunked_transfer(plain, plain.len() - 5));
 

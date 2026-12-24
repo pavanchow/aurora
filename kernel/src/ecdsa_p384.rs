@@ -323,27 +323,34 @@ pub fn ecdh_shared(private_key: &[u8], peer_point: &[u8]) -> Option<[u8; 48]> {
 /// Parse `SEQUENCE { r INTEGER, s INTEGER }`, returning the raw big-endian
 /// magnitude bytes of r and s (leading 0x00 sign padding stripped). Never panics.
 fn parse_der_sig(der: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (tag, body, _) = read_tlv(der)?;
-    if tag != 0x30 {
+    let (tag, body, outer_len) = read_tlv(der)?;
+    if tag != 0x30 || outer_len != der.len() {
         return None;
     }
     let (t_r, r, r_len) = read_tlv(body)?;
     if t_r != 0x02 {
         return None;
     }
-    let (t_s, s, _) = read_tlv(body.get(r_len..)?)?;
-    if t_s != 0x02 {
+    let (t_s, s, s_len) = read_tlv(body.get(r_len..)?)?;
+    if t_s != 0x02 || r_len + s_len != body.len() {
         return None;
     }
-    Some((strip_sign(r), strip_sign(s)))
+    Some((der_positive_int(r)?, der_positive_int(s)?))
 }
 
-fn strip_sign(b: &[u8]) -> &[u8] {
-    if b.first() == Some(&0x00) && b.len() > 1 {
-        &b[1..]
-    } else {
-        b
+/// Strict DER positive INTEGER: no sign bit, no redundant leading zero, and a
+/// leading zero only where the following byte would otherwise look negative.
+fn der_positive_int(b: &[u8]) -> Option<&[u8]> {
+    if b.is_empty() || b[0] & 0x80 != 0 {
+        return None;
     }
+    if b.len() > 1 && b[0] == 0 {
+        if b[1] & 0x80 == 0 {
+            return None;
+        }
+        return Some(&b[1..]);
+    }
+    Some(b)
 }
 
 /// Read one definite-length DER TLV. Returns (tag, content, total_consumed).
@@ -398,6 +405,9 @@ mod tests {
         badsig[20] ^= 1;
         assert!(!verify_der(&point, &digest, &badsig));
         assert!(!verify_der(&point[..96], &digest, &sig));
+        let mut trailing = sig.clone();
+        trailing.push(0);
+        assert!(!verify_der(&point, &digest, &trailing), "trailing DER bytes must be rejected");
     }
 
     #[test]

@@ -112,3 +112,26 @@ pub(super) fn read_line(history: &History) -> String {
     }
     String::from_utf8_lossy(&buf).into_owned()
 }
+
+
+/// Read a secret value without echoing it. Backspace is honoured, but there is
+/// no history, cursor redraw, or terminal echo of the value. Used by the
+/// `vault put <key>` form so Docker/host serial logs do not capture plaintext.
+pub(super) fn read_hidden() -> Vec<u8> {
+    let mut buf: Vec<u8> = Vec::new();
+    loop {
+        let c = uart::getc();
+        match c {
+            b'\r' | b'\n' => {
+                println!();
+                break;
+            }
+            0x7f | 0x08 => {
+                buf.pop();
+            }
+            c if (0x20..0x7f).contains(&c) && buf.len() < MAX_LINE => buf.push(c),
+            _ => {}
+        }
+    }
+    buf
+}

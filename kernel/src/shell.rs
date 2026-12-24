@@ -110,7 +110,7 @@ pub fn exec(line: &str) -> bool {
             println!("  run <task> [arg]     run an agent task (hello|sum [n]|vault-demo|caps)");
             println!("  compute <expr>       run a Kindling program (needs CAP_COMPUTE)");
             println!("  compute              then lines, end with '.'  (multi-line program)");
-            println!("  vault put <k> <v>    store a secret encrypted in RAM");
+            println!("  vault put <k>        store a secret (reads value without echo)");
             println!("  vault get <k>        decrypt and show a secret");
             println!("  vault list           list stored secret names");
             println!("  vault grant <k> <host[:port]>  bind a secret to one HTTPS destination");
@@ -363,6 +363,11 @@ pub fn exec(line: &str) -> bool {
 
 /// Interactive read-eval-print loop over the UART. Exits on the `exit` command.
 pub fn run() -> ! {
+    // The diagnostic bootlog window is not part of the wiped session memory.
+    // Stop mirroring before any console input can echo a vault command or its
+    // decrypted output; boot-time diagnostics remain available.
+    #[cfg(feature = "raspi4-bootlog")]
+    crate::bootlog::disable();
     loop {
         print!("{}", PROMPT);
         let line = {
