@@ -96,12 +96,12 @@ The headless subset builds with `--features raspi4-hw-selftest`, which enables
   printed `[entropy] source: RNG200 (BCM2711 hardware RNG)` twice.
 
 **Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
-(8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.2
+(8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.3
 `raspi4-hw-selftest` image through tryboot and passed the headless selftest. The
 [physical transcript](raspi4-real-boot.log) contains the startup amnesia and
 EL0-isolation checks, `[session] started`, `-> 42`, the vault round-trip, wipe
 lines, uptime and `[shutdown] powering off (exit code 0)`, with no FAIL or
-panic marker. The run took 26 s to return to Linux. Both session starts reported
+panic marker. The final v0.4.3 run took 18 s to return to Linux. Both session starts reported
 `[entropy] source: RNG200 (BCM2711 hardware RNG)`.
 
 The tryboot configuration is a copy of `config.txt` with:
