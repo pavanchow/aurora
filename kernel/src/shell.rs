@@ -541,7 +541,14 @@ pub fn run() -> ! {
             let history = HISTORY.lock();
             read_line(&history)
         };
-        HISTORY.lock().remember(&line);
+        // Never keep a typed vault secret in the recallable command history.
+        // (It is still on the host operator's terminal, which is outside the
+        // machine's wipe boundary.) Other commands are recorded normally.
+        if line.trim_start().starts_with("vault put ") {
+            HISTORY.lock().remember("vault put <redacted>");
+        } else {
+            HISTORY.lock().remember(&line);
+        }
         let generation = wipe::generation();
 
         if line.trim() == "compute" {

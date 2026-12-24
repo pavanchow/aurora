@@ -71,6 +71,36 @@ enter_user:
     mov     x0, x2              // user x0 = arg0
     mov     x1, x3              // user x1 = arg1
     mov     x2, x4              // user x2 = arg2
+    // Do not leak inherited kernel register values (including return addresses)
+    // into the one-shot EL0 probe. Only the three argument registers are set.
+    mov     x3, xzr
+    mov     x4, xzr
+    mov     x5, xzr
+    mov     x6, xzr
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    mov     x10, xzr
+    mov     x11, xzr
+    mov     x12, xzr
+    mov     x13, xzr
+    mov     x14, xzr
+    mov     x15, xzr
+    mov     x16, xzr
+    mov     x17, xzr
+    mov     x18, xzr
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+    mov     x29, xzr
+    mov     x30, xzr
     isb
     eret
 
@@ -81,6 +111,10 @@ enter_user:
     ldp     x27, x28, [sp, #64]
     ldp     x29, x30, [sp, #80]
     ldp     x19, x20, [sp], #160
+    ldr     x9, =USER_RESUME_SP
+    str     xzr, [x9]
+    ldr     x9, =USER_RESUME_PC
+    str     xzr, [x9]
     ret
 "#
 );

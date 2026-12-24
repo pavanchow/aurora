@@ -126,3 +126,9 @@ pub fn source_name() -> &'static str {
         _ => "none yet",
     }
 }
+
+/// True when the most recent session key came from the hardware RNG, not the
+/// timer-jitter fallback. TLS refuses to use fallback entropy for ephemeral keys.
+pub fn last_key_was_hardware() -> bool {
+    LAST_SOURCE.load(Ordering::Relaxed) == SRC_RNDR
+}

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.3] - 2026-12-23
+
+Remaining items from the v0.2.2 audit follow-up.
+
+- Add a timeout watchdog for signed EL0 bundles; a looping bundle is killed and
+  its address space destroyed instead of hanging the shell.
+- Redact `vault put` lines from recallable command history; the boot residue
+  proof now uses an echo sentinel instead.
+- Reject X.509 certificates carrying nameConstraints (unimplemented) rather than
+  silently ignoring a CA namespace restriction.
+- Use session entropy for DNS IDs/source ports and the TCP ISN; check the UDP
+  destination port and IPv4 destination address in DNS replies; refuse TLS when
+  the hardware RNG is unavailable instead of falling back to timer jitter.
+- Clear inherited EL0 registers on the one-shot probe and wipe its resume state.
+- Clear `run_task` scratch with the volatile zeroize helper.
+
 ## [0.2.2] - 2026-12-23
 
 Follow-up security hardening from independent agents 3 and 4.

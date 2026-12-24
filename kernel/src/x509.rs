@@ -31,6 +31,7 @@ const OID_SHA256_RSA: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 
 const OID_RSA_PSS: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0A];
 const OID_CN: &[u8] = &[0x55, 0x04, 0x03]; // 2.5.4.3 commonName
 const OID_SAN: &[u8] = &[0x55, 0x1D, 0x11]; // 2.5.29.17 subjectAltName
+const OID_NAME_CONSTRAINTS: &[u8] = &[0x55, 0x1D, 0x1E]; // 2.5.29.30
 const OID_BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1D, 0x13]; // 2.5.29.19 basicConstraints
 const OID_KEY_USAGE: &[u8] = &[0x55, 0x1D, 0x0F]; // 2.5.29.15 keyUsage
 const OID_EXT_KEY_USAGE: &[u8] = &[0x55, 0x1D, 0x25]; // 2.5.29.37 extKeyUsage
@@ -523,6 +524,10 @@ impl<'a> Cert<'a> {
                     validate_san(val).ok_or(ExtError::Malformed)?;
                     facts.san_present = true;
                 }
+                // We do not implement name-constraint enforcement. Reject such
+                // certificates even when the extension is non-critical rather
+                // than silently ignoring a CA's namespace restriction.
+                x if x == OID_NAME_CONSTRAINTS => return Err(ExtError::UnsupportedCriticalExtension),
                 _ if critical => return Err(ExtError::UnsupportedCriticalExtension),
                 _ => {}
             }

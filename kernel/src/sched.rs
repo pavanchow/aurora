@@ -262,3 +262,43 @@ pub fn runnable_count() -> usize {
 pub fn state_of(id: usize) -> State {
     crate::exceptions::without_irqs(|| SCHED.lock().rq.state_of(id))
 }
+
+/// Terminate a non-current task and reclaim its slot, address space, and mailbox.
+/// Used as a watchdog kill for a runnable host bundle that never returns. Returns
+/// false for the caller's own slot or an already-dead task.
+pub fn kill_task(id: usize) -> bool {
+    crate::exceptions::without_irqs(|| {
+        let mut s = SCHED.lock();
+        let cur = s.rq.current();
+        if id == cur || id >= MAX_TASKS || s.rq.state_of(id) == State::Unused {
+            return false;
+        }
+        if s.rq.state_of(id) == State::Exited {
+            // A task killed just before its normal exit path may still need
+            // reclaiming.
+            if s.rq.reclaim(id) {
+                let space = s.tcb[id].aspace;
+                s.tcb[id] = EMPTY_TCB;
+                if space < aspace::MAX_ASPACES {
+                    aspace::destroy(space);
+                }
+                clear_task_stack(id);
+                crate::session::clear_task_mailbox(id);
+                return true;
+            }
+            return false;
+        }
+        s.rq.exit(id);
+        if !s.rq.reclaim(id) {
+            return false;
+        }
+        let space = s.tcb[id].aspace;
+        s.tcb[id] = EMPTY_TCB;
+        if space < aspace::MAX_ASPACES {
+            aspace::destroy(space);
+        }
+        clear_task_stack(id);
+        crate::session::clear_task_mailbox(id);
+        true
+    })
+}

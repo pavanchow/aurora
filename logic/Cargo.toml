@@ -1,6 +1,6 @@
 [package]
 name = "aurora-logic"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "Host-testable pure-logic core shared with the Aurora aarch64 kernel"
 license = "MIT"

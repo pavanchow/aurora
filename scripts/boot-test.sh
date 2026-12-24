@@ -476,11 +476,11 @@ shell_script() {
     printf 'cap net\n'
     printf 'netamnesia http://example.com/\n'
     printf 'wipe\n'
-    # End-to-end wipe lifecycle through the actual shell input path. The secret
-    # is deliberately typed into command history, and the residue probe takes a
-    # hex encoding so its own command line does not contain the raw needle.
+    # End-to-end wipe lifecycle through the actual shell input path. `echo` puts
+    # the sentinel in command history (vault put is redacted there), and the
+    # residue probe takes a hex encoding so its own command line is not the needle.
     printf 'session start\n'
-    printf 'vault put wipe-probe Zx9Q-SECRET-WIPE-7f3a9c\n'
+    printf 'echo Zx9Q-SECRET-WIPE-7f3a9c\n'
     printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
     printf 'wipe\n'
     printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'

@@ -184,6 +184,10 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Let `fetch-with` use a matching scoped network grant; clear broker grants
       on CAP_NET/CAP_VAULT revocation; zeroize the run-task scratch via the
       volatile helper.
+- [x] Add a bundle execution timeout; redact vault-put history; reject
+      nameConstraints-bearing certificates; use session entropy for DNS ports,
+      IDs and TCP ISN; validate DNS reply destination port/IP; fail closed on TLS
+      without the hardware RNG; clear inherited registers on the one-shot EL0 probe.
 - [ ] A dedicated wipe stack to scrub the panic path's own live frames, and a full
       CPU-register/vector scrub.
 - [ ] Enforce X.509 nameConstraints; bound attacker-chosen RSA exponents.

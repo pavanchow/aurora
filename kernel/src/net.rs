@@ -712,10 +712,16 @@ fn icmp_echo(gw: [u8; 6], token: &[u8]) -> Option<[u8; 16]> {
 
 // --- UDP / DNS ---------------------------------------------------------------
 
-/// A weakly-random 16-bit value from the cycle counter, for DNS ids and ports.
+/// A fresh 16-bit value for DNS ids/ports from the session entropy source (RNDR
+/// when present; the documented timer-jitter fallback otherwise).
 fn rand16() -> u16 {
-    let c = cntpct();
-    ((c ^ (c >> 17) ^ (c >> 31)) as u16) | 1
+    let k = entropy::session_key();
+    u16::from_be_bytes([k[0], k[1]])
+}
+
+fn rand32() -> u32 {
+    let k = entropy::session_key();
+    u32::from_be_bytes([k[0], k[1], k[2], k[3]])
 }
 
 /// Resolve `name`'s A record via the DNS server `ns_ip` over UDP. Returns the
@@ -764,6 +770,9 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
             if rx[23] != proto::IP_PROTO_UDP || rx[26..30] != ns_ip {
                 continue;
             }
+            if rx[30..34] != OUR_IP {
+                continue;
+            }
             let ihl = ((rx[14] & 0x0f) as usize) * 4;
             let ip_total = u16::from_be_bytes([rx[16], rx[17]]) as usize;
             let off = 14 + ihl;
@@ -771,11 +780,11 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
             if end > n || off + 8 > end {
                 continue;
             }
-            let (sp, _dp, poff, plen) = match proto::parse_udp(&rx[off..end]) {
+            let (sp, dp, poff, plen) = match proto::parse_udp(&rx[off..end]) {
                 Some(x) => x,
                 None => continue,
             };
-            if sp != ns_port {
+            if sp != ns_port || dp != src_port {
                 continue;
             }
             let ds = off + poff;
@@ -871,7 +880,7 @@ fn tcp_connect(
     dst_port: u16,
     budget: &mut proto::RecvBudget,
 ) -> Option<Tcp> {
-    let iss = ((cntpct() as u32).wrapping_mul(2_654_435_761)) ^ 0x5f37_59df;
+    let iss = rand32();
     let src_port = 0xC000 | (rand16() & 0x0fff);
     let mut t = Tcp {
         dst_ip,
@@ -1475,6 +1484,10 @@ fn https_get(
         }
     }
     let client_pub_p384 = ecdsa_p384::ecdh_public(&p384_priv)?;
+    if !entropy::last_key_was_hardware() {
+        println!("[tls] refusing handshake: hardware RNG unavailable (timer-jitter fallback is not used for TLS)");
+        return None;
+    }
     {
         let s = unsafe { &mut (*nb()).tls.session };
         s.priv_key = priv_key;

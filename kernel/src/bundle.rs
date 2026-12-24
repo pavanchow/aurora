@@ -249,8 +249,25 @@ pub fn shell_run(args: &str) {
             sid, code_len, data_len, aid
         );
     });
+    // A signed bundle is arbitrary EL0 code. Bound how long the host waits for
+    // it so a looping workload cannot make the console unreachable forever.
+    let start_ticks = crate::timer::ticks();
+    const BUNDLE_TIMEOUT_TICKS: u64 = 10 * 100; // 10 seconds at 100 Hz
+    let mut timed_out = false;
     while sched::runnable_count() > 1 {
+        if crate::timer::ticks().wrapping_sub(start_ticks) > BUNDLE_TIMEOUT_TICKS {
+            timed_out = true;
+            break;
+        }
         syscall::sys_yield();
+    }
+    if timed_out {
+        let killed = sched::kill_task(sid);
+        println!(
+            "[bundle] workload timed out after {} ticks; killed={}",
+            BUNDLE_TIMEOUT_TICKS, killed
+        );
+        return;
     }
     println!("[bundle] workload exited; its EL0 address space was destroyed");
 }
