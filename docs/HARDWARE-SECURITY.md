@@ -108,7 +108,7 @@ board is a cleaner target. The board port must replace or parameterise:
 Acceptance tests must run on the board: timer preemption, EL0 faults, invalid
 user pointers, the per-task address-space proof, a real RTC date rejection, the
 wipe under cache pressure, and a physical power-cut test on the scrub state
-machine.
+machine. The early QEMU raspi4b probe is recorded in [BOARD-PORT.md](BOARD-PORT.md).
 
 ## SMP
 
