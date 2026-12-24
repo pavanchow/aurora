@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+Fuzz/coverage follow-up: a 300 s/target manual Fuzz run completed 79,515,178
+libFuzzer executions across the five targets with no artifacts. Instrumented
+host coverage is 89.16% lines / 91.93% functions / 89.30% regions (branch data
+unavailable). See docs/COVERAGE.md.
+
 Cryptographic review follow-up: withdraw secp384r1 ECDHE (variable-time scalar)
 while keeping P-384 signature verification; cap ECDSA DER integer sizes; reject
 oversized CertificateVerify signatures and malformed Certificate framing; check

@@ -27,6 +27,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | [Benchmarks](BENCHMARKS.md) | timing method, raw results and limits |
 | [Container image](CONTAINER.md) | Docker image, GHCR workflow and namespace note |
 | [Fuzzing](FUZZING.md) | five continuous host fuzz targets and triage |
+| [Fuzz/coverage evidence](COVERAGE.md) | 300 s per-target fuzz matrix and measured host coverage |
 | [Supply chain](SUPPLY-CHAIN.md) | SBOM, GitHub attestations and verification |
 | [OpenSSF Scorecard](SCORECARD.md) | Scorecard workflow, results and limits |
 | [Changelog](../CHANGELOG.md) | version history |

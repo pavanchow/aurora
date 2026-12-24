@@ -109,6 +109,13 @@ it for `seconds` of fuzz time. libFuzzer also gets `-max_len=65536`,
 
 This is a background safety net, not a required pull-request check.
 
+## Measured long run
+
+A 2026-12-24 manual dispatch ran all five targets at 300 s each: 79,515,178
+libFuzzer executions total with no crash, timeout or OOM artifact. The measured
+host coverage and per-target counts are in [COVERAGE.md](COVERAGE.md); the
+coverage result is host-side and does not include QEMU/MMIO/asm paths.
+
 ## Crashes, artifacts and tickets
 
 When a target crashes or exceeds a limit, libFuzzer writes the exact input under
