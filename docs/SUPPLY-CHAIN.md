@@ -65,8 +65,11 @@ wanted. It verifies the 3 packaged-artifact entries before replacing or adding
 1 SBOM line; the workflow then checks all 4 lines.
 
 This is an inventory of the Cargo build graph and the packaged bytes. It is not
-a vulnerability scan, an audit of the source, or a claim that the build is
-bit-for-bit reproducible.
+a vulnerability scan or an audit of the source. Reproducibility is separately
+measured: two clean worktrees with the pinned 1.101.0 toolchain produce the same
+five files byte-for-byte, and the tar/zip metadata is fixed. Cross-host
+reconstruction of the GitHub release ELF is not yet established; see
+[REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 ## Build provenance
 
@@ -114,8 +117,9 @@ images built after it, including the current main/latest image.
 These commands work from a source checkout: `gh attestation verify` hashes the
 local file named on the command line, then looks up its attestations through
 GitHub. It does not verify the checkout or rebuild the file. Use the exact
-downloaded release files; running `scripts/package-release.sh` again can
-produce different bytes and those local files are not attested.
+downloaded release files. A local rebuild is not attested, and a different build
+host need not produce the same ELF (v0.4.4 did not); see
+[REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 ```sh
 set -eu

@@ -217,7 +217,20 @@ def source_date_epoch() -> str:
         except (ValueError, OverflowError) as exc:
             raise SbomError("SOURCE_DATE_EPOCH is not a valid Unix timestamp") from exc
     else:
-        moment = datetime.datetime.now(tz=datetime.timezone.utc)
+        # Make a clean checkout deterministic without requiring the caller to
+        # export SOURCE_DATE_EPOCH. Fall back to the wall clock outside git.
+        git = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%ct"],
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        raw = git.stdout.strip() if git.returncode == 0 else ""
+        if not raw:
+            moment = datetime.datetime.now(tz=datetime.timezone.utc)
+            return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        try:
+            moment = datetime.datetime.fromtimestamp(int(raw), tz=datetime.timezone.utc)
+        except (ValueError, OverflowError) as exc:
+            raise SbomError("git commit timestamp is not a valid Unix timestamp") from exc
     return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 

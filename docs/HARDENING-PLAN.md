@@ -275,3 +275,10 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Repository immutable releases enabled on 2026-12-24. Release workflow
       reworked to dispatch from the tag, require a draft, upload/verify all
       assets before publishing; pre-existing releases are not retroactive.
+
+- [x] Deterministic release packaging: `--locked` kernel builds, commit-derived
+      `SOURCE_DATE_EPOCH`, a fixed USTAR/gzip archive writer (no AppleDouble,
+      owner names, mtimes or uid leakage), a generated SBOM with commit-time
+      default, and a two-worktree comparison script in CI. Same-host/same-toolchain
+      artifacts match; cross-host reconstruction remains open (v0.4.4 ELF did not
+      reproduce on macOS), recorded in docs/REPRODUCIBILITY.md.
