@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.4.4** on a bare-metal aarch64 target (
+from a real run of **v0.4.4** on a 64-bit host (
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -97,7 +97,7 @@ is a post-reset scan, not an immediate post-wipe oracle; see
 
 A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.4
 `raspi4-hw-selftest` build with the BCM2711 RNG200 as the entropy source in both
-session starts. The [transcript](docs/raspi4-real-boot.log) contains the
+session starts. The [v0.4.4 release-image transcript](docs/raspi4-v0.4.4-release-boot.log) contains the
 headless selftest: startup amnesia and EL0 isolation, session, compute `-> 42`,
 vault, wipes, uptime and clean exit 0. It is a single-core, no-RTC/no-network
 bring-up result; it does not upgrade the QEMU full-RAM oracle or the secure-boot

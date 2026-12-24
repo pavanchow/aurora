@@ -102,10 +102,10 @@ The headless subset builds with `--features raspi4-hw-selftest`, which enables
 **Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
 (8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.4
 `raspi4-hw-selftest` image through tryboot and passed the headless selftest. The
-[physical transcript](raspi4-real-boot.log) contains the startup amnesia and
+[v0.4.4 release-image transcript](raspi4-v0.4.4-release-boot.log) contains the startup amnesia and
 EL0-isolation checks, `[session] started`, `-> 42`, the vault round-trip, wipe
 lines, uptime and `[shutdown] powering off (exit code 0)`, with no FAIL or
-panic marker. The final v0.4.4 run took 18 s to return to Linux. Both session starts reported
+panic marker. The exact downloaded v0.4.4 release image (SHA-256 `a2f49711daa823eb87db299d8a32074b53bd08e04ab4d5e229ef1571cb89bd1c`) booted the same way in 24 s. Both session starts reported
 `[entropy] source: RNG200 (BCM2711 hardware RNG)`.
 
 **Cache-pressure wipe probe (same physical build).** The boot selftest now
