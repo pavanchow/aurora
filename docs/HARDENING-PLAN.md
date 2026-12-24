@@ -228,6 +228,6 @@ platform controls named above. The honest boundary is the measured one.
 - [ ] Make the container smoke job run the exact pushed image digest.
 - [ ] Pin the release workflow's Rust toolchain and record compiler identity.
 - [ ] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).
-- [ ] Validate ICMP echo reply headers/checksums/id/seq/source, and charge every
-      received byte to the TCP receive budget.
-- [ ] Normalise or reject empty DNS labels consistently in build and validate.
+- [x] Validate ICMP echo reply headers/checksums/id/seq/source and payload,
+      and charge every received TCP frame to the receive budget.
+- [x] Reject empty DNS labels in the query builder instead of collapsing them.

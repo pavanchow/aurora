@@ -696,18 +696,36 @@ fn icmp_echo(gw: [u8; 6], token: &[u8]) -> Option<[u8; 16]> {
         }
         let n = recv_frame(&mut buf)?;
         budget.charge(n);
-        if n >= frame_len {
-            let et = u16::from_be_bytes([buf[12], buf[13]]);
-            if et == ET_IPV4 && buf[23] == 1 {
-                let ihl = ((buf[14] & 0x0f) as usize) * 4;
-                let icmp = 14 + ihl;
-                if buf[icmp] == 0 && buf.len() >= icmp + 8 + payload_len {
-                    let mut echoed = [0u8; 16];
-                    echoed[..payload_len].copy_from_slice(&buf[icmp + 8..icmp + 8 + payload_len]);
-                    return Some(echoed);
-                }
-            }
+        if n < 14 + 20 {
+            continue;
         }
+        let et = u16::from_be_bytes([buf[12], buf[13]]);
+        if et != ET_IPV4 || buf[23] != 1 || buf[14] >> 4 != 4 {
+            continue;
+        }
+        let ihl = ((buf[14] & 0x0f) as usize) * 4;
+        let ip_total = u16::from_be_bytes([buf[16], buf[17]]) as usize;
+        if ihl < 20 || n < 14 + ihl || ip_total < ihl + 8 + payload_len
+            || 14 + ip_total > n
+            || ip_total != ihl + 8 + payload_len
+            || buf[26..30] != GW_IP
+            || buf[30..34] != OUR_IP
+            || proto::ipv4_checksum(&buf[14..14 + ihl]) != 0
+        {
+            continue;
+        }
+        let icmp = 14 + ihl;
+        if buf[icmp] != 0 || buf[icmp + 1] != 0
+            || u16::from_be_bytes([buf[icmp + 4], buf[icmp + 5]]) != 0xABCD
+            || u16::from_be_bytes([buf[icmp + 6], buf[icmp + 7]]) != 1
+            || proto::ipv4_checksum(&buf[icmp..icmp + 8 + payload_len]) != 0
+            || buf[icmp + 8..icmp + 8 + payload_len] != token[..payload_len]
+        {
+            continue;
+        }
+        let mut echoed = [0u8; 16];
+        echoed[..payload_len].copy_from_slice(&buf[icmp + 8..icmp + 8 + payload_len]);
+        return Some(echoed);
     }
     None
 }
@@ -852,6 +870,9 @@ fn tcp_poll(
         }
         let rx: &mut [u8] = unsafe { &mut (*nb()).rx_scratch };
         let n = recv_frame(rx)?;
+        // Charge every received frame, including ones later rejected by the
+        // filters below, so unrelated traffic cannot defeat the byte cap.
+        budget.charge(n);
         if n < 34 || u16::from_be_bytes([rx[12], rx[13]]) != ET_IPV4 {
             continue;
         }
@@ -889,10 +910,6 @@ fn tcp_poll(
         let dlen = core::cmp::min(seg.data_len, out.len());
         let dstart = seg_off + seg.data_off;
         out[..dlen].copy_from_slice(&rx[dstart..dstart + dlen]);
-        // Charge every payload byte pulled off the wire, including bytes that
-        // will accumulate inside an as-yet-incomplete record, so a fast flood
-        // that never completes anything is bounded too.
-        budget.charge(dlen);
         return Some((seg.seq, seg.ack, seg.flags, dlen));
     }
     None

@@ -83,30 +83,40 @@ hardware claim.
 10. **Low: DNS accepted an A record with a different answer owner.** The
     parser now decodes compressed owner names (bounded pointer loop) and binds
     each answer record to the question name or the preceding CNAME target
-    (`kernel/src/proto.rs:180`, :278).
+    (`kernel/src/proto.rs:180`, :278). The encoder now also rejects empty labels
+    instead of silently collapsing them.
 
-11. **Medium: Docker logs could retain `vault put` plaintext.** The default
+11. **Info: every received TCP frame is now charged to the budget,** including
+    frames later rejected by the filter (`kernel/src/net.rs:857`), so unrelated
+    traffic cannot defeat the byte cap.
+
+12. **Low: ICMP echo replies were validated too loosely.** The reply path now
+    requires a complete IPv4/ICMP header, gateway source, our destination, valid
+    IPv4 and ICMP checksums, echo-reply code 0, the expected ICMP id/sequence
+    and an exact payload match (`kernel/src/net.rs:656`). The IPv4
+    identification field is intentionally not required to match.
+
+13. **Medium: Docker logs could retain `vault put` plaintext.** The default
     line editor echoes the inline command. A hidden prompt was added, the README
     and container docs use it, and they warn that the legacy inline form is
     echoed; `--log-driver=none` is documented for a no-host-log setup
     (`docs/CONTAINER.md`, `README.md`).
 
-12. **Low: credential exclusions were missing from `.dockerignore`.** Added
+14. **Low: credential exclusions were missing from `.dockerignore`.** Added
     `.env*`, `.ssh`, `.netrc`, `.git-credentials` and key/p12/pfx patterns.
 
-13. **Low: provenance recipe did not bind the attestation to the tag.** The
+15. **Low: provenance recipe did not bind the attestation to the tag.** The
     verification loop in `docs/SUPPLY-CHAIN.md` now always passes
     `--source-ref "refs/tags/${TAG}"`.
 
 ## Open findings and limits
 
-- **Medium: an unattested release window exists.** The release recipe published
-  local, unattested assets before the release workflow replaced them with the
-  attested rebuild. For v0.4.1 `publishedAt` is 16:17:52Z while the assets were
-  recreated at 16:18:26Z. A consumer in that window (or after a failed workflow)
-  can get files without matching provenance. The fix is to build and attest a
-  draft before making it public and to stop using `--clobber` on a published
-  release.
+- **Medium: an unattested release window existed for v0.4.1.** The recipe
+  published local, unattested assets before the release workflow replaced them
+  with the attested rebuild. For v0.4.1 `publishedAt` is 16:17:52Z while the
+  assets were recreated at 16:18:26Z. `docs/RELEASING.md` now creates and
+  publishes an asset-free draft and lets CI build/attest into it; no local
+  asset is uploaded. It still needs review while performing the next release.
 - **Low: container smoke tests a different build from the pushed digest.** The
   build job does not export its digest; the smoke job rebuilds with `load:true`.
 - **Low: the release workflow uses the moving `stable` Rust channel** while the
@@ -115,12 +125,6 @@ hardware claim.
 - **Low: trust-anchor `pathLenConstraint` is ignored.** Two roots in the pinned
   Mozilla bundle have pathLen constraints, but `TrustedRoot` stores only
   subject/algorithm/key.
-- **Low: DNS builder/validator disagree on empty labels.** `encode_name` skips
-  empty labels while `dns_question_name` compares the raw dotted string.
-- **Low: ICMP echo reply validation is too loose.** `shell_roundtrip` trusts
-  attacker header lengths and does not bind source, checksum, id or sequence.
-- **Info: TCP receive budget charges only accepted payload**, not every wire
-  byte; the absolute 15 s deadline still bounds the loop.
 
 Hardware entropy quality and physical-memory guarantees remain open: the RNDR
 path has no statistical health test beyond the architectural failure flag, the
@@ -138,7 +142,8 @@ The hardware-security status table is unchanged by this review.
 - Host, test-anchor kernel and headless-raspi4 clippy all pass with
   `-D warnings`.
 - Protocol fuzz target after the parser changes: **3,907,285 runs in 31 s**, no
-  crash or timeout.
+  crash or timeout. A later 20 s sample after the final DNS/TCP/ICMP tweaks
+  executed 2,788,718 runs with no crash.
 - A fresh QEMU run confirmed the hidden vault prompt consumes a canary value
   with **0 canary occurrences** in the serial transcript (where the old inline
   form echoed it).

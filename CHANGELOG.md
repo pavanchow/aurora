@@ -7,7 +7,7 @@ cache lines after wipe; stop the bootlog before the interactive shell and add a
 hidden `vault put` prompt; correct the Pi 4 RAM/MMIO boundary; reject small-order
 Ed25519 keys; impose a 2048-bit RSA floor; make ECDSA DER and TLS handshake
 lengths strict; reject unsolicited TLS extensions; tighten HTTP status/TE and
-DNS answer-owner checks. 243 host tests; 158 boot gates.
+DNS answer-owner checks; reject empty DNS labels, validate ICMP echo replies fully and charge every received TCP frame to the budget. Publish an asset-free draft and let CI attest, rather than uploading local unattested assets. 243 host tests; 158 boot gates.
 
 ## [0.4.1] - 2026-12-24
 

@@ -107,9 +107,13 @@ pub fn parse_udp(dgram: &[u8]) -> Option<(u16, u16, usize, usize)> {
 /// Encode a hostname as DNS labels into `out` starting at `pos`, terminated by a
 /// zero length byte. Returns the position after the terminator.
 fn encode_name(name: &str, out: &mut [u8], mut pos: usize) -> Option<usize> {
+    let name = name.strip_suffix('.').unwrap_or(name);
+    if name.is_empty() {
+        return None;
+    }
     for label in name.split('.') {
         if label.is_empty() {
-            continue;
+            return None;
         }
         let l = label.len();
         if l > 63 || pos + 1 + l >= out.len() {
