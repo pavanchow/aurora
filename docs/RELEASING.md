@@ -9,8 +9,10 @@ attests and uploads first and publishes last.
 1. Set the same version in `kernel/Cargo.toml`, `logic/Cargo.toml`,
    `sim/Cargo.toml`, the lockfiles, `docs/index.html`, `TEST-RESULTS.md`,
    `docs/llms.txt` and `README.md`. Add the changelog entry.
-2. Run `cargo test --workspace`, both clippy commands, and
-   `./scripts/boot-test.sh`. Replace `docs/boot-test.log` with the fresh run.
+2. Run `cargo test --workspace`, both clippy commands,
+   `./scripts/check-reproducible-release.sh`, and `./scripts/boot-test.sh`.
+   Replace `docs/boot-test.log` with the fresh run. The reproducibility check
+   builds the clean commit twice and compares all five release files.
 3. Commit and push to `dev`. Open a PR to `main`, wait for CI, then
    merge it. Wait for the main CI run and Pages deploy to pass.
 4. Optional: run `./scripts/package-release.sh` locally as a build smoke check.

@@ -11,6 +11,11 @@ cd "$ROOT"
 
 version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)"
 [ -n "$version" ] || { echo "could not read kernel version" >&2; exit 1; }
+# Fixed archive and SBOM metadata. Prefer an explicit SOURCE_DATE_EPOCH; otherwise
+# use the commit timestamp so a clean checkout rebuilds the same metadata.
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || true)}"
+case "$SOURCE_DATE_EPOCH" in ''|*[!0-9]*) echo "invalid SOURCE_DATE_EPOCH" >&2; exit 1;; esac
+export SOURCE_DATE_EPOCH
 if command -v qemu-system-aarch64 >/dev/null 2>&1; then :; else
     echo "warning: qemu-system-aarch64 not found; packaging anyway" >&2
 fi
@@ -19,7 +24,7 @@ if command -v rustup >/dev/null 2>&1; then
 fi
 
 echo "[release] building default aurora-kernel v$version"
-(cd kernel && cargo build --release --target "$TARGET" --quiet)
+(cd kernel && cargo build --release --target "$TARGET" --locked --quiet)
 
 mkdir -p "$OUT"
 elf="$OUT/aurora-kernel-v${version}-aarch64.elf"
@@ -72,10 +77,12 @@ Source, test records and the architecture:
   https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md
   https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md
 README
-tar -czf "$OUT/aurora-v${version}-qemu-aarch64.tar.gz" -C "$OUT" "aurora-v${version}-qemu-aarch64"
+python3 "$ROOT/scripts/deterministic-tar-gz.py" "$stage" \
+    "$OUT/aurora-v${version}-qemu-aarch64.tar.gz" \
+    "aurora-v${version}-qemu-aarch64" "$SOURCE_DATE_EPOCH"
 
 echo "[release] building experimental raspi4b selftest image"
-(cd kernel && cargo build --release --target "$TARGET" --features raspi4-hw-selftest --quiet)
+(cd kernel && cargo build --release --target "$TARGET" --features raspi4-hw-selftest --locked --quiet)
 raw="$OUT/aurora-v${version}-raspi4b-selftest.img"
 python3 "$ROOT/scripts/make-raspi4-raw-image.py" kernel/target/$TARGET/release/aurora-kernel "$raw" >/dev/null
 chmod 755 "$raw"

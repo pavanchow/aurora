@@ -26,6 +26,18 @@ jobs:
       - name: Documentation link check
         run: python3 scripts/check-links.py
 
+  reproducible-release:
+    name: Release artifacts reproduce
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the pinned Rust and bare-metal target
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --no-self-update
+          rustup target add --toolchain 1.101.0 aarch64-unknown-none-softfloat
+      - name: Build twice in separate worktrees and compare all five files
+        run: ./scripts/check-reproducible-release.sh
+
   fuzz-compile:
     name: Fuzz targets compile
     runs-on: ubuntu-latest

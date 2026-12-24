@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+Deterministic release packaging: lock kernel builds, derive SOURCE_DATE_EPOCH
+from the commit, replace BSD tar's metadata/AppleDouble-leaking archive with a
+fixed USTAR/gzip writer, make the SBOM's timestamp checkouts reproducible, and
+add a CI job that builds two worktrees and compares all five files. Cross-host
+release-ELF reconstruction remains unproven.
+
 Repository immutable releases enabled. Because immutable releases reject asset
 uploads after publication, the release workflow is now dispatched from the tag,
 requires a draft, builds/attests/uploads all five files, verifies the exact asset
