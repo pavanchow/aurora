@@ -322,13 +322,39 @@ pub fn sys_exit(code: u64) -> ! {
     }
 }
 
-/// Power off the virtual machine cleanly via PSCI SYSTEM_OFF over the HVC
-/// conduit. QEMU virt provides PSCI, so the kernel no longer needs QEMU's
-/// host-bypassing semihosting interface for shutdown.
+/// Power off cleanly. QEMU `virt` provides PSCI SYSTEM_OFF; the BCM2711 board
+/// uses its power-management block to request a halted/power-off reset.
+#[cfg(not(feature = "raspi4"))]
 pub fn shutdown() -> ! {
     unsafe {
         // PSCI_0_2 SYSTEM_OFF (64-bit calling convention).
         asm!("hvc #0", in("x0") 0x8400_0008_u64, options(nostack));
+    }
+    loop {
+        unsafe { core::arch::asm!("wfe", options(nostack)) }
+    }
+}
+
+/// BCM2711 poweroff: select the "halt" reset partition (0x555), then request a
+/// full reset through PM_RSTC. QEMU's bcm2835_powermgt turns that request into a
+/// guest shutdown when PM_RSTS is 0x555, which is how its raspi4b machine exits.
+#[cfg(feature = "raspi4")]
+pub fn shutdown() -> ! {
+    const PM_BASE: usize = 0xfe10_0000;
+    const PM_RSTC: usize = 0x1c;
+    const PM_RSTS: usize = 0x20;
+    const PM_PASSWORD: u32 = 0x5a00_0000;
+    const PM_RSTC_WRCFG_FULL_RESET: u32 = 0x20;
+    const PM_RSTS_POWEROFF: u32 = 0x555;
+    unsafe {
+        core::ptr::write_volatile(
+            (PM_BASE + PM_RSTS) as *mut u32,
+            PM_PASSWORD | PM_RSTS_POWEROFF,
+        );
+        core::ptr::write_volatile(
+            (PM_BASE + PM_RSTC) as *mut u32,
+            PM_PASSWORD | PM_RSTC_WRCFG_FULL_RESET,
+        );
     }
     loop {
         unsafe { core::arch::asm!("wfe", options(nostack)) }

@@ -108,7 +108,9 @@ board is a cleaner target. The board port must replace or parameterise:
 Acceptance tests must run on the board: timer preemption, EL0 faults, invalid
 user pointers, the per-task address-space proof, a real RTC date rejection, the
 wipe under cache pressure, and a physical power-cut test on the scrub state
-machine. The early QEMU raspi4b probe is recorded in [BOARD-PORT.md](BOARD-PORT.md).
+machine. An experimental **QEMU raspi4b** target now exists behind the `raspi4`
+feature (see [BOARD-PORT.md](BOARD-PORT.md)); it is emulator-only and has no RTC
+or network model yet.
 
 ## SMP
 
@@ -160,7 +162,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | SMMU/IOMMU DMA confinement | not implemented; QEMU proof cannot show it |
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
 | Remote attestation | not implemented; needs hardware root of trust |
-| Real-board bring-up | not started; no board target |
+| Real-board bring-up | experimental QEMU raspi4b target (`raspi4` feature, smoke test); no silicon run |
 | SMP | not implemented; secondary cores parked |
 | Post-quantum hybrid key exchange | not implemented |
 

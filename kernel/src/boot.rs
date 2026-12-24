@@ -13,7 +13,23 @@ _start:
     and     x0, x0, #0xff
     cbnz    x0, .Lpark
 
-    // Which exception level did QEMU drop us in?
+    // Which exception level did QEMU drop us in? QEMU's raspi4 model
+    // starts at EL3; set up the non-secure state and drop to EL2 first.
+    mrs     x0, CurrentEL
+    lsr     x0, x0, #2
+    cmp     x0, #3
+    b.ne    .Lcheck_el2
+
+    // SCR_EL3: NS=1, HCE=1, RW=1. DAIF masked EL2h return frame.
+    mov     x0, #0x501
+    msr     scr_el3, x0
+    mov     x0, #0x3c9
+    msr     spsr_el3, x0
+    adr     x0, .Lcheck_el2
+    msr     elr_el3, x0
+    eret
+
+.Lcheck_el2:
     mrs     x0, CurrentEL
     lsr     x0, x0, #2
     cmp     x0, #2

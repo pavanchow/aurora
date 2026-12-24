@@ -1,39 +1,49 @@
 # Board bring-up notes
 
-Status: **exploratory only**. Aurora still has no supported physical-board
-target and the hardware-rooted rows in
+Status: **experimental QEMU raspi4b target only**. Aurora still has no supported
+physical-board target, and the hardware-rooted rows in
 [`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md) stay unchanged.
 
-## Raspberry Pi 4 / BCM2711 probe (QEMU raspi4b)
+## QEMU raspi4b target (`raspi4` feature)
 
-On QEMU 11.1.2 the `raspi4b` machine requires `-m 2048`. In a disposable
-worktree, changing only the PL011 base from `0x0900_0000` to `0xfe20_1000` let
-the kernel print its banner and reach:
+QEMU's BCM2711 `raspi4b` machine requires `-m 2048`. Building the kernel with
+`--features raspi4` selects the board addresses and boot path:
 
-```
-[boot] GICv2 up, generic timer at 100 Hz
-[boot] scheduler ready with 3 tasks
-[boot] interrupts enabled
-```
+- PL011 UART at `0xfe20_1000`;
+- BCM2711 GIC-400 distributor at `0xff84_1000` and CPU interface at
+  `0xff84_2000`;
+- the high 1 GiB block as Device memory (the virt default maps it as RAM);
+- an EL3 bootstrap in `kernel/src/boot.rs` (see below);
+- shutdown through the BCM2711 power-management block at `0xfe10_0000`.
 
-and then stall before the first timer-driven task output. This is useful
-because it separates the early boot work from the console.
+The boot core on QEMU raspi4b starts at **EL3h**, unlike virt's EL2. QEMU's
+monitor confirmed `PSTATE ... EL3h` at the earlier stall point. The boot code now
+sets `SCR_EL3` (NS, HCE, RW), returns to EL2h with `ERET`, and the existing EL2
+path drops to EL1. The BCM2711 timer and GIC then work; the kernel reaches the
+shell and the built-in amnesia/isolation checks pass.
 
-The probe then tried the BCM2711 GIC-400 distributor and CPU-interface bases
-(`0xff84_1000`, `0xff84_2000`), mapped the peripheral block as Device memory,
-and tried enabling both GIC groups. None produced a timer interrupt. That
-worktree was deleted, so none of this is a board-support claim.
+Shutdown writes `PM_RSTS = 0x5a000555` (halt partition) and
+`PM_RSTC = 0x5a000020` (full reset). QEMU's BCM2835 power-management model turns
+that into a guest shutdown; this is not a PSCI implementation and is not for
+silicon power planning. On a real Pi the same sequence requests a reset; a
+board-specific PMIC policy would be needed for true power-off.
 
-QEMU's `raspi4b` model also reports no PL031 RTC; the kernel correctly reports
-`[rtc] PL031 absent` and would reject secure HTTPS date checks. The QEMU
-machine did not provide a device tree through `-machine dumpdtb`, so the probe
-is based on fixed addresses rather than parsed firmware data.
+A reproducible smoke gate is
+[`scripts/boot-test-raspi4.sh`](../scripts/boot-test-raspi4.sh). It boots the
+`raspi4` feature build, runs help/session/compute/vault/wipe/uptime, checks the
+startup amnesia and EL0 isolation markers, and expects a clean exit 0 through the
+PM block. It runs in the boot-test CI job.
 
-The next actionable question is the BCM2711 interrupt path: which exception
-level the boot enters, how the GIC views PPIs without security extensions, and
-whether the generic-timer PPI 30 is being delivered. The board also needs an
-RTC (or an explicit time policy), network, shutdown and cache/MMU evidence
-before the status table could move.
+### Not supported yet
+
+- No PL031 RTC exists on this QEMU machine. The kernel reports `[rtc] PL031
+  absent`; secure HTTPS date validation therefore fails closed.
+- The `virtio-mmio` network device is not present on raspi4; network/TLS gates
+  are not part of the raspi4 smoke test.
+- There is no verified Boot ROM, fuse anchor, secure boot, SMMU or attestation
+  chain; those remain hardware-rooted security work.
+- No physical Aurora hardware run exists. QEMU only shows the BCM2711 MMIO and
+  exception-level code path.
 
 The honest acceptance rule remains: a named board must pass the full boot,
 isolation, wipe and fault gates on real hardware before "real ARM64 hardware

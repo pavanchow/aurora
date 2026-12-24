@@ -117,7 +117,12 @@ pub fn init() {
         // Blocks 1..4: normal cacheable RAM. No EL0 mapping exists in this root.
         *l1.add(1) = block_1g(0x4000_0000, false);
         *l1.add(2) = block_1g(0x8000_0000, false);
-        *l1.add(3) = block_1g(0xC000_0000, false);
+        #[cfg(feature = "raspi4")]
+        let block3_device = true;
+        #[cfg(not(feature = "raspi4"))]
+        let block3_device = false;
+        // BCM2711 places UART/GIC in 0xC000_0000..0xFFFF_FFFF.
+        *l1.add(3) = block_1g(0xC000_0000, block3_device);
 
         refine_kernel_block(l1);
         refine_guard_mapping();
