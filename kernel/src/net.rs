@@ -777,7 +777,17 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
             let ip_total = u16::from_be_bytes([rx[16], rx[17]]) as usize;
             let off = 14 + ihl;
             let end = 14 + ip_total;
-            if end > n || off + 8 > end {
+            if ihl < 20 || end > n || off + 8 > end {
+                continue;
+            }
+            if proto::ipv4_checksum(&rx[14..off]) != 0 {
+                continue;
+            }
+            let src_ip = [rx[26], rx[27], rx[28], rx[29]];
+            let dst_ip = [rx[30], rx[31], rx[32], rx[33]];
+            if rx[off + 6..off + 8] != [0, 0]
+                && proto::transport_checksum(src_ip, dst_ip, proto::IP_PROTO_UDP, &rx[off..end]) != 0
+            {
                 continue;
             }
             let (sp, dp, poff, plen) = match proto::parse_udp(&rx[off..end]) {
@@ -850,7 +860,17 @@ fn tcp_poll(
         let ip_total = u16::from_be_bytes([rx[16], rx[17]]) as usize;
         let seg_off = 14 + ihl;
         let seg_end = 14 + ip_total;
-        if seg_end > n || seg_off + 20 > seg_end {
+        if ihl < 20 || seg_end > n || seg_off + 20 > seg_end {
+            continue;
+        }
+        if rx[30..34] != OUR_IP || proto::ipv4_checksum(&rx[14..seg_off]) != 0 {
+            continue;
+        }
+        let src_ip = [rx[26], rx[27], rx[28], rx[29]];
+        let dst_ip = [rx[30], rx[31], rx[32], rx[33]];
+        if proto::transport_checksum(src_ip, dst_ip, proto::IP_PROTO_TCP, &rx[seg_off..seg_end])
+            != 0
+        {
             continue;
         }
         let seg = match proto::parse_tcp(&rx[seg_off..seg_end]) {
@@ -858,6 +878,10 @@ fn tcp_poll(
             None => continue,
         };
         if seg.src_port != t.dst_port || seg.dst_port != t.src_port {
+            continue;
+        }
+        // An RST is only credible when its sequence number is exactly next.
+        if seg.flags & proto::TCP_RST != 0 && seg.seq != t.rcv_nxt {
             continue;
         }
         let dlen = core::cmp::min(seg.data_len, out.len());
@@ -1913,6 +1937,28 @@ fn print_ip(ip: [u8; 4]) {
     print!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]);
 }
 
+/// Print an untrusted response body with terminal-control characters escaped.
+/// Normal printable text and newlines still read as text; ESC and other control
+/// bytes become `\xNN` so a server cannot inject terminal control sequences.
+fn print_untrusted(body: &[u8]) {
+    match core::str::from_utf8(body) {
+        Ok(s) => {
+            for ch in s.chars() {
+                if ch.is_control() && ch != '\n' && ch != '\t' {
+                    print!("\\u{{{:x}}}", ch as u32);
+                } else {
+                    print!("{}", ch);
+                }
+            }
+        }
+        Err(_) => {
+            for b in body {
+                print!("{:02x}", b);
+            }
+        }
+    }
+}
+
 /// Count occurrences of `needle` across the whole netbuf region.
 fn scan_netbuf(needle: &[u8]) -> u64 {
     let (start, end) = mem::netbuf_region_range();
@@ -2069,14 +2115,7 @@ pub fn shell_fetch(args: &str) {
                 let show = core::cmp::min(body_len, 1024);
                 print!("[fetch] body: ");
                 let body = unsafe { &(&(*nb()).body)[body_off..body_off + show] };
-                match core::str::from_utf8(body) {
-                    Ok(s) => print!("{}", s),
-                    Err(_) => {
-                        for b in body {
-                            print!("{:02x}", b);
-                        }
-                    }
-                }
+                print_untrusted(body);
                 println!();
                 return;
             }
@@ -2204,14 +2243,7 @@ pub fn shell_brokered_fetch(args: &str) {
             let show = core::cmp::min(body_len, 1024);
             let body = unsafe { &(&(*nb()).body)[body_off..body_off + show] };
             print!("[broker] body: ");
-            match core::str::from_utf8(body) {
-                Ok(s) => print!("{}", s),
-                Err(_) => {
-                    for b in body {
-                        print!("{:02x}", b);
-                    }
-                }
-            }
+            print_untrusted(body);
             println!();
         }
         None => println!("[broker] request failed"),

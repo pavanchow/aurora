@@ -8,8 +8,10 @@ SECTIONS
     . = KERNEL_LOAD_ADDR;
 
     .text : ALIGN(4096) {
+        __text_start = .;
         KEEP(*(.text.boot))
         *(.text .text.*)
+        __text_end = .;
     }
 
     .rodata : ALIGN(4096) {

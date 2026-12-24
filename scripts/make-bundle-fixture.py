@@ -6,10 +6,12 @@ Output is three shell assignments: BUNDLE_SIG, BUNDLE_CODE, BUNDLE_DATA.
 Requires the test-only Ed25519 key in scripts/tls-testchain/bundle.key.
 """
 import concurrent.futures
+import os
 import pathlib
 import struct
 import subprocess
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 KEY = ROOT / "scripts/tls-testchain/bundle.key"
@@ -23,7 +25,15 @@ DATA = b"[bundle] signed EL0 workload ran\n"
 
 def main():
     code = struct.pack("<%dI" % len(PROGRAM), *PROGRAM)
-    message = b"AURBNDL1" + struct.pack("<III", len(code), len(DATA), 0) + code + DATA
+    now = int(os.environ.get("AURORA_BUNDLE_NOW", str(int(time.time()))))
+    not_before = now - 30
+    not_after = now + 900
+    message = (
+        b"AURBNDL2"
+        + struct.pack("<IIIQQ", len(code), len(DATA), 0, not_before, not_after)
+        + code
+        + DATA
+    )
     with tempfile.NamedTemporaryFile() as f:
         f.write(message)
         f.flush()
@@ -33,6 +43,8 @@ def main():
             check=True,
             timeout=15,
         )
+    print("BUNDLE_NOT_BEFORE=%d" % not_before)
+    print("BUNDLE_NOT_AFTER=%d" % not_after)
     print("BUNDLE_SIG=%s" % p.stdout.hex())
     print("BUNDLE_CODE=%s" % code.hex())
     print("BUNDLE_DATA=%s" % DATA.hex())

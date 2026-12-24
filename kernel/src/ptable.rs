@@ -28,6 +28,7 @@ const SH_INNER: u64 = 0b11 << 8; // inner shareable
 const SH_NONE: u64 = 0b00 << 8;
 const AP_RW_EL1: u64 = 0b00 << 6; // read/write at EL1, no EL0
 const AP_RW_ALL: u64 = 0b01 << 6; // read/write at EL1 and EL0
+const AP_RO_EL1: u64 = 0b10 << 6; // read-only at EL1, no EL0
 const AP_RO_ALL: u64 = 0b11 << 6; // read-only at EL1 and EL0
 const PXN: u64 = 1 << 53;
 const UXN: u64 = 1 << 54;
@@ -77,6 +78,24 @@ pub const fn block_2m(pa: usize, el0: bool) -> u64 {
     d |= if el0 { AP_RW_ALL } else { AP_RW_EL1 };
     d |= UXN;
     d
+}
+
+/// A 2 MiB kernel data/stack/rodata block: writable at EL1 but execute-never.
+/// SCTLR_EL1.WXN is also set, so writable pages can never execute.
+pub const fn block_2m_nx(pa: usize) -> u64 {
+    block_2m(pa, false) | PXN
+}
+
+/// A 4 KiB kernel text page: read-only at EL1, executable at EL1, never at EL0.
+pub const fn kernel_text_page(pa: usize) -> u64 {
+    ((pa as u64) & ADDR_4K_MASK)
+        | AF
+        | SH_INNER
+        | (ATTR_NORMAL << 2)
+        | AP_RO_EL1
+        | UXN
+        | TABLE
+        | VALID
 }
 
 /// Build a table descriptor pointing at the next-level table at `pa`.

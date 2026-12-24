@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0] - 2026-12-23
+
+Security hardening milestone from the five-item review checklist.
+
+- Kernel W^X: `.text` is mapped EL1 read-only + executable, all other kernel RAM
+  is RW + NX, and SCTLR_EL1.WXN is set.
+- Per-task capability masks on top of session capabilities: built-in EL0 tasks
+  get message/time, bundle workloads get time only; vault/net/compute stay
+  session-level.
+- Signed bundles carry an RTC-checked not-before/not-after window; stale and
+  future bundles are rejected, with a QEMU gate proving the stale rejection.
+- IPv4, TCP and UDP checksum validation; destination-port/IP checks and strict
+  RST sequence validation; untrusted network bodies and EL0 SYS_WRITE output
+  filter terminal-control bytes.
+- The full host suite is 234 tests; the committed QEMU run has 155 `ok` lines
+  (the old 156 count included optional live-network successes).
+
 ## [0.2.5] - 2026-12-23
 
 - Stabilize the QEMU gates: extend the EL0 busy loop so timer preemption is

@@ -1,7 +1,7 @@
 //! Signed, ephemeral EL0 workloads submitted by the host over the shell.
 //!
 //! Wire format (all integers little-endian):
-//!   signed message = "AURBNDL1" || code_len:u32 || data_len:u32 || entry:u32 || code || data
+//!   signed message = "AURBNDL2" || code_len:u32 || data_len:u32 || entry:u32 || not_before:u64 || not_after:u64 || code || data
 //!   command        = bundle <64-byte signature hex> <code hex> [<data hex>|-]
 //! The 32-byte Ed25519 public key is compiled only in `test-anchors` builds; the
 //! private key is a test key under `scripts/tls-testchain/bundle.key`. A production
@@ -18,9 +18,9 @@ use crate::{ed25519, println, sched, session, sha2, syscall, zeroize};
 
 pub const MAX_CODE: usize = 1024;
 pub const MAX_DATA: usize = 512;
-const MAGIC: &[u8; 8] = b"AURBNDL1";
+const MAGIC: &[u8; 8] = b"AURBNDL2";
 const SIG_LEN: usize = 64;
-const RECORD_HEADER: usize = 20;
+const RECORD_HEADER: usize = 36;
 const USED_MAX: usize = 8;
 
 #[cfg(feature = "test-anchors")]
@@ -112,23 +112,55 @@ pub fn shell_run(args: &str) {
         return;
     }
     let mut it = args.split_whitespace();
+    let not_before_s = match it.next() {
+        Some(x) => x,
+        None => {
+            println!("usage: bundle <not-before-unix> <not-after-unix> <64-byte-signature-hex> <code-hex> [data-hex|-]");
+            return;
+        }
+    };
+    let not_after_s = match it.next() {
+        Some(x) => x,
+        None => {
+            println!("usage: bundle <not-before-unix> <not-after-unix> <64-byte-signature-hex> <code-hex> [data-hex|-]");
+            return;
+        }
+    };
     let sig_s = match it.next() {
         Some(x) => x,
         None => {
-            println!("usage: bundle <64-byte-signature-hex> <code-hex> [data-hex|-]");
+            println!("usage: bundle <not-before-unix> <not-after-unix> <64-byte-signature-hex> <code-hex> [data-hex|-]");
             return;
         }
     };
     let code_s = match it.next() {
         Some(x) => x,
         None => {
-            println!("usage: bundle <64-byte-signature-hex> <code-hex> [data-hex|-]");
+            println!("usage: bundle <not-before-unix> <not-after-unix> <64-byte-signature-hex> <code-hex> [data-hex|-]");
             return;
         }
     };
     let data_s = it.next().unwrap_or("-");
     if it.next().is_some() {
-        println!("usage: bundle <64-byte-signature-hex> <code-hex> [data-hex|-]");
+        println!("usage: bundle <not-before-unix> <not-after-unix> <64-byte-signature-hex> <code-hex> [data-hex|-]");
+        return;
+    }
+    let not_before = match not_before_s.parse::<u64>() {
+        Ok(n) => n,
+        Err(_) => {
+            println!("[bundle] rejected: invalid not-before time");
+            return;
+        }
+    };
+    let not_after = match not_after_s.parse::<u64>() {
+        Ok(n) => n,
+        Err(_) => {
+            println!("[bundle] rejected: invalid not-after time");
+            return;
+        }
+    };
+    if not_after == 0 || not_after < not_before {
+        println!("[bundle] rejected: invalid validity window");
         return;
     }
     let mut sig = [0u8; SIG_LEN];
@@ -171,9 +203,23 @@ pub fn shell_run(args: &str) {
     signed[8..12].copy_from_slice(&(code_len as u32).to_le_bytes());
     signed[12..16].copy_from_slice(&(data_len as u32).to_le_bytes());
     signed[16..20].copy_from_slice(&0u32.to_le_bytes()); // entry offset 0
-    signed[20..20 + code_len].copy_from_slice(&code[..code_len]);
-    signed[20 + code_len..20 + code_len + data_len].copy_from_slice(&data[..data_len]);
-    let mlen = 20 + code_len + data_len;
+    // The fixture puts the freshness window directly after the header.
+    signed[20..28].copy_from_slice(&not_before.to_le_bytes());
+    signed[28..36].copy_from_slice(&not_after.to_le_bytes());
+    let now = match crate::rtc::now_unix() {
+        Some(n) => n,
+        None => {
+            println!("[bundle] rejected: system clock unavailable for freshness check");
+            return;
+        }
+    };
+    if now < not_before || now > not_after {
+        println!("[bundle] rejected: signed bundle is outside its validity window");
+        return;
+    }
+    signed[36..36 + code_len].copy_from_slice(&code[..code_len]);
+    signed[36 + code_len..36 + code_len + data_len].copy_from_slice(&data[..data_len]);
+    let mlen = 36 + code_len + data_len;
     let mut sig_arr = [0u8; SIG_LEN];
     sig_arr.copy_from_slice(&sig[..sig_len]);
 
@@ -224,13 +270,14 @@ pub fn shell_run(args: &str) {
         println!("[bundle] rejected: could not synchronise the new code");
         return;
     }
-    let sid = match sched::spawn_user(
+    let sid = match sched::spawn_user_with_caps(
         aid,
         aspace::code_va(),
         aspace::stack_top_va(),
         aspace::data_va(),
         data_len,
         0,
+        crate::session::CAP_TIME,
     ) {
         Some(id) => id,
         None => {

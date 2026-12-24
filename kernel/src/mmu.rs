@@ -8,7 +8,8 @@
 use core::ptr::addr_of;
 
 use crate::ptable::{
-    self, block_1g, block_2m, page_4k, table_desc, BLOCK_1G, BLOCK_2M, ENTRIES, PAGE_SIZE,
+    self, block_1g, block_2m_nx, kernel_text_page, page_4k, table_desc, BLOCK_1G, BLOCK_2M,
+    ENTRIES, PAGE_SIZE,
 };
 
 #[repr(C, align(4096))]
@@ -25,8 +26,15 @@ static mut L2_KERNEL: PageTable = PageTable([0; ENTRIES]);
 #[link_section = ".bss.pagetables"]
 static mut L3_GUARD: PageTable = PageTable([0; ENTRIES]);
 
+/// Level-3 table for the 2 MiB kernel image block: text is RO+X, the rest of
+/// the block is RW+NX. Combined with SCTLR_EL1.WXN this is the kernel W^X split.
+#[link_section = ".bss.pagetables"]
+static mut L3_TEXT: PageTable = PageTable([0; ENTRIES]);
+
 extern "C" {
     static __guard_start: u8;
+    static __text_start: u8;
+    static __text_end: u8;
 }
 
 fn guard_page_addr() -> usize {
@@ -121,7 +129,8 @@ pub fn init() {
         // Enable MMU (M), data cache (C), instruction cache (I).
         let mut sctlr: u64;
         core::arch::asm!("mrs {}, sctlr_el1", out(reg) sctlr);
-        sctlr |= (1 << 0) | (1 << 2) | (1 << 12);
+        // M, C, I, and WXN: writable mappings can never be executable.
+        sctlr |= (1 << 0) | (1 << 2) | (1 << 12) | (1 << 19);
         core::arch::asm!("msr sctlr_el1, {}", "isb", in(reg) sctlr);
     }
 }
@@ -133,9 +142,38 @@ unsafe fn refine_kernel_block(l1: *mut u64) {
     let l2 = addr_of!(L2_KERNEL) as *mut u64;
     let block_base = l1i * BLOCK_1G;
     for i in 0..ENTRIES {
-        *l2.add(i) = block_2m(block_base + i * BLOCK_2M, false);
+        *l2.add(i) = block_2m_nx(block_base + i * BLOCK_2M);
     }
     *l1.add(l1i) = table_desc(l2 as usize);
+    refine_text_mapping(l1i);
+}
+
+/// Split the 2 MiB kernel image block down to 4 KiB pages, then mark only the
+/// linker `.text` pages read-only + executable. All other kernel RAM is RW+NX.
+unsafe fn refine_text_mapping(l1i: usize) {
+    let l2 = addr_of!(L2_KERNEL) as *mut u64;
+    let l3 = addr_of!(L3_TEXT) as *mut u64;
+    let l1i_current = l1i;
+    let text_start = addr_of!(__text_start) as usize;
+    let text_end = addr_of!(__text_end) as usize;
+    let l2i = ptable::l2_index(text_start);
+    let block_base = l1i_current * BLOCK_1G + l2i * BLOCK_2M;
+    for i in 0..ENTRIES {
+        let va = block_base + i * PAGE_SIZE;
+        *l3.add(i) = if va >= text_start && va < text_end {
+            kernel_text_page(va)
+        } else {
+            page_4k(va, false, false)
+        };
+    }
+    let map_end = (text_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+    let mut p = text_start & !(PAGE_SIZE - 1);
+    while p < map_end {
+        let page = p / PAGE_SIZE % ENTRIES;
+        *l3.add(page) = kernel_text_page(p);
+        p += PAGE_SIZE;
+    }
+    *l2.add(l2i) = table_desc(l3 as usize);
 }
 
 /// Split only the 2 MiB guard region to 4 KiB pages and leave the guard page

@@ -28,13 +28,19 @@ struct Tcb {
     sp: usize,
     /// `aspace::MAX_ASPACES` means the kernel root; otherwise an EL0 space id.
     aspace: usize,
+    /// Capability mask this task may use in addition to the session mask.
+    caps: u32,
 }
 
 const KERNEL_ASPACE: usize = aspace::MAX_ASPACES;
 const EMPTY_TCB: Tcb = Tcb {
     sp: 0,
     aspace: KERNEL_ASPACE,
+    caps: 0,
 };
+/// Built-in EL0 test workloads may message and read time, but never inherit
+/// session-level vault/net/compute authority.
+const EL0_BASE_CAPS: u32 = (1 << 2) | (1 << 3);
 
 struct Scheduler {
     rq: RunQueue,
@@ -61,6 +67,7 @@ pub fn init_boot_task() {
     s.rq.set_running(id);
     s.tcb[id].sp = 0;
     s.tcb[id].aspace = KERNEL_ASPACE;
+    s.tcb[id].caps = u32::MAX;
     s.started = true;
 }
 
@@ -74,6 +81,7 @@ pub fn spawn(entry: extern "C" fn(usize) -> !, arg: usize) -> usize {
         let sp = unsafe { build_initial_frame(top, entry as usize, arg as u64) };
         s.tcb[id].sp = sp;
         s.tcb[id].aspace = KERNEL_ASPACE;
+        s.tcb[id].caps = u32::MAX;
         id
     })
 }
@@ -136,6 +144,20 @@ pub fn spawn_user(
     arg1: usize,
     arg2: usize,
 ) -> Option<usize> {
+    spawn_user_with_caps(aspace_id, entry, stack_top, arg0, arg1, arg2, EL0_BASE_CAPS)
+}
+
+/// Spawn an EL0 task with an explicit per-task capability mask (still bounded
+/// by the active session's capability mask at each syscall).
+pub fn spawn_user_with_caps(
+    aspace_id: usize,
+    entry: usize,
+    stack_top: usize,
+    arg0: usize,
+    arg1: usize,
+    arg2: usize,
+    caps: u32,
+) -> Option<usize> {
     if aspace_id >= aspace::MAX_ASPACES {
         return None;
     }
@@ -159,6 +181,7 @@ pub fn spawn_user(
         }
         s.tcb[id].sp = sp;
         s.tcb[id].aspace = aspace_id;
+        s.tcb[id].caps = caps;
         Some(id)
     })
 }
@@ -238,6 +261,13 @@ fn install_aspace(from: usize, to: usize) {
     } else {
         aspace::deactivate();
     }
+}
+
+pub fn current_caps() -> u32 {
+    crate::exceptions::without_irqs(|| {
+        let s = SCHED.lock();
+        s.tcb[s.rq.current()].caps
+    })
 }
 
 pub fn current_id() -> usize {

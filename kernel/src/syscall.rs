@@ -79,6 +79,21 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
         frame.x[0] = EPERM;
         return sp;
     }
+    if from_el0 {
+        let required = match num {
+            SYS_GETTIME => Some(session::CAP_TIME),
+            SYS_MSG_SEND | SYS_MSG_RECV => Some(session::CAP_MSG),
+            _ => None,
+        };
+        if let Some(cap) = required {
+            if sched::current_caps() & cap == 0 {
+                EL0_DENIED.fetch_add(1, Ordering::Relaxed);
+                println!("[syscall] DENIED EL0 syscall {}: task lacks capability", num);
+                frame.x[0] = EPERM;
+                return sp;
+            }
+        }
+    }
 
     match num {
         SYS_WRITE => {
@@ -93,8 +108,17 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
             for &b in bytes {
                 if b == b'\n' {
                     u.put(b'\r');
+                    u.put(b'\n');
+                } else if b == b'\t' || b == b'\r' || (0x20..=0x7e).contains(&b) {
+                    u.put(b);
+                } else {
+                    for esc in b"\\x" {
+                        u.put(*esc);
+                    }
+                    for hi in [b >> 4, b & 0xf] {
+                        u.put(if hi < 10 { b'0' + hi } else { b'a' + hi - 10 });
+                    }
                 }
-                u.put(b);
             }
             frame.x[0] = len as u64;
             sp

@@ -1,7 +1,7 @@
 # Aurora test results
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.2.5** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
+from a real run of **v0.3.0** on an Apple Silicon Mac (Darwin 27.4.0 arm64,
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -12,11 +12,11 @@ through every gate. A gate is an `ok` line only when the asserted serial marker
 actually appeared.
 
 ```
-156 `ok` gate lines, 0 MISS, 0 BAD
+155 `ok` gate lines, 0 MISS, 0 BAD
 BOOT TEST PASSED
 ```
 
-The 156 gates cover, among others:
+The boot gates cover, among others:
 
 - **Boot and kernel bring-up:** boot banner, MMU enabled, kernel heap allocator,
   physical frame allocator, timer IRQ, two tasks interleaving, syscall
@@ -103,7 +103,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.2.5 is committed at
+The fresh full boot-test transcript for v0.3.0 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

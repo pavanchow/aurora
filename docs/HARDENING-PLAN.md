@@ -196,3 +196,13 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Add a dedicated panic wipe stack, clear CPU general registers after the
       forced wipe, invalidate the I-cache, bound RSA public exponents, and require
       Content-Length/chunked framing or a TLS close_notify for HTTP bodies.
+- [x] Enforce kernel W^X: `.text` pages are EL1 RO+X, all other kernel RAM is
+      RW+NX and SCTLR_EL1.WXN is set.
+- [x] Add per-task capability masks (separate from session caps): built-in EL0
+      tasks get message/time, bundle tasks get time only; vault/net/compute stay
+      session-level.
+- [x] Bind signed bundles to an RTC-checked not-before/not-after window and add
+      a stale-bundle QEMU gate.
+- [x] Validate IPv4, TCP and UDP checksums and strict RST sequence numbers; emit
+      untrusted bodies with terminal escape bytes filtered and escape control
+      bytes from EL0 SYS_WRITE.
