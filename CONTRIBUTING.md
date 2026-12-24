@@ -13,13 +13,13 @@ The basic loop is short:
 
 ```sh
 ./scripts/demo.sh          # build the kernel, boot QEMU, run the tour
-cargo test --workspace     # host unit tests (235)
+cargo test --workspace     # host unit tests (236)
 ./scripts/boot-test.sh     # full QEMU gate (about 3 minutes)
 ```
 
 Requirements: Rust stable, the `aarch64-unknown-none-softfloat` target, and
-`qemu-system-aarch64`. The v0.3.3 records used rustc 1.100.1 and QEMU 11.1.2, with
-235 host tests and 156 `ok` boot-gate lines. `scripts/demo.sh` installs the target
+`qemu-system-aarch64`. The v0.4.0 records used rustc 1.100.1 and QEMU 11.1.2, with
+236 host tests and 158 `ok` boot-gate lines. `scripts/demo.sh` installs the target
 through rustup if it is missing. On macOS install QEMU with `brew install qemu`;
 on Debian/Ubuntu, use `sudo apt-get install qemu-system-arm`.
 
@@ -80,6 +80,12 @@ survives refactoring better.
   `shell.rs`, `main.rs` or another large file for a new concern.
 - Do not rewrite old behavior during a file move. Make the move; run the gates;
   then change behavior in a separate commit.
+
+## Branches
+
+`main` is the release branch. Routine work goes on `development`, then a pull
+request merges it to `main` when the gates are green. Do not push commits directly
+to `main`. Keep the pull request small and use one branch per reviewable change.
 
 ## Pull requests
 

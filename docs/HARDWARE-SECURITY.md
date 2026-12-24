@@ -152,6 +152,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | Control | Status |
 |---|---|
 | Software wipe, heap/history/frame scrub, QEMU proof | implemented and tested |
+| Whole declared QEMU RAM canary scan after wipe | implemented as a QEMU-only external oracle (`docs/PHYSICAL-MEMORY.md`) |
 | EL0 per-task page tables, fault kill, preemption | implemented and tested in QEMU |
 | Signed ephemeral host workloads | implemented over serial, tested in QEMU |
 | Public TLS trust, RTC dates, strict X.509 | implemented; some algorithms still unsupported |

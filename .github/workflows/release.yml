@@ -22,7 +22,9 @@ jobs:
     name: Build and attach the bootable ELF
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # upload the release assets
+      id-token: write # GitHub OIDC signing identity
+      attestations: write # store build provenance
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -33,15 +35,49 @@ jobs:
           rustup default stable
           rustup target add aarch64-unknown-none-softfloat
       - name: Verify tag matches kernel version
+        id: version
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)
           test "v$version" = "$TAG" || { echo "::error::tag $TAG does not match kernel version $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build the default release artifact
         run: ./scripts/package-release.sh
+      - name: Recover the SBOM generator for a tag that predates it
+        run: |
+          if [ ! -f scripts/generate-sbom.py ]; then
+            mkdir -p scripts
+            git fetch --depth=1 origin "$GITHUB_SHA"
+            git show "$GITHUB_SHA:scripts/generate-sbom.py" > scripts/generate-sbom.py
+          fi
+      - name: Generate the CycloneDX SBOM
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            python3 scripts/generate-sbom.py --dist dist --checksums dist/SHA256SUMS
+      - name: Verify the release files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 -m json.tool "dist/aurora-v${VERSION}-sbom.cdx.json" > /dev/null
+      - name: Attest the release files with GitHub OIDC
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/SHA256SUMS
+            dist/aurora-kernel-v${{ steps.version.outputs.version }}-aarch64.elf
+            dist/aurora-v${{ steps.version.outputs.version }}-qemu-aarch64.tar.gz
+            dist/aurora-v${{ steps.version.outputs.version }}-sbom.cdx.json
       - name: Attach artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release upload "$TAG" dist/SHA256SUMS dist/aurora-kernel-v*-aarch64.elf dist/aurora-v*-qemu-aarch64.tar.gz --clobber
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release upload "$TAG" \
+            dist/SHA256SUMS \
+            "dist/aurora-kernel-v${VERSION}-aarch64.elf" \
+            "dist/aurora-v${VERSION}-qemu-aarch64.tar.gz" \
+            "dist/aurora-v${VERSION}-sbom.cdx.json" \
+            --clobber

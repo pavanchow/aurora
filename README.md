@@ -2,7 +2,7 @@
 
 # Aurora: an amnesic aarch64 kernel in Rust
 
-[![CI](https://github.com/pavanchow/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pavanchow/aurora/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/pavanchow/aurora)](https://github.com/pavanchow/aurora/releases/latest) [![Hardening plan](https://img.shields.io/badge/hardening-plan-0d9488)](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md)
+[![CI](https://github.com/pavanchow/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pavanchow/aurora/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/pavanchow/aurora)](https://github.com/pavanchow/aurora/releases/latest) [![Hardening plan](https://img.shields.io/badge/hardening-plan-0d9488)](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pavanchow/aurora/badge)](https://scorecard.dev/viewer/?uri=github.com/pavanchow/aurora)
 
 Aurora is a from-scratch amnesic aarch64 operating system kernel in Rust for short-lived, RAM-only computational sessions. It boots on ARM64, runs entirely in RAM, keeps its vault secrets encrypted while they sit in memory, and has a measured zeroization path for a defined set of session-owned regions. The guarantee is scoped: the boot gate checks those regions, not every byte of physical RAM, CPU state, device memory, or a machine that leaves no forensic trace. It is a readable reference for bare-metal kernel components: MMU, scheduler, syscalls, EL0 isolation, a network stack, and a from-scratch TLS 1.3 client.
 
@@ -12,7 +12,7 @@ Built from scratch by [Pavan Nallamothu](https://pavanchow.github.io/) ([LinkedI
 
 It is a real kernel, not a simulation. Every line under `kernel/` is code the CPU runs at EL1. You build it for `aarch64-unknown-none-softfloat`, QEMU loads the ELF at `0x4008_0000`, and the machine comes up on its own: virtual memory, interrupts, a scheduler, syscalls, an encrypted vault, and an interactive shell on the serial port. It is written in Rust, `no_std`, `no_main`, with zero external crates, and is built for `aarch64-unknown-none-softfloat` so compiler-generated code cannot use FP/SIMD state that the exception path does not save. Every piece, the crypto, the network stack, the TLS client, and the little language it runs, was written from scratch and lives in this repo.
 
-**Start here:** [run the one-command demo](#quick-demo) · [open the live model](https://pavanchow.github.io/aurora/) · [read the architecture](docs/ARCHITECTURE.md) · [browse the docs index](docs/README.md) · [contribute](CONTRIBUTING.md) · [good first issues](https://github.com/pavanchow/aurora/issues?q=label%3A%22good+first+issue%22) · [Discussions](https://github.com/pavanchow/aurora/discussions) · [report a vulnerability](SECURITY.md)
+**Start here:** [run the one-command demo](#quick-demo) · [run in Docker](#container) · [open the live model](https://pavanchow.github.io/aurora/) · [read the architecture](docs/ARCHITECTURE.md) · [browse the docs index](docs/README.md) · [contribute](CONTRIBUTING.md) · [good first issues](https://github.com/pavanchow/aurora/issues?q=label%3A%22good+first+issue%22) · [Discussions](https://github.com/pavanchow/aurora/discussions) · [report a vulnerability](SECURITY.md)
 
 AI agents can start with [llms.txt](docs/llms.txt) or [AGENTS.md](AGENTS.md).
 
@@ -30,7 +30,19 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 156-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 158-gate proof.
+
+## Container
+
+```sh
+docker run --rm -it ghcr.io/pavanchow/aurora:latest
+```
+
+The image carries QEMU and the default kernel, attaches the serial console to
+stdio, and works on linux/amd64 and linux/arm64. The requested alias
+`ghcr.io/pavan0x01/aurora:latest` needs a GitHub account or organization named
+`pavan0x01`; the repository owner is `pavanchow`. See [docs/CONTAINER.md](docs/CONTAINER.md)
+for the namespace note and the `AURORA_IMAGE` workflow variable.
 
 ## Why it exists
 
@@ -41,7 +53,7 @@ Secrets live encrypted in RAM. The session key exists in registers and memory an
 ## What it can do
 
 - **Runs entirely in RAM.** No disk, no swap, no persistent log. A single guard sits in front of any storage path and refuses every durable write, and the kernel will tell you the count is zero.
-- **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's hardware RNG when it has one (ARMv8.5 RNDR), and it falls back to timer jitter only when there is no hardware source, telling you which it used.
+- **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's hardware RNG when it has one (ARMv8.5 RNDR); timer jitter is used only when the hardware source is absent or fails, and the source is reported. TLS fails closed if any ephemeral key uses that fallback.
 - **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, the network buffers, the whole kernel heap, static command history, the per-task kernel stacks, the exception stack (except any live frame), and the free part of the main stack, and times itself in CPU cycles. The ordinary wipe rebuilds the heap so the shell can keep running; the fault path is lock-free. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
 - **Runs untrusted code safely.** It embeds Kindling, a small language written from scratch (lexer, parser, compiler, stack VM, garbage collector), sandboxed so a program can only compute and print, gated by a capability. Resource limits stop a runaway or hostile program cold with a clean error instead of taking the kernel down, and the shell keeps answering.
 - **Isolates at the hardware level.** EL0 tasks run in private TTBR0 address spaces with a high user VA, RX code, RW data/stack and their own page tables; two spaces mapping the same VA resolve to distinct physical pages. Each task also has its own capability mask and mailbox; built-in tasks get only message/time authority and bundle workloads get time authority, never session vault/net/compute authority. The scheduler switches roots, supports preemptive timer context switches and voluntary yield, reuses exited slots, and kills only a faulting user task. EL0 FP/SIMD traps rather than leaking unsaved vector state, and a default syscall allowlist blocks session and capability operations. A user task cannot read or write the vault, the key, or kernel memory. Kernel text is mapped EL1 read-only + executable while all other kernel RAM is RW + NX with SCTLR_EL1.WXN set.
@@ -101,7 +113,7 @@ cargo run --release
 Or drive QEMU yourself:
 
 ```sh
-qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting \
+qemu-system-aarch64 -M virt -cpu max -m 512 -nographic \
   -global virtio-mmio.force-legacy=false \
   -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
   -kernel kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel
@@ -163,7 +175,7 @@ The compute surface is a real language. `compute 40 + 2` prints 42, and a multi-
 
 ## Release artifacts
 
-Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
+Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-unknown-none-softfloat`, a small QEMU wrapper script, and `SHA256SUMS`. From v0.4.0 it also carries a CycloneDX SBOM and signed GitHub build provenance; see [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md). Open the [latest release](https://github.com/pavanchow/aurora/releases/latest), unpack `aurora-v*-qemu-aarch64.tar.gz`, and run `./run.sh`. This is the default build: the test anchors and test PKI are not included.
 
 ## Documentation
 
@@ -172,13 +184,15 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 - [Design](DESIGN.md) — boot, memory, wipe, isolation and network internals
 - [Hardening plan](docs/HARDENING-PLAN.md) — implemented checks and open work
 - [Test results](TEST-RESULTS.md) — host totals and the boot-gate transcript
+- [AI agent example](examples/ai-agent/README.md) · [benchmarks](docs/BENCHMARKS.md) · [fuzzing](docs/FUZZING.md)
+- [Container image](docs/CONTAINER.md) · [supply chain](docs/SUPPLY-CHAIN.md) · [OpenSSF Scorecard](docs/SCORECARD.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 - [Releasing](docs/RELEASING.md) — maintainer checklist for tagged artifacts
 - [AGENTS.md](AGENTS.md) — short guide for AI coding agents
 
 ## Test
 
-Two layers, both run in CI. The v0.3.3 records are **235 host tests passed, 0 failed** and **156 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.4.0 records are **236 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad (optional live-network checks can vary the count); details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe:
 
@@ -187,6 +201,8 @@ The real proof is the boot test. It builds the kernel, boots it headless in QEMU
 ```
 
 That gate builds with the test-only anchor feature and stands up a local TLS 1.3 server serving a deterministic ECDSA P-256 chain whose test root is trusted only in that build. It asserts Aurora completes a real handshake, verifies the chain with the RTC date checks and strict X.509 profile, reaches validation level `authenticated`, and returns the exact payload. Three sibling servers present an untrusted root, a tampered signature, and a wrong-name leaf, and each fetch is rejected cleanly while the shell keeps answering. It also proves a host-bound secret is denied before grant, used once by `fetch-with`, and denied after revoke. Separate short runs replay the ChangeCipherSpec flood, the slow-dribble slowloris, a never-answering DNS server, and a command-history flood, and assert each is bounded instead of hanging or exhausting the core. Current results are in [TEST-RESULTS.md](TEST-RESULTS.md).
+
+A third layer runs scheduled fuzzing over the pure parsers with cargo-fuzz; the first run found a Kindling self-capture panic that is now a compile error with host and QEMU regression gates. See [docs/FUZZING.md](docs/FUZZING.md). Benchmarks are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md), and the full declared QEMU RAM canary test is [docs/PHYSICAL-MEMORY.md](docs/PHYSICAL-MEMORY.md).
 
 The second layer is host unit tests for the pure logic that can be checked without hardware. The ChaCha20 and Poly1305 vectors, the TLS 1.3 crypto against the published RFC vectors (RFC 8448 key schedule, RFC 7748 x25519, RFC 5869 HKDF, RFC 8032 Ed25519, RFC 4231 HMAC, and the NIST SHA-256/SHA-384/SHA-512 and AES/GCM vectors), the ECDSA P-256 and P-384, RSA, and big-integer known-answer tests, the X.509 parser against real OpenSSL certificates, and the allocators, page-table math, and scheduler. These modules are the exact source the kernel compiles, pulled into a host crate:
 

@@ -1,0 +1,14 @@
+# The container needs the kernel, the entrypoint, the LICENSE and the Dockerfile.
+# Keep caches, VCS data, published bundles and host-only code out of the context.
+.git
+.gitignore
+.github
+.DS_Store
+**/target
+target
+dist
+docs
+sim
+logic
+**/__pycache__
+**/*.pyc

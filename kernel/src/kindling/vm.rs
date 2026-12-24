@@ -326,19 +326,36 @@ impl Vm {
                 OP_GET_LOCAL => {
                     let slot = self.read_byte(program, frame) as usize;
                     let base = self.frames[frame].slot_base;
-                    let v = self.stack[base + slot];
+                    let at = base
+                        .checked_add(slot)
+                        .ok_or_else(|| "local slot out of range".to_string())?;
+                    if at >= self.stack.len() {
+                        return Err("local slot out of range".into());
+                    }
+                    let v = self.stack[at];
                     self.push(v);
                 }
                 OP_SET_LOCAL => {
                     let slot = self.read_byte(program, frame) as usize;
                     let base = self.frames[frame].slot_base;
-                    self.stack[base + slot] = self.peek(0);
+                    let at = base
+                        .checked_add(slot)
+                        .ok_or_else(|| "local slot out of range".to_string())?;
+                    if at >= self.stack.len() {
+                        return Err("local slot out of range".into());
+                    }
+                    self.stack[at] = self.peek(0);
                 }
                 OP_GET_UPVALUE => {
                     let i = self.read_byte(program, frame) as usize;
                     let cl = self.frames[frame].closure;
                     let v = match self.heap.get(cl) {
-                        Obj::Closure(c) => c.upvalues[i],
+                        Obj::Closure(c) => {
+                            if i >= c.upvalues.len() {
+                                return Err("closure upvalue index out of range".into());
+                            }
+                            c.upvalues[i]
+                        }
                         _ => return Err("closure expected".into()),
                     };
                     self.push(v);
@@ -348,7 +365,12 @@ impl Vm {
                     let cl = self.frames[frame].closure;
                     let v = self.peek(0);
                     match self.heap.get_mut(cl) {
-                        Obj::Closure(c) => c.upvalues[i] = v,
+                        Obj::Closure(c) => {
+                            if i >= c.upvalues.len() {
+                                return Err("closure upvalue index out of range".into());
+                            }
+                            c.upvalues[i] = v;
+                        }
                         _ => return Err("closure expected".into()),
                     }
                 }
@@ -384,11 +406,22 @@ impl Vm {
                         let index = self.read_byte(program, frame) as usize;
                         let v = if is_local != 0 {
                             let base = self.frames[frame].slot_base;
-                            self.stack[base + index]
+                            let slot = base
+                                .checked_add(index)
+                                .ok_or_else(|| "closure upvalue index out of range".to_string())?;
+                            if slot >= self.stack.len() {
+                                return Err("closure upvalue index out of range".into());
+                            }
+                            self.stack[slot]
                         } else {
                             let cl = self.frames[frame].closure;
                             match self.heap.get(cl) {
-                                Obj::Closure(c) => c.upvalues[index],
+                                Obj::Closure(c) => {
+                                    if index >= c.upvalues.len() {
+                                        return Err("closure upvalue index out of range".into());
+                                    }
+                                    c.upvalues[index]
+                                }
                                 _ => return Err("closure expected".into()),
                             }
                         };
@@ -833,6 +866,17 @@ mod tests {
             "fn make(x) { fn add(n) { return n + x; } return add; } let a = make(5); return a(3);";
         assert_eq!(run(src), Outcome::Int(8));
         assert_eq!(run("return \"ab\" + \"cd\";"), Outcome::Str("abcd".into()));
+    }
+
+    #[test]
+    fn self_capturing_local_function_is_a_compile_error() {
+        let src = "fn f(){ fn g(){ g; } g; } f();";
+        let program = parse(tokenize(src).unwrap()).unwrap();
+        let error = compile(&program).unwrap_err();
+        assert!(
+            error.contains("cannot read local 'g' in its own initializer"),
+            "got: {error}"
+        );
     }
 
     #[test]

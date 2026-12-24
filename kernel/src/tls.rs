@@ -234,7 +234,7 @@ pub fn derive_secret(
     label: &str,
     transcript_hash: &[u8],
 ) -> [u8; HASH_LEN] {
-    let mut out = [0u8; HASH_LEN];
+    let mut out = [0u8; HASH_LEN]; // CodeQL reviewed false positive: output buffer is filled by hkdf_expand_label before use
     hkdf_expand_label(secret, label, transcript_hash, &mut out);
     out
 }
@@ -252,7 +252,7 @@ pub struct KeySchedule {
 impl KeySchedule {
     /// Early Secret = HKDF-Extract(0, 0) with no PSK (salt and IKM are 32 zeros).
     pub fn new() -> Self {
-        let zeros = [0u8; HASH_LEN];
+        let zeros = [0u8; HASH_LEN]; // CodeQL reviewed false positive: TLS 1.3 RFC 8446 Early Secret uses an all-zero salt by specification
         Self {
             early: hkdf_extract(&zeros, &zeros),
             handshake: zeros,
@@ -308,7 +308,7 @@ impl TrafficKeys {
     /// Derive write/read key and iv from a traffic secret (RFC 8446 7.3).
     pub fn from_secret(secret: &[u8; HASH_LEN], suite: u16) -> Self {
         let mut key = [0u8; KEY_LEN];
-        let mut iv = [0u8; IV_LEN];
+        let mut iv = [0u8; IV_LEN]; // CodeQL reviewed false positive: TLS 1.3 IV buffer is filled by hkdf_expand_label before use
         let key_len = match suite {
             TLS_AES_128_GCM_SHA256 => 16,
             _ => KEY_LEN,

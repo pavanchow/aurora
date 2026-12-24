@@ -322,16 +322,15 @@ pub fn sys_exit(code: u64) -> ! {
     }
 }
 
-/// Power off the virtual machine cleanly via Arm semihosting SYS_EXIT.
+/// Power off the virtual machine cleanly via PSCI SYSTEM_OFF over the HVC
+/// conduit. QEMU virt provides PSCI, so the kernel no longer needs QEMU's
+/// host-bypassing semihosting interface for shutdown.
 pub fn shutdown() -> ! {
-    // ADP_Stopped_ApplicationExit (0x20026) with exit code 0.
-    let block: [u64; 2] = [0x20026, 0];
     unsafe {
-        asm!(
-            "hlt #0xf000",
-            in("x0") 0x18_u64,
-            in("x1") block.as_ptr(),
-            options(noreturn, nostack),
-        );
+        // PSCI_0_2 SYSTEM_OFF (64-bit calling convention).
+        asm!("hvc #0", in("x0") 0x8400_0008_u64, options(nostack));
+    }
+    loop {
+        unsafe { core::arch::asm!("wfe", options(nostack)) }
     }
 }

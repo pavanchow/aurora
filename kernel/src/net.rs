@@ -1488,6 +1488,7 @@ fn https_get(
     header: Option<&[u8]>,
 ) -> Option<(u16, usize, usize)> {
     // Fresh ephemeral key material, all resident in the wiped netbuf session.
+    let fallback_before = entropy::fallback_count();
     let priv_key = entropy::session_key();
     let client_random = entropy::session_key();
     let session_id = entropy::session_key();
@@ -1508,8 +1509,8 @@ fn https_get(
         }
     }
     let client_pub_p384 = ecdsa_p384::ecdh_public(&p384_priv)?;
-    if !entropy::last_key_was_hardware() {
-        println!("[tls] refusing handshake: hardware RNG unavailable (timer-jitter fallback is not used for TLS)");
+    if !entropy::last_key_was_hardware() || entropy::fallback_count() != fallback_before {
+        println!("[tls] refusing handshake: hardware RNG unavailable for at least one ephemeral key (timer-jitter fallback is not used for TLS)");
         return None;
     }
     {

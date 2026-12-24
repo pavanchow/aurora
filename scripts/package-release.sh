@@ -38,7 +38,7 @@ if ! command -v qemu-system-aarch64 >/dev/null 2>&1; then
     echo "qemu-system-aarch64 not found. macOS: brew install qemu. Debian/Ubuntu: sudo apt-get install qemu-system-arm." >&2
     exit 1
 fi
-exec qemu-system-aarch64 -M virt -cpu max -m 512 -nographic -semihosting \
+exec qemu-system-aarch64 -M virt -cpu max -m 512 -nographic \
     -global virtio-mmio.force-legacy=false \
     -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
     -kernel "$here/aurora-kernel.elf"

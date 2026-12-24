@@ -682,9 +682,10 @@ marks the task exited and switches away, and if the boot task exits it wipes and
 powers the machine off. User-side wrappers issue the `svc` and read the result
 back from `x0`.
 
-Shutdown uses Arm semihosting `SYS_EXIT` with the application-exit reason and a
-zero code, which makes QEMU exit with status 0. A clean shutdown wipes first, so
-the machine still leaves RAM clean on the way out.
+Shutdown uses PSCI `SYSTEM_OFF` over the HVC conduit (function 0x84000008), which
+makes QEMU exit with status 0. A clean shutdown wipes first, so the machine
+still leaves the scoped session regions clean on the way out. The kernel no
+longer enables QEMU semihosting.
 
 ## The shell
 
@@ -763,7 +764,7 @@ then asserts the markers that can only appear if each subsystem worked:
   `http://example.com/` over the live internet,
 - a best-effort live DNS lookup through the built-in nameserver, which prints the
   A record when online and is not a hard failure when offline,
-- a clean power-off, which means the machine exited through semihosting.
+- a clean power-off, which means the machine exited through PSCI SYSTEM_OFF.
 
 It also fails on any printed CPU exception or unhandled panic, and it fails if
 QEMU exits non-zero, which includes a timeout. The host `cargo test` layer
@@ -781,7 +782,7 @@ scrub that zeros the key, then the vault, then the frame pool. A QEMU boot-test
 proof that the sentinel is gone after the wipe.
 
 Now enforced by hardware. The session key comes from the ARMv8.5 RNDR hardware
-RNG when the CPU has one, with the timer fallback only when it does not. Agent
+RNG when the CPU has one and it succeeds; the timer fallback is used only when the hardware source is absent or fails, and TLS fails closed if any ephemeral key uses it. Agent
 code can run at EL0 where the vault, the key, and kernel RAM are unreachable and a
 direct access faults to the kernel. Every syscall that forms a slice from an
 EL0-supplied pointer and length validates the whole range against the calling

@@ -1,0 +1,136 @@
+
+======================================================
+  Aurora aarch64 kernel  (v0.3.3)
+  Tails for agents: amnesic, encrypted, RAM-only
+======================================================
+[boot] heap 4096 KiB, frame pool 8192 frames
+[rtc] PL031 online, unix time 1798098833
+[boot] MMU enabled (identity map, 1 GiB blocks, caches on)
+[heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
+[frames] allocated 0x40807000 and 0x40808000, 8190 of 8192 free
+[frames] freed both, 8192 free again
+[boot] GICv2 up, generic timer at 100 Hz
+[boot] scheduler ready with 3 tasks
+[boot] interrupts enabled
+
+[task-A] step 0 (tick 1)
+[task-B] step 0 (tick 1)
+[timer] first IRQ received at tick 1
+[demo] letting worker tasks run:
+[task-A] step 1 (tick 1)
+[task-B] step 1 (tick 1)
+[task-A] step 2 (tick 2)
+[task-A] step 3 (tick 2)
+[task-B] step 2 (tick 2)
+[task-A] step 4 (tick 2)
+[task-B] step 3 (tick 2)
+[task-A] step 5 (tick 3)
+[task-A] done
+[task-B] step 4 (tick 3)
+[task-B] step 5 (tick 3)
+[task-B] done
+[demo] both workers finished after 3 ticks
+[syscall] gettime -> 3 ticks
+[syscall] write ok
+[syscall] write returned 19
+
+[amnesia] === proving trace-free teardown ===
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 34653aea9098a853f6f67159bb9b4cca40fa75bc4f265ddc552ade6787a75b9b0eda7a130f6ce5157512252900 (encrypted, RAM-only)
+[vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
+[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
+[wipe] scrubbed 41286736 bytes (key+vault+frames+net+heap+stack) in 20842000 cycles (20842 us at 1000000000 Hz), caches flushed
+[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
+[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
+[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
+[persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
+[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
+
+[isolation] === EL0 user-mode isolation probe ===
+[isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40707000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x40707000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40707000 len=16: range outside user region, returning EFAULT
+[isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040707000
+[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
+[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
+[isolation] page-walk permission check PASS
+
+[isolation] === EL0 scheduler/user runtime demo ===
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] first EL0 task wave completed; slots reclaimed
+[runtime] EL0 task C reused a vacated slot
+[runtime] EL0 task C reused a vacated slot
+[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
+[uaccess] DENIED EL0 syscall 0 ptr=0x40707000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40707000 len=16: range outside user region, returning EFAULT
+[runtime] fault task: legal write, then deliberate vault read
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040707000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
+[runtime] FP task: marker before FMOV
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040707000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
+[runtime] EL0 busy loop: timer preemption
+[runtime] EL0 busy loop: timer preemption
+[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
+[syscall] DENIED EL0 syscall 5: capability not granted
+[runtime] denied-syscall task still ran
+[runtime] PASS: EL0 session_start was denied by the syscall allowlist
+
+[shell] interactive console ready. Type 'help'.
+aurora> uptime
+  up 320 ms  (32 timer ticks at 100 Hz)
+aurora> session start
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+aurora> vault put bench-key bench-secret-value
+[vault] put 'bench-key' -> 18 bytes ciphertext: 162c983ce321160a29cbd3fc631e041164a8 (encrypted, RAM-only)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> vault get bench-key
+[vault] get 'bench-key' -> "bench-secret-value" (decrypted)
+aurora> wipe
+[wipe] scrubbed 41281552 bytes (key+vault+frames+net+heap+stack) in 19701000 cycles (19701 us at 1000000000 Hz), caches flushed
+aurora> exit
+[shutdown] powering off (exit code 0)
+[wipe] scrubbed 41281424 bytes (key+vault+frames+net+heap+stack) in 19103000 cycles (19103 us at 1000000000 Hz), caches flushed

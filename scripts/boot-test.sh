@@ -398,6 +398,10 @@ shell_script() {
     # Too many args: exact-match arity means over-supply is a consistent error too.
     printf 'compute fn g(){return 42;} return g(1,2,3);\n'
     printf 'compute 800 + 41\n'
+    # A local function named inside its own body must be a compile error. It once
+    # captured a not-yet-bound slot and indexed past the VM stack (found by fuzzing).
+    printf 'compute fn f(){ fn g(){ g; } g; } f();\n'
+    printf 'compute 500 + 447\n'
     # Parser recursion bound: a deeply nested program (20000 nested '(' then,
     # separately, 20000 nested '!') must trip the parser nesting cap and return a
     # clean compile error BEFORE the native kernel stack overflows into a data
@@ -515,7 +519,7 @@ shell_script() {
 }
 shell_script | \
     run_with_timeout "$TIMEOUT_SECS" \
-        "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
         -kernel "$ELF" >"$OUT" 2>&1
@@ -630,6 +634,8 @@ refute "missing arg does not leak"   "-> 18"
 require "shell alive after missing"  "-> 919"
 require "too-many-args clean error"  "[compute] error: wrong number of arguments (expected 0, got 3)"
 require "shell alive after too-many" "-> 841"
+require "self-capture local fn rejected" "cannot read local 'g' in its own initializer"
+require "shell alive after self-capture" "-> 947"
 
 # Parser recursion bound: deeply nested '(' and '!' programs must be rejected with
 # a clean "nesting too deep" compile error (no data abort, no halt), and the shell
@@ -827,7 +833,7 @@ else
     FAIL=1
 fi
 
-# Clean shutdown implies QEMU exited 0 (semihosting SYS_EXIT). A timeout is 124.
+# Clean shutdown implies QEMU exited 0 (PSCI SYSTEM_OFF). A timeout is 124.
 if [ "$QEMU_RC" -ne 0 ]; then
     red   "  MISS QEMU did not exit cleanly (rc=$QEMU_RC; 124 means timeout/hang)"
     FAIL=1
@@ -845,7 +851,7 @@ info "[fault-gate] separate QEMU run: a deliberate fatal EL1 fault must wipe bef
 FOUT="$(mktemp)"
 printf 'faulttest\n' | \
     run_with_timeout 25 \
-        "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
         -kernel "$ELF" >"$FOUT" 2>&1
@@ -943,7 +949,7 @@ COUT="$(mktemp)"
     printf 'compute 7 + 7\n'
     printf 'exit\n'
 } | run_with_timeout 30 \
-        "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
         -kernel "$ELF" >"$COUT" 2>&1
@@ -1033,7 +1039,7 @@ DSTART=$(date +%s)
     printf 'compute 7 + 7\n'
     printf 'exit\n'
 } | run_with_timeout 45 \
-        "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
         -kernel "$ELF" >"$DOUT" 2>&1
@@ -1105,7 +1111,7 @@ NSTART=$(date +%s)
     printf 'compute 7 + 7\n'
     printf 'exit\n'
 } | run_with_timeout 30 \
-        "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
         -kernel "$ELF" >"$NOUT" 2>&1
@@ -1171,7 +1177,7 @@ for i in range(30000):
     printf 'mem\n'
     printf 'exit\n'
 } | run_with_timeout 300 \
-        "$QEMU" -M virt -cpu max -m 512 -nographic -semihosting \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
         -global virtio-mmio.force-legacy=false \
         -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
         -kernel "$ELF" >"$HOUT" 2>&1

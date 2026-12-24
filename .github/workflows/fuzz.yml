@@ -1,0 +1,87 @@
+name: Fuzz
+
+on:
+  schedule:
+    # Weekly, Monday 04:17 UTC. This is a safety net, not a merge gate.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Fuzz time per target in seconds (1-300)"
+        required: false
+        default: "60"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x509_cert
+          - tls_handshake
+          - tls_record
+          - proto
+          - kindling
+    env:
+      FUZZ_SECONDS: ${{ github.event.inputs.seconds || '60' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install nightly Rust and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src
+          cargo install cargo-fuzz --version 0.13.2 --locked
+          rustc +nightly --version
+          cargo fuzz --version
+
+      - name: Validate the time budget
+        run: |
+          case "$FUZZ_SECONDS" in
+            ''|*[!0-9]*)
+              echo "FUZZ_SECONDS must be an integer" >&2
+              exit 1
+              ;;
+          esac
+          seconds=$((10#$FUZZ_SECONDS))
+          if [ "$seconds" -lt 1 ] || [ "$seconds" -gt 300 ]; then
+            echo "FUZZ_SECONDS must be between 1 and 300" >&2
+            exit 1
+          fi
+          echo "FUZZ_SECONDS=$seconds" >> "$GITHUB_ENV"
+
+      - name: Build ${{ matrix.target }}
+        run: cargo +nightly fuzz build ${{ matrix.target }}
+
+      - name: Fuzz ${{ matrix.target }}
+        working-directory: fuzz
+        run: |
+          # libFuzzer stops at its own max_total_time; the per-input timeout
+          # catches a slow unit, and the outer timeout catches a wedged engine.
+          outer_seconds=$(( FUZZ_SECONDS * 2 + 120 ))
+          timeout --signal=INT --kill-after=30s "${outer_seconds}s" \
+            cargo +nightly fuzz run ${{ matrix.target }} -- \
+              -max_total_time="${FUZZ_SECONDS}" \
+              -max_len=65536 \
+              -timeout=20 \
+              -rss_limit_mb=2048 \
+              -print_final_stats=1
+
+      - name: Upload crash artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
+          retention-days: 30
