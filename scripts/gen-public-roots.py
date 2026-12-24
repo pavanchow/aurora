@@ -124,7 +124,61 @@ def parse_anchor(pem_cert: str):
         kind = "Ed25519"
     else:
         return None, "unsupported-spki"
-    return (subject_raw, kind, spki_key), None
+    return (subject_raw, kind, spki_key, anchor_path_len(der)), None
+
+
+OID_BASIC_CONSTRAINTS = bytes.fromhex("551d13")
+
+
+def anchor_path_len(der: bytes):
+    """Return the certificate's basicConstraints pathLenConstraint, if narrow.
+
+    The anchor's other constraints are still enforced as normal once it is
+    presented. This function exists only to project the one trust-anchor value
+    that otherwise has no certificate in the presented chain to carry it.
+    """
+    tag, bs, be, end = read_tlv(der, 0)
+    if tag != 0x30 or end != len(der):
+        raise ValueError("not a certificate")
+    items = seq_items(der[bs:be])
+    if len(items) != 3:
+        raise ValueError("bad certificate shape")
+    tbs_fields = seq_items(items[0][1])
+    i = 1 if tbs_fields and tbs_fields[0][0] == 0xA0 else 0
+    for t, content in tbs_fields[i + 6 :]:
+        if t != 0xA3:  # extensions [3] EXPLICIT
+            continue
+        etag, es, ee, eend = read_tlv(content, 0)
+        if etag != 0x30 or eend != len(content):
+            raise ValueError("bad extensions")
+        for x, ext_content in seq_items(content[es:ee]):
+            if x != 0x30:
+                raise ValueError("bad extension")
+            parts = seq_items(ext_content)
+            if not parts or parts[0][0] != 0x06:
+                raise ValueError("bad extension oid")
+            if parts[0][1] != OID_BASIC_CONSTRAINTS:
+                continue
+            val = None
+            for vt, vc in parts[1:]:
+                if vt == 0x04:
+                    val = vc
+            if val is None:
+                raise ValueError("basicConstraints has no value")
+            vtag, vs, ve, vend = read_tlv(val, 0)
+            if vtag != 0x30 or vend != len(val):
+                raise ValueError("bad basicConstraints")
+            ca = False
+            path_len = None
+            for bt, bc in seq_items(val[vs:ve]):
+                if bt == 0x01:
+                    ca = bc != b"\x00"
+                elif bt == 0x02:
+                    if not ca or len(bc) > 2 or (bc and bc[0] & 0x80):
+                        raise ValueError("bad pathLen")
+                    path_len = int.from_bytes(bc, "big")
+            return path_len if ca else None
+    return None
 
 
 def byte_array(data: bytes, indent: str = "            ") -> str:
@@ -154,9 +208,15 @@ def main() -> int:
         if parsed is None:
             skipped[reason] = skipped.get(reason, 0) + 1
             continue
-        subject, kind, key = parsed
+        subject, kind, key, path_len = parsed
         dedupe = hashlib.sha256(subject + b"|" + key).digest()
-        anchors.setdefault(dedupe, (subject, kind, key))
+        if dedupe in anchors:
+            # Prefer the stricter constraint when the bundle has two
+            # certificates for the same key with different pathLen values.
+            old = anchors[dedupe]
+            if path_len is None or (old[3] is not None and path_len > old[3]):
+                continue
+        anchors[dedupe] = (subject, kind, key, path_len)
     ordered = sorted(anchors.values(), key=lambda x: (x[0], x[2]))
     out.parent.mkdir(parents=True, exist_ok=True)
     source_hash = hashlib.sha256(raw).hexdigest()
@@ -168,15 +228,16 @@ def main() -> int:
         f"// Kept {len(ordered)} of {len(certs)} PEM certificates; skips: {skipped}",
         "//",
         "// Anchors are configuration, not path inputs: their self-signatures are not checked.",
-        "// Only Subject and SubjectPublicKeyInfo are stored; all validity and path",
-        "// constraints are checked on the presented leaf and intermediates.",
+        "// Subject, SubjectPublicKeyInfo and trust-anchor pathLenConstraint are",
+        "// stored; all other validity and path constraints are checked on the",
+        "// presented leaf and intermediates.",
         "",
         "use crate::trust_store::TrustedRoot;",
         "use crate::x509::SpkiAlg;",
         "",
         "pub static ROOTS: &[TrustedRoot] = &[",
     ]
-    for subject, kind, key in ordered:
+    for subject, kind, key, path_len in ordered:
         lines.extend(
             [
                 "    TrustedRoot {",
@@ -187,6 +248,7 @@ def main() -> int:
                 "        key: &[",
                 byte_array(key),
                 "        ],",
+                f"        path_len: {('None' if path_len is None else f'Some({path_len})')},",
                 "    },",
             ]
         )

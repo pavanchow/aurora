@@ -18,6 +18,10 @@ pub struct TrustedRoot {
     /// Public key material: EC P-256 is the SEC1 uncompressed point (0x04||X||Y),
     /// RSA is the SubjectPublicKey BIT STRING's RSAPublicKey DER, Ed25519 is 32 B.
     pub key: &'static [u8],
+    /// Optional pathLenConstraint from the anchor certificate. A trust anchor
+    /// has no certificate in the presented chain to carry this, so it must be
+    /// stored with the anchor and enforced against the intermediates below it.
+    pub path_len: Option<u16>,
 }
 
 /// The embedded public trust anchors, generated from a pinned Mozilla bundle by
@@ -48,6 +52,7 @@ static TEST_ROOTS: &[TrustedRoot] = &[TrustedRoot {
     subject: TEST_ROOT_SUBJECT,
     spki_alg: SpkiAlg::EcP256,
     key: TEST_ROOT_KEY,
+    path_len: None,
 }];
 
 #[cfg(any(test, feature = "test-anchors"))]
@@ -64,6 +69,13 @@ pub fn find_by_subject(issuer: &[u8]) -> Option<&'static TrustedRoot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_bundle_keeps_the_two_anchor_path_len_constraints() {
+        assert_eq!(roots().iter().filter(|r| r.path_len.is_some()).count(), 2);
+        assert!(roots().iter().any(|r| r.path_len == Some(1)));
+        assert!(roots().iter().any(|r| r.path_len == Some(4)));
+    }
 
     #[test]
     fn public_bundle_does_not_reintroduce_the_committed_test_key() {

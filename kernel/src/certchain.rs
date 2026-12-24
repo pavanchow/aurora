@@ -126,6 +126,20 @@ pub fn verify_message(msg: &[u8], now: DateTime) -> Result<&[u8], ChainError> {
 /// The TLS Certificate message order is authoritative: each entry must be the
 /// issuer of the one before it. This avoids an unbounded path-building search
 /// and lets the pathLenConstraint count be computed directly from the order.
+fn non_self_issued_below(certs: &[Option<Cert<'_>>], end: usize) -> usize {
+    let mut below = 0usize;
+    for c in certs.iter().take(end).skip(1).flatten() {
+        if c.issuer != c.subject_raw {
+            below += 1;
+        }
+    }
+    below
+}
+
+fn anchor_path_len_allows(root: &TrustedRoot, below: usize) -> bool {
+    root.path_len.is_none_or(|limit| below <= limit as usize)
+}
+
 pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot], now: DateTime) -> Result<(), ChainError> {
     if ders.is_empty() {
         return Err(ChainError::Empty);
@@ -219,26 +233,36 @@ pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot], now: DateTime) -> Resu
     // the second may be the right key. Do not return early on the first miss.
     let top = certs[n - 1].as_ref().ok_or(ChainError::BadEncoding)?;
     let mut subject_matched = false;
+    let mut anchor_path_len_exceeded = false;
     // Some servers send a root certificate itself, often a cross-signed copy.
     // If that certificate's Subject and SPKI equal a configured anchor, it is
-    // the anchor; its outer issuer signature is not a path input.
+    // the anchor; its outer issuer signature is not a path input. The top
+    // certificate is the anchor, so it is excluded from the intermediate count.
     for root in roots {
         if root.subject == top.subject_raw
             && root.spki_alg == top.spki_alg
             && root.key == top.spki_key
         {
-            return Ok(());
+            if anchor_path_len_allows(root, non_self_issued_below(&certs, n - 1)) {
+                return Ok(());
+            }
+            anchor_path_len_exceeded = true;
         }
     }
     for root in roots {
         if root.subject == top.issuer {
             subject_matched = true;
             if verify_cert_sig(top, root.spki_alg, root.key) {
-                return Ok(());
+                if anchor_path_len_allows(root, non_self_issued_below(&certs, n)) {
+                    return Ok(());
+                }
+                anchor_path_len_exceeded = true;
             }
         }
     }
-    if subject_matched {
+    if anchor_path_len_exceeded {
+        Err(ChainError::PathLenExceeded)
+    } else if subject_matched {
         Err(ChainError::BadSignature)
     } else {
         Err(ChainError::UntrustedRoot)
@@ -488,6 +512,43 @@ mod tests {
     }
 
     #[test]
+    fn trust_anchor_path_len_constraint_is_enforced() {
+        let root = &trust_store::test_roots()[0];
+        let tight = [TrustedRoot {
+            subject: root.subject,
+            spki_alg: root.spki_alg,
+            key: root.key,
+            path_len: Some(0),
+        }];
+        let enough = [TrustedRoot {
+            subject: root.subject,
+            spki_alg: root.spki_alg,
+            key: root.key,
+            path_len: Some(1),
+        }];
+        assert_eq!(
+            verify_ders(&[LEAF, INT], &tight, test_now()),
+            Err(ChainError::PathLenExceeded)
+        );
+        assert_eq!(verify_ders(&[LEAF, INT], &enough, test_now()), Ok(()));
+    }
+
+    #[test]
+    fn trust_anchor_path_len_applies_when_the_root_is_presented() {
+        let root = x509::parse_certificate(P384ROOT).expect("P-384 root fixture parses");
+        let anchor = [TrustedRoot {
+            subject: root.subject_raw,
+            spki_alg: root.spki_alg,
+            key: root.spki_key,
+            path_len: Some(0),
+        }];
+        assert_eq!(
+            verify_ders(&[P384LEAF, P384INT, P384ROOT], &anchor, test_now()),
+            Err(ChainError::PathLenExceeded)
+        );
+    }
+
+    #[test]
     fn validity_window_is_enforced() {
         let roots = trust_store::test_roots();
         let early = DateTime {
@@ -533,11 +594,13 @@ mod tests {
                 subject: good[0].subject,
                 spki_alg: SpkiAlg::Rsa,
                 key: &[0u8; 32],
+                path_len: None,
             },
             TrustedRoot {
                 subject: good[0].subject,
                 spki_alg: SpkiAlg::Rsa,
                 key: good[0].key,
+                path_len: None,
             },
         ];
         assert_eq!(verify_ders(&[RSALEAF, RSAINT], &mixed, test_now()), Ok(()));
@@ -558,6 +621,7 @@ mod tests {
             subject: root.subject_raw,
             spki_alg: root.spki_alg,
             key: root.spki_key,
+            path_len: None,
         }];
         assert_eq!(
             verify_ders(&[P384LEAF, P384INT], &anchor, test_now()),
@@ -590,6 +654,7 @@ mod tests {
             subject: c.subject_raw,
             spki_alg: c.spki_alg,
             key: c.spki_key,
+            path_len: None,
         }
     }
 

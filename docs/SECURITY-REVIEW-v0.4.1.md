@@ -109,6 +109,13 @@ hardware claim.
     verification loop in `docs/SUPPLY-CHAIN.md` now always passes
     `--source-ref "refs/tags/${TAG}"`.
 
+16. **Low: trust-anchor `pathLenConstraint` was ignored.** The generator now
+    extracts `basicConstraints.pathLenConstraint` from each root and stores it
+    in `TrustedRoot`; verification enforces it against the non-self-issued
+    intermediate CAs below the anchor, including the case where the server
+    presents the anchor root. The generated bundle has two constrained anchors
+    (NetLock Arany, pathLen=4; Firmaprofesional, pathLen=1).
+
 ## Open findings and limits
 
 - **Medium: an unattested release window existed for v0.4.1.** The recipe
@@ -122,20 +129,19 @@ hardware claim.
 - **Low: the release workflow uses the moving `stable` Rust channel** while the
   container pins rust 1.100.1; the release SBOM does not record compiler
   identity.
-- **Low: trust-anchor `pathLenConstraint` is ignored.** Two roots in the pinned
-  Mozilla bundle have pathLen constraints, but `TrustedRoot` stores only
-  subject/algorithm/key.
 
 Hardware entropy quality and physical-memory guarantees remain open: the RNDR
-path has no statistical health test beyond the architectural failure flag, the
-RNG200 path has not run on working silicon, and no real Pi Aurora boot exists.
-The hardware-security status table is unchanged by this review.
+path has no statistical health test beyond the architectural failure flag, and
+RNG200 has now run on physical Pi silicon but still needs independent failure
+handling/health testing. A physical Pi boot exists now (see BOARD-PORT.md);
+independently checked full-RAM physical sanitization remains open.
 
 
 ## Verification after the fixes
 
 - `cargo test --workspace`: **243 passed, 0 failed** (35 sim, 7 sim gates,
-  176 logic, 5 differential, 17 net proto, 3 x509 mutation).
+  176 logic, 5 differential, 17 net proto, 3 x509 mutation). The later
+  pathLen change adds 3 tests, for **246** total.
 - `./scripts/boot-test.sh`: **158 ok, 0 MISS, 0 BAD, BOOT TEST PASSED**.
 - Both QEMU raspi4 gates pass, including the `raspi4-bootlog,raspi4-selftest`
   run with `RASPI4_SELFTEST=1`.
