@@ -193,3 +193,6 @@ platform controls named above. The honest boundary is the measured one.
 - [ ] Enforce X.509 nameConstraints; bound attacker-chosen RSA exponents.
 - [ ] Full DNS/TCP anti-spoofing (authenticated randomness, destination-port and
       question checks, strict RST validation) and TLS ServerHello extension checks.
+- [x] Add a dedicated panic wipe stack, clear CPU general registers after the
+      forced wipe, invalidate the I-cache, bound RSA public exponents, and require
+      Content-Length/chunked framing or a TLS close_notify for HTTP bodies.

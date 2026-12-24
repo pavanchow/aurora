@@ -1035,7 +1035,7 @@ fn http_get(
     let _ = got_fin;
     tcp_close(&mut t, &mut budget);
 
-    finish_http_response(total)
+    finish_http_response(total, false)
 }
 
 // --- TLS 1.3 client ----------------------------------------------------------
@@ -1715,6 +1715,7 @@ fn https_get(
     // Read encrypted application records; decrypt into the wiped body region.
     // Post-handshake handshake messages (NewSessionTicket) are ignored.
     let mut total_body = 0usize;
+    let mut saw_close_notify = false;
     while let Some(rlen) = tls_read_record(&mut t, &mut stream_len, &mut deadline) {
         if !budget.charge(rlen) {
             println!("[tls] exceeded post-handshake record/byte budget");
@@ -1742,7 +1743,14 @@ fn https_get(
                             break;
                         }
                     }
-                    tls::CT_ALERT => break,
+                    tls::CT_ALERT => {
+                        // A clean TLS close is the only acceptable substitute for
+                        // HTTP framing when the response has no Content-Length.
+                        if plen == 2 && ts.rec[5] == 1 && ts.rec[6] == 0 {
+                            saw_close_notify = true;
+                        }
+                        break;
+                    }
                     _ => { /* NewSessionTicket / KeyUpdate: ignore */ }
                 }
             }
@@ -1752,13 +1760,13 @@ fn https_get(
 
     tcp_close(&mut t, &mut deadline);
 
-    finish_http_response(total_body)
+    finish_http_response(total_body, saw_close_notify)
 }
 
 /// Parse the complete response, decoding an HTTP/1.1 chunked body in place when
 /// `Transfer-Encoding: chunked` is present. The returned total reflects the
 /// decoded body length.
-fn finish_http_response(total: usize) -> Option<(u16, usize, usize)> {
+fn finish_http_response(total: usize, saw_close_notify: bool) -> Option<(u16, usize, usize)> {
     let (status, body_off, chunked, declared_len) = {
         let resp = unsafe { &(&(*nb()).body)[..total] };
         let (status, body_off) = proto::parse_http_response(resp)?;
@@ -1777,12 +1785,21 @@ fn finish_http_response(total: usize) -> Option<(u16, usize, usize)> {
             declared_len,
         )
     };
+    if (100..200).contains(&status) {
+        // Interim responses are not implemented; never treat one as final.
+        return None;
+    }
     if !chunked {
         if let Some(n) = declared_len {
             if total.saturating_sub(body_off) != n {
                 println!("[http] Content-Length does not match received body");
                 return None;
             }
+        } else if status != 204 && status != 304 && !saw_close_notify {
+            // A bare FIN/RST/timeout cannot be distinguished from a truncated
+            // body. Only a TLS close_notify authenticates a close-delimited end.
+            println!("[http] refusing response without Content-Length, chunked framing, or TLS close_notify");
+            return None;
         }
         return Some((status, body_off, total));
     }

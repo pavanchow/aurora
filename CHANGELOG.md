@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.4] - 2026-12-23
+
+- Add a dedicated 32 KiB panic wipe stack: the panic path switches to it,
+  scrubs the old stack, zeroes general registers, prints on the new stack and halts.
+  The forced wipe now invalidates the instruction cache after scrubbing.
+- Require HTTP completion evidence: exact Content-Length, chunked terminator, or
+  TLS close_notify for TLS close-delimited bodies. Reject 1xx interim responses
+  as final responses.
+- Bound the RSA public exponent to 64 bits before any modexp work.
+
 ## [0.2.3] - 2026-12-23
 
 Remaining items from the v0.2.2 audit follow-up.

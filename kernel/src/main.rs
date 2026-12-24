@@ -215,21 +215,83 @@ extern "C" fn worker(arg: usize) -> ! {
     syscall::sys_exit(0);
 }
 
+#[repr(align(16))]
+#[allow(dead_code)]
+struct PanicWipeStack([u8; 32 * 1024]);
+
+// The panic path cannot use the stack whose live frames it is trying to erase.
+// This static stack is outside every wiped range; the asm entry switches to it
+// before calling the forced wipe, so the whole panicking stack is scrubbed.
+#[no_mangle]
+static mut PANIC_WIPE_STACK: PanicWipeStack = PanicWipeStack([0; 32 * 1024]);
+
+core::arch::global_asm!(
+    r#"
+.global panic_wipe_entry
+panic_wipe_entry:
+    ldr     x9, =PANIC_WIPE_STACK
+    add     x9, x9, #32768
+    mov     sp, x9
+    bl      wipe_forced
+    // The wipe just scrubbed the old call stack. Clear everything except the
+    // returned byte count before printing and halting on this clean stack.
+    mov     x1, xzr
+    mov     x2, xzr
+    mov     x3, xzr
+    mov     x4, xzr
+    mov     x5, xzr
+    mov     x6, xzr
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    mov     x10, xzr
+    mov     x11, xzr
+    mov     x12, xzr
+    mov     x13, xzr
+    mov     x14, xzr
+    mov     x15, xzr
+    mov     x16, xzr
+    mov     x17, xzr
+    mov     x18, xzr
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+    mov     x29, xzr
+    mov     x30, xzr
+    bl      panic_after_wipe
+    b       .
+"#
+);
+
+extern "C" {
+    fn panic_wipe_entry() -> !;
+}
+
+#[no_mangle]
+extern "C" fn panic_after_wipe(scrubbed: usize) -> ! {
+    println!(
+        "\n[panic] session RAM wiped ({} bytes, forced lock-free) on wipe stack, halting",
+        scrubbed
+    );
+    loop {
+        unsafe { core::arch::asm!("wfe") }
+    }
+}
+
 #[panic_handler]
-fn panic(info: &PanicInfo) -> ! {
+fn panic(_info: &PanicInfo) -> ! {
     // A panic is a kill-switch trigger. Do the lock-free wipe first: the panic
     // may have interrupted a vault, heap or UART operation and taking any of
     // those locks here would deadlock before the secret-bearing memory is gone.
     // The exception vectors mask IRQs in hardware; an explicit panic does not,
     // so mask them here before a timer tick can reschedule onto the wiped heap.
     exceptions::disable_irqs();
-    let scrubbed = wipe::wipe_forced();
-    println!("\n[panic] {}", info);
-    println!(
-        "[panic] session RAM wiped ({} bytes, forced lock-free), halting",
-        scrubbed
-    );
-    loop {
-        unsafe { core::arch::asm!("wfe") }
-    }
+    unsafe { panic_wipe_entry() }
 }

@@ -190,6 +190,7 @@ pub fn wipe() -> WipeReport {
     // 6. Forget session metadata.
     session::teardown();
     mem::reinit_heap();
+    crate::mmu::invalidate_icache_all();
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
@@ -221,7 +222,8 @@ pub fn wipe() -> WipeReport {
 /// allocations land) and intentionally destroys the allocator's own free-list
 /// nodes living there: the machine halts after a forced wipe, except in the
 /// amnesia gate, which rebuilds the heap afterward.
-pub fn wipe_forced() -> usize {
+#[no_mangle]
+pub extern "C" fn wipe_forced() -> usize {
     let saved_irqs = crate::exceptions::save_disable_irqs();
     // 1. Key material dies first, without taking the VAULT lock.
     let key_bytes = unsafe { session::zero_key_forced() };
@@ -290,6 +292,7 @@ pub fn wipe_forced() -> usize {
         clean_invalidate(es, ee);
     }
 
+    crate::mmu::invalidate_icache_all();
     GENERATION.fetch_add(1, Ordering::SeqCst);
     let bytes = key_bytes
         + (ve - vs)

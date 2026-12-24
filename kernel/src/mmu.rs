@@ -84,6 +84,14 @@ pub fn flush_icache_va(start: usize, len: usize) {
     unsafe { core::arch::asm!("dsb ish", "isb", options(nostack)) };
 }
 
+/// Invalidate the whole instruction cache after a wipe scrubbed per-task stacks,
+/// page tables and other static buffers that may have held executable data.
+pub fn invalidate_icache_all() {
+    unsafe {
+        core::arch::asm!("ic ialluis", "dsb ish", "isb", options(nostack, preserves_flags));
+    }
+}
+
 pub fn init() {
     unsafe {
         let l1 = addr_of!(L1) as *mut u64;

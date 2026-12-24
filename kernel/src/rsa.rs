@@ -47,6 +47,11 @@ fn parse_pubkey(der: &[u8]) -> Option<(Big, Big, usize)> {
     let n_mag = if n_bytes.first() == Some(&0x00) { &n_bytes[1..] } else { n_bytes };
     let n = bigint::from_be_bytes(n_mag);
     let e = bigint::from_be_bytes(e_bytes);
+    // Bound attacker-controlled exponent work; 64 bits is far above normal RSA
+    // public exponents (typically 65537) while preventing huge modexp inputs.
+    if e.bit_len() == 0 || e.bit_len() > 64 {
+        return None;
+    }
     Some((n, e, n_mag.len()))
 }
 
