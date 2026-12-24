@@ -35,8 +35,8 @@ Observed through the running Linux system:
   but not yet booted on silicon.
 - The firmware device tree maps the GICv2 distributor/CPU interface through
   the SoC ranges to `0xff841000` / `0xff842000`, matching the QEMU target's
-  addresses; RAM begins at 0 and the kernel currently only uses memory from
-  0x40000000 upwards.
+  addresses; RAM begins at 0. After the low-address relink the raspi4 kernel uses
+  memory from 0x80000 upwards.
 
 The immediate blocker for a silicon boot is a **3.3 V USB-to-TTL serial adapter**
 (or Pi Debug Probe) on GPIO14/GPIO15/GND, with `enable_uart=1` and
@@ -49,6 +49,12 @@ different board or a documented platform assumption.
 
 QEMU's BCM2711 `raspi4b` machine requires `-m 2048`. Building the kernel with
 `--features raspi4` selects the board addresses and boot path:
+- the `raspi4` build links at **0x80000**, the Raspberry Pi firmware load address,
+  instead of QEMU virt's 0x40080000; the low 1 GiB is mapped as normal RAM for this
+  target (the high peripheral block is Device);
+- `scripts/make-raspi4-raw-image.py` converts the low-linked ELF into the raw
+  `kernel8.img`; the smoke gate now runs that raw image through QEMU's raspi4b
+  `-kernel` path, matching how firmware loads the file;
 
 - PL011 UART at `0xfe20_1000`;
 - BCM2711 GIC-400 distributor at `0xff84_1000` and CPU interface at

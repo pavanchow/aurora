@@ -112,8 +112,12 @@ pub fn init() {
     unsafe {
         let l1 = addr_of!(L1) as *mut u64;
 
-        // Block 0 (0x0000_0000..0x4000_0000): device MMIO (UART, GIC, ...).
-        *l1.add(0) = block_1g(0x0000_0000, true);
+        // Block 0: device MMIO on virt; normal RAM on BCM2711 (kernel loads at 0x80000).
+        #[cfg(feature = "raspi4")]
+        let block0_device = false;
+        #[cfg(not(feature = "raspi4"))]
+        let block0_device = true;
+        *l1.add(0) = block_1g(0x0000_0000, block0_device);
         // Blocks 1..4: normal cacheable RAM. No EL0 mapping exists in this root.
         *l1.add(1) = block_1g(0x4000_0000, false);
         *l1.add(2) = block_1g(0x8000_0000, false);
