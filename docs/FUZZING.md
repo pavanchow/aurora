@@ -39,6 +39,11 @@ used by the TLS unit test; the Kindling seeds are small programs from the VM
 tests. The valid TLS record seeds were produced with `seal_record` using the
 harness's fixed seed secret for the two supported suites.
 
+The DNS question-name validator was added after the original seed set. A short
+`proto` run found a 13-byte truncated-question input that read one byte past the
+packet; the bounds check and that input are now in the host regression and in
+`fuzz/corpus/proto/dns_truncated_question.bin`.
+
 ## Run locally
 
 Install nightly and cargo-fuzz once:

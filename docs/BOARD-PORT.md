@@ -44,6 +44,7 @@ PM block. It runs in the boot-test CI job.
   chain; those remain hardware-rooted security work.
 - No physical Aurora hardware run exists. QEMU only shows the BCM2711 MMIO and
   exception-level code path.
+- The low 1 GiB remains mapped Device (the virt default) even though QEMU raspi4b has RAM there; the kernel only uses memory at 0x40000000 and above. Using the full RAM range on silicon first needs a board-correct block mapping.
 
 The honest acceptance rule remains: a named board must pass the full boot,
 isolation, wipe and fault gates on real hardware before "real ARM64 hardware

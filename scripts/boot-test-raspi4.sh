@@ -49,7 +49,7 @@ need '[wipe] scrubbed' 'raspi4 wipe'
 need '  up ' 'raspi4 timer ticks after wipe'
 need '[shutdown] powering off (exit code 0)' 'raspi4 PM shutdown'
 
-if grep -qE 'FAIL|PANIC|CPU exception|unhandled panic' "$OUT"; then
+if grep -qE 'FAIL|\[panic\]|CPU exception|unhandled panic' "$OUT"; then
   echo "raspi4 boot reported a panic/exception" >&2
   fail=1
 fi

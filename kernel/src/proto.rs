@@ -196,7 +196,7 @@ fn dns_question_name(msg: &[u8], mut pos: usize, want_name: &str) -> Option<usiz
         if len == 0 {
             return if wi == want.len() { Some(pos) } else { None };
         }
-        if len > 63 || len & 0xc0 != 0 || wi.saturating_add(len) > want.len() {
+        if len > 63 || len & 0xc0 != 0 {
             return None;
         }
         if wi > 0 {
@@ -205,13 +205,14 @@ fn dns_question_name(msg: &[u8], mut pos: usize, want_name: &str) -> Option<usiz
             }
             wi += 1;
         }
-        for k in 0..len {
-            if !want[wi + k].eq_ignore_ascii_case(&msg[pos + k]) {
-                return None;
-            }
+        let end = pos.checked_add(len)?;
+        let label = msg.get(pos..end)?;
+        let expected = want.get(wi..wi.checked_add(len)?)?;
+        if !expected.eq_ignore_ascii_case(label) {
+            return None;
         }
         wi += len;
-        pos += len;
+        pos = end;
     }
 }
 
