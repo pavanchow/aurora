@@ -8,11 +8,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 QEMU="${QEMU:-qemu-system-aarch64}"
 ELF="$ROOT/kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel"
+IMG="$ROOT/kernel/target/aarch64-unknown-none-softfloat/release/kernel8.img"
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
 command -v "$QEMU" >/dev/null || { echo "qemu-system-aarch64 not found" >&2; exit 2; }
 ( cd "$ROOT/kernel" && cargo build --release --target aarch64-unknown-none-softfloat --features raspi4 )
+python3 "$ROOT/scripts/make-raspi4-raw-image.py" "$ELF" "$IMG"
 
 set +e
 printf '%s\n' \
@@ -24,7 +26,7 @@ printf '%s\n' \
   'wipe' \
   'uptime' \
   'exit' \
-  | timeout 60 "$QEMU" -M raspi4b -m 2048 -nographic -kernel "$ELF" >"$OUT" 2>&1
+  | timeout 60 "$QEMU" -M raspi4b -m 2048 -nographic -kernel "$IMG" >"$OUT" 2>&1
 rc=$?
 set -e
 

@@ -27,6 +27,9 @@
   fuzz targets until the next weekly run.
 - Record physical Raspberry Pi 4B reconnaissance (RNG200 present, no RTC or
   IOMMU, PL011 owned by Bluetooth, secure boot unprovisioned) in BOARD-PORT.md.
+- Link the raspi4 target at the firmware load address 0x80000, map low RAM
+  for that target, and add a raw kernel8.img builder used by the QEMU raspi4
+  smoke gate.
 - Extract the UART line editor into `kernel/src/shell/editor.rs` and the vault
   command dispatch into `kernel/src/shell/vault.rs`; move HTTP response
   completion and `ReqWriter` into `kernel/src/net/http.rs` with no behavior change.
