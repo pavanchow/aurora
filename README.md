@@ -12,6 +12,8 @@ Built from scratch by [Pavan Nallamothu](https://pavanchow.github.io/) ([LinkedI
 
 It is a real kernel, not a simulation. Every line under `kernel/` is code the CPU runs at EL1. You build it for `aarch64-unknown-none-softfloat`, QEMU loads the ELF at `0x4008_0000`, and the machine comes up on its own: virtual memory, interrupts, a scheduler, syscalls, an encrypted vault, and an interactive shell on the serial port. It is written in Rust, `no_std`, `no_main`, with zero external crates, and is built for `aarch64-unknown-none-softfloat` so compiler-generated code cannot use FP/SIMD state that the exception path does not save. Every piece, the crypto, the network stack, the TLS client, and the little language it runs, was written from scratch and lives in this repo.
 
+For the module map, connector rules and migration order, read [docs/ARCHITECTURE.md](https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md).
+
 ## Why it exists
 
 An agent often needs to do something sensitive and temporary. Handle a secret. Run an untrusted piece of code. Fetch something off the web, reason over it, and then forget the whole thing happened. On a normal machine that leaves traces everywhere, in swap, in logs, on disk, in RAM that outlives the process. Aurora is built so the honest answer to "what did this session leave behind" is nothing.
