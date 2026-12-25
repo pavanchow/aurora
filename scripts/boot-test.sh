@@ -846,7 +846,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     BROKER_BODY=$(grep '^\[broker\] body:' "$OUT" | tail -1)
     if [ "$DENIES" -eq 3 ] && [ "$AUTHORIZED" -eq 1 ] && [ "$BAD_AUTH" -eq 0 ] \
         && ! printf '%s' "$BROKER_BODY" | grep -q "s3cr3t-token-value"; then
-        green "  ok   broker: denied/denied + exactly one authorized request, no secret in response"
+        green "  ok   broker: three denials + exactly one authorized request, no secret in response"
     else
         red "  BAD  broker boundary (denies=$DENIES authorized=$AUTHORIZED bad_auth=$BAD_AUTH body='$BROKER_BODY')"
         FAIL=1
