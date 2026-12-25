@@ -273,40 +273,40 @@ pub fn open(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: 
     ctr_xor(key, nonce, data)
 }
 
-/// AES-128-CCM (RFC 3610) with a 12-byte nonce and 16-byte tag, used by
-/// TLS_AES_128_CCM_SHA256. Like GCM this is constant-time over the AES S-box.
-fn ccm_tag(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Option<[u8; 16]> {
-    if aad.len() > 0xFEFF || plaintext.len() > 0xFF_FFFF {
+/// AES-128-CCM (RFC 3610) with a 12-byte nonce; tag_len is 16 for
+/// TLS_AES_128_CCM_SHA256 or 8 for TLS_AES_128_CCM_8_SHA256.
+fn ccm_tag(
+    key: &[u8; 16],
+    nonce: &[u8; 12],
+    aad: &[u8],
+    plaintext: &[u8],
+    tag_len: usize,
+) -> Option<[u8; 16]> {
+    if (tag_len != 8 && tag_len != 16) || aad.len() > 0xFEFF || plaintext.len() > 0xFF_FFFF {
         return None;
     }
     let mut x = [0u8; 16];
     let mut b = [0u8; 16];
-    // B0: Adata=1, M'=7 (16-byte tag), L-1=2 (12-byte nonce).
-    b[0] = 0x7a;
+    b[0] = 0x40 | (((tag_len - 2) as u8 / 2) << 3) | 2;
     b[1..13].copy_from_slice(nonce);
     b[13] = (plaintext.len() >> 16) as u8;
     b[14] = (plaintext.len() >> 8) as u8;
     b[15] = plaintext.len() as u8;
     x.copy_from_slice(&b);
     aes_encrypt_block(key, &mut x);
-
     if !aad.is_empty() {
         let mut block = [0u8; 16];
         block[..2].copy_from_slice(&(aad.len() as u16).to_be_bytes());
         let first = core::cmp::min(aad.len(), 14);
         block[2..2 + first].copy_from_slice(&aad[..first]);
-        for i in 0..16 {
-            x[i] ^= block[i];
-        }
+        for i in 0..16 { x[i] ^= block[i]; }
         aes_encrypt_block(key, &mut x);
         let mut off = first;
         while off < aad.len() {
             block = [0u8; 16];
             let take = core::cmp::min(16, aad.len() - off);
             block[..take].copy_from_slice(&aad[off..off + take]);
-            for i in 0..16 {
-                x[i] ^= block[i];
-            }
+            for i in 0..16 { x[i] ^= block[i]; }
             aes_encrypt_block(key, &mut x);
             off += take;
         }
@@ -314,82 +314,67 @@ fn ccm_tag(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Op
     for chunk in plaintext.chunks(16) {
         let mut block = [0u8; 16];
         block[..chunk.len()].copy_from_slice(chunk);
-        for i in 0..16 {
-            x[i] ^= block[i];
-        }
+        for i in 0..16 { x[i] ^= block[i]; }
         aes_encrypt_block(key, &mut x);
     }
     let mut s0 = [0u8; 16];
-    s0[0] = 2; // L-1
+    s0[0] = 2;
     s0[1..13].copy_from_slice(nonce);
     aes_encrypt_block(key, &mut s0);
-    for i in 0..16 {
-        x[i] ^= s0[i];
-    }
+    for i in 0..16 { x[i] ^= s0[i]; }
     Some(x)
 }
 
 fn ccm_ctr(key: &[u8; 16], nonce: &[u8; 12], data: &mut [u8]) -> bool {
-    if data.len() > 0xFF_FFFF {
-        return false;
-    }
+    if data.len() > 0xFF_FFFF { return false; }
     for (ctr, chunk) in (1u32..).zip(data.chunks_mut(16)) {
         let mut a = [0u8; 16];
-        a[0] = 2; // L-1
+        a[0] = 2;
         a[1..13].copy_from_slice(nonce);
         a[13] = (ctr >> 16) as u8;
         a[14] = (ctr >> 8) as u8;
         a[15] = ctr as u8;
         aes_encrypt_block(key, &mut a);
-        for i in 0..chunk.len() {
-            chunk[i] ^= a[i];
-        }
+        for i in 0..chunk.len() { chunk[i] ^= a[i]; }
     }
     true
 }
 
-/// Authenticated encryption in place; returns the 16-byte tag.
-pub fn ccm_seal(
-    key: &[u8; 16],
-    nonce: &[u8; 12],
-    aad: &[u8],
-    data: &mut [u8],
-) -> Option<[u8; 16]> {
-    let tag = ccm_tag(key, nonce, aad, data)?;
-    if !ccm_ctr(key, nonce, data) {
-        return None;
-    }
+fn ccm_seal_m(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag_len: usize) -> Option<[u8; 16]> {
+    let tag = ccm_tag(key, nonce, aad, data, tag_len)?;
+    if !ccm_ctr(key, nonce, data) { return None; }
     Some(tag)
 }
 
-/// Verify-then-return CCM plaintext in place. On a bad tag the ciphertext is
-/// restored (CTR is symmetric) and false is returned.
-pub fn ccm_open(
-    key: &[u8; 16],
-    nonce: &[u8; 12],
-    aad: &[u8],
-    data: &mut [u8],
-    tag: &[u8; 16],
-) -> bool {
-    if data.len() > 0xFF_FFFF || !ccm_ctr(key, nonce, data) {
-        return false;
-    }
-    let expect = match ccm_tag(key, nonce, aad, data) {
+fn ccm_open_m(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: &[u8], tag_len: usize) -> bool {
+    if tag.len() != tag_len || data.len() > 0xFF_FFFF || !ccm_ctr(key, nonce, data) { return false; }
+    let expect = match ccm_tag(key, nonce, aad, data, tag_len) {
         Some(t) => t,
-        None => {
-            ccm_ctr(key, nonce, data);
-            return false;
-        }
+        None => { ccm_ctr(key, nonce, data); return false; }
     };
     let mut diff = 0u8;
-    for i in 0..16 {
-        diff |= expect[i] ^ tag[i];
-    }
-    if diff != 0 {
-        ccm_ctr(key, nonce, data);
-        return false;
-    }
+    for i in 0..tag_len { diff |= expect[i] ^ tag[i]; }
+    if diff != 0 { ccm_ctr(key, nonce, data); return false; }
     true
+}
+
+pub fn ccm_seal(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> Option<[u8; 16]> {
+    ccm_seal_m(key, nonce, aad, data, 16)
+}
+
+pub fn ccm_seal8(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> Option<[u8; 8]> {
+    let t = ccm_seal_m(key, nonce, aad, data, 8)?;
+    let mut out = [0u8; 8];
+    out.copy_from_slice(&t[..8]);
+    Some(out)
+}
+
+pub fn ccm_open(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: &[u8; 16]) -> bool {
+    ccm_open_m(key, nonce, aad, data, tag, 16)
+}
+
+pub fn ccm_open8(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], data: &mut [u8], tag: &[u8; 8]) -> bool {
+    ccm_open_m(key, nonce, aad, data, tag, 8)
 }
 
 #[cfg(test)]
@@ -499,6 +484,21 @@ mod tests {
         assert_eq!(data, *b"\x62\xc0\xcb\xcf\x30\x95\x0d\xf3\x4f\xff\x52\xf1\x46\x5c\xf6\xc5\x38\xfa\xf2\xc3\x50\x34\x7e\x0b\x80\x8d\xc4\x24\xbc\x57\x4c");
         assert!(ccm_open(&key, &nonce, &aad, &mut data, &tag));
         assert_eq!(&data[..], b"Aurora AES-128-CCM test vector!");
+    }
+
+    #[test]
+    fn ccm8_reference_vector_and_tamper() {
+        let key: [u8; 16] = core::array::from_fn(|i| i as u8);
+        let nonce: [u8; 12] = core::array::from_fn(|i| (i + 16) as u8);
+        let aad: [u8; 5] = core::array::from_fn(|i| (i + 0x28) as u8);
+        let mut data = *b"Aurora AES-128-CCM-8 test vector!";
+        let tag = ccm_seal8(&key, &nonce, &aad, &mut data).unwrap();
+        assert_eq!(tag, [0x89, 0x57, 0x84, 0x26, 0x44, 0xee, 0x5d, 0xad]);
+        let mut bad = tag;
+        bad[0] ^= 1;
+        assert!(!ccm_open8(&key, &nonce, &aad, &mut data, &bad));
+        assert!(ccm_open8(&key, &nonce, &aad, &mut data, &tag));
+        assert_eq!(&data[..], b"Aurora AES-128-CCM-8 test vector!");
     }
 
 }
