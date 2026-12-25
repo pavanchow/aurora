@@ -54,6 +54,22 @@ const fn make_sbox() -> [u8; 256] {
 const SBOX: [u8; 256] = make_sbox();
 const RCON: [u8; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
 
+/// Read the whole S-box with volatile loads and select by an arithmetic mask.
+/// Reading every public table entry removes the secret-indexed cache lookup;
+/// no branch depends on the input byte.
+#[inline(never)]
+fn sbox_constant_time(x: u8) -> u8 {
+    let mut value = 0u8;
+    let mut i = 0usize;
+    while i < 256 {
+        let entry = unsafe { core::ptr::read_volatile(&SBOX[i]) };
+        let mask = ((((i as u8) ^ x) as u16).wrapping_sub(1) >> 8) as u8;
+        value |= entry & mask;
+        i += 1;
+    }
+    value
+}
+
 fn expand_key(key: &[u8; 16]) -> [[u8; 16]; 11] {
     let mut w = [[0u8; 4]; 44];
     for i in 0..4 {
@@ -64,7 +80,7 @@ fn expand_key(key: &[u8; 16]) -> [[u8; 16]; 11] {
         if i % 4 == 0 {
             temp = [temp[1], temp[2], temp[3], temp[0]];
             for b in temp.iter_mut() {
-                *b = SBOX[*b as usize];
+                *b = sbox_constant_time(*b);
             }
             temp[0] ^= RCON[i / 4 - 1];
         }
@@ -89,7 +105,7 @@ fn add_round_key(state: &mut [u8; 16], key: &[u8; 16]) {
 
 fn sub_bytes(state: &mut [u8; 16]) {
     for b in state.iter_mut() {
-        *b = SBOX[*b as usize];
+        *b = sbox_constant_time(*b);
     }
 }
 
@@ -103,7 +119,8 @@ fn shift_rows(state: &mut [u8; 16]) {
 }
 
 fn xtime(a: u8) -> u8 {
-    (a << 1) ^ if a & 0x80 != 0 { 0x1b } else { 0 }
+    let mask = 0u8.wrapping_sub(a >> 7);
+    (a << 1) ^ (0x1b & mask)
 }
 
 fn mix_columns(state: &mut [u8; 16]) {
@@ -139,14 +156,10 @@ fn ghash_mul(x: u128, y: u128) -> u128 {
     let mut z = 0u128;
     let mut v = y;
     for i in 0..128 {
-        if (x >> (127 - i)) & 1 != 0 {
-            z ^= v;
-        }
+        let bit = (x >> (127 - i)) & 1;
+        z ^= v & 0u128.wrapping_sub(bit);
         let lsb = v & 1;
-        v >>= 1;
-        if lsb != 0 {
-            v ^= 0xe100_0000_0000_0000_0000_0000_0000_0000u128;
-        }
+        v = (v >> 1) ^ (0xe100_0000_0000_0000_0000_0000_0000_0000u128 & 0u128.wrapping_sub(lsb));
     }
     z
 }
@@ -302,6 +315,13 @@ mod tests {
         let nonce = [0u8; 12]; // CodeQL reviewed false positive: unit-test nonce for counter-ceiling arithmetic
         let mut one = [0u8; 1];
         assert!(seal(&key, &nonce, &[], &mut one).is_some());
+    }
+
+    #[test]
+    fn masked_sbox_matches_the_table_for_every_byte() {
+        for i in 0..256 {
+            assert_eq!(sbox_constant_time(i as u8), SBOX[i]);
+        }
     }
 
     #[test]

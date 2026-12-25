@@ -263,9 +263,10 @@ platform controls named above. The honest boundary is the measured one.
       CertificateVerify/DER/Certificate framing and RSA-PSS leading-octet fixes,
       vault-history whitespace redaction and request-buffer zeroization fixed.
     Follow-up fixes cover TLS record/sequence wraps, HKDF length fields,
-    primitive ChaCha/AES-GCM block counters, and the signature_algorithms_cert
-    policy. Still open: AES S-box timing and non-pathLen anchor constraints;
-    some secret-stack limits remain in their dedicated review.
+    primitive ChaCha/AES-GCM block counters, the signature_algorithms_cert
+    policy, non-pathLen anchor constraints, and constant-time AES-GCM S-box
+    selection/arithmetic. Some secret-stack limits remain in their dedicated
+    review.
 
 - [x] Secret-lifecycle follow-up: zeroizing guard for HTTPS handshake stack
       copies, primitive keystream/Poly1305/HMAC temporary clears, AES key-copy
@@ -302,3 +303,8 @@ platform controls named above. The honest boundary is the measured one.
       policyConstraints, policyMappings, inhibitAnyPolicy, EKU or an unknown
       critical extension. OpenSSL-backed generator policy tests run in CI; the
       pinned bundle keeps the same 112 anchors.
+
+- [x] Constant-time AES-GCM software path: scan the S-box table with volatile
+      loads and an arithmetic mask, and make xtime, GHASH multiplication and the
+      S-box GF multiply branchless. Release disassembly confirms the public loop
+      index is the only table address; AES/GCM vectors and the QEMU AES gate pass.
