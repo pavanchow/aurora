@@ -49,7 +49,10 @@ reproducible.
   retransmission/RTO, receive-window handling and congestion control.**
 - [ ] **29.8 P-384 ECDHE key exchange.** Withdrawn after the variable-time
   scalar review; requires a reviewed constant-time replacement.
-- [ ] **29.9 Further cipher suites and key-exchange groups.**
+- [ ] **29.9 Further cipher suites and key-exchange groups. Partial:** added
+  `TLS_AES_128_CCM_SHA256` (AES-128-CCM RFC 3610, 16-byte tag) with a host
+  reference vector, record round-trip and a CCM-only OpenSSL QEMU gate.
+  x25519 remains the only key-exchange group; other suites/groups remain.
 - [ ] **29.10 Post-quantum hybrid KEX (e.g. X25519MLKEM768).**
 - [ ] **29.11 Secure boot chain on a named board.**
 - [ ] **29.12 Disable or IOMMU-confine DMA for every device before secrets.**

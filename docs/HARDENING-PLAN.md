@@ -150,7 +150,7 @@ both a positive and a negative test.
       receive-window handling and congestion control.
 - [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
 - [ ] P-384 ECDHE key exchange: withdrawn after a variable-time scalar review; x25519 kept, P-384 signature verification retained.
-- [ ] Further cipher suites and key-exchange groups.
+- [ ] Further cipher suites and key-exchange groups. Partial: TLS_AES_128_CCM_SHA256 added (AES-128-CCM, host vector + CCM-only QEMU gate); x25519 only.
 - [ ] Post-quantum hybrid KEX (e.g. X25519MLKEM768) once its curve arithmetic
       and transcript code can be audited in the same style as X25519.
 
@@ -363,4 +363,4 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
       again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
       framing, and exact OCSP serial comparison fixed. See
-      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 280 host tests.
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 281 host tests.

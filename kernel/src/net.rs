@@ -1107,7 +1107,8 @@ fn http_request(
 // --- TLS 1.3 client ----------------------------------------------------------
 //
 // A from-scratch TLS 1.3 client (RFC 8446), one connection at a time, offering
-// TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256 with x25519 key
+// TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256 and
+// TLS_AES_128_CCM_SHA256 with x25519 key
 // exchange. P-384 ECDHE was withdrawn after review; P-384 remains only for
 // certificate-signature verification. The pure protocol
 // logic (key schedule, record framing, message parse/build) lives in `tls.rs`
@@ -1886,6 +1887,7 @@ fn print_tls_info() {
     let suite = match s.cipher_suite {
         tls::TLS_CHACHA20_POLY1305_SHA256 => "TLS_CHACHA20_POLY1305_SHA256",
         tls::TLS_AES_128_GCM_SHA256 => "TLS_AES_128_GCM_SHA256",
+        tls::TLS_AES_128_CCM_SHA256 => "TLS_AES_128_CCM_SHA256",
         _ => "unknown",
     };
     let group = match s.group {
