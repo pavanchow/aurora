@@ -189,7 +189,7 @@ platform controls named above. The honest boundary is the measured one.
       IDs and TCP ISN; validate DNS reply destination port/IP; fail closed on TLS
       without the hardware RNG; clear inherited registers on the one-shot EL0 probe.
 - [ ] Enforce X.509 nameConstraints; the current policy rejects any certificate
-      that asserts them.
+      that asserts them, and the anchor generator skips anchors carrying them.
 - [x] Compare the DNS question section (name/type/class) to the query, not just
       the transaction ID.
 - [x] Add a dedicated panic wipe stack, clear CPU general registers after the
@@ -295,3 +295,10 @@ platform controls named above. The honest boundary is the measured one.
       certificate-chain schemes: Ed25519, ECDSA P-256/P-384, RSA-PKCS1-SHA256.
       CertificateVerify keeps RSA-PSS only and excludes PKCS1, with a parsing
       regression that checks both lists.
+
+- [x] Trust-anchor constraint projection: generator requires CA basicConstraints,
+      enforces keyCertSign when keyUsage is present, permits only anyPolicy
+      certificatePolicies, and skips anchors with nameConstraints,
+      policyConstraints, policyMappings, inhibitAnyPolicy, EKU or an unknown
+      critical extension. OpenSSL-backed generator policy tests run in CI; the
+      pinned bundle keeps the same 112 anchors.

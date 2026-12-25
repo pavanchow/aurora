@@ -63,6 +63,13 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
     chain schemes Aurora verifies: Ed25519, ECDSA P-256/P-384, and RSA-PKCS1-
     SHA256. The CertificateVerify list remains Ed25519, ECDSA P-256/P-384 and
     RSA-PSS only; TLS 1.3 forbids PKCS1 there. Parsing tests check both lists.
+12. **Low: trust-anchor constraints beyond pathLen were dropped by the
+    generator.** `gen-public-roots.py` now requires CA basicConstraints,
+    requires keyCertSign when keyUsage is present, allows certificatePolicies
+    only when it is solely anyPolicy, and skips anchors with nameConstraints,
+    policyConstraints, policyMappings, inhibitAnyPolicy, EKU, or an unknown
+    critical extension. The pinned bundle still yields the same 112 anchors with
+    the same one EC skip; OpenSSL-backed generator policy tests run in CI.
 
 ## Open findings
 
@@ -75,9 +82,6 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   primitive keystream/tag-key/HMAC pad temporaries, and prevents hidden-input
   Vec reallocations; the live stack above SP and some hash state objects remain
   outside the guarantee. See [SECRET-LIFECYCLE-REVIEW-v0.4.4.md](SECRET-LIFECYCLE-REVIEW-v0.4.4.md).
-- **Low: trust-anchor constraints other than pathLenConstraint are not
-  projected.** The currently pinned Mozilla bundle has none of those constraints,
-  so this is latent for future bundle refreshes.
 
 ## Verified
 

@@ -45,6 +45,12 @@ Certificate signature policy: send signature_algorithms_cert (50) with Ed25519,
 ECDSA P-256/P-384 and RSA-PKCS1-SHA256, while CertificateVerify keeps RSA-PSS
 and excludes PKCS1. 264 host tests.
 
+Trust-anchor constraint projection: the Mozilla-anchor generator now skips
+anchors with nameConstraints, policyConstraints, policyMappings,
+inhibitAnyPolicy, EKU, missing keyCertSign or unknown critical extensions, and
+permits certificatePolicies only when it is solely anyPolicy. The pinned bundle
+still has 112 anchors with the same single EC skip.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:

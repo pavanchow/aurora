@@ -25,6 +25,8 @@ jobs:
 
       - name: Documentation link check
         run: python3 scripts/check-links.py
+      - name: Trust-anchor generator policy tests
+        run: python3 scripts/test-gen-public-roots.py
 
   reproducible-release:
     name: Release artifacts reproduce
