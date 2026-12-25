@@ -150,7 +150,7 @@ both a positive and a negative test.
       receive-window handling and congestion control.
 - [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
 - [ ] P-384 ECDHE key exchange: withdrawn after a variable-time scalar review; x25519 kept, P-384 signature verification retained.
-- [ ] Further cipher suites and key-exchange groups. Partial: TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256 added (host vectors, suite-specific QEMU gates); x25519 only.
+- [ ] Further cipher suites and key-exchange groups. Partial: TLS_AES_128_CCM_SHA256 added with a QEMU gate; TLS_AES_128_CCM_8_SHA256 added with host vectors and local GnuTLS validation (flaky CI GnuTLS gate removed); x25519 only.
 - [ ] Post-quantum hybrid KEX (e.g. X25519MLKEM768) once its curve arithmetic
       and transcript code can be audited in the same style as X25519.
 

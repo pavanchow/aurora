@@ -50,11 +50,14 @@ reproducible.
 - [ ] **29.8 P-384 ECDHE key exchange.** Withdrawn after the variable-time
   scalar review; requires a reviewed constant-time replacement.
 - [ ] **29.9 Further cipher suites and key-exchange groups. Partial:** added
-  `TLS_AES_128_CCM_SHA256` (AES-128-CCM RFC 3610, 16-byte tag) and
-  `TLS_AES_128_CCM_8_SHA256` (8-byte tag), each with an independent reference
-  vector, record round-trip and suite-specific TLS 1.3 server/QEMU gate. CCM_8
-  needed GnuTLS because OpenSSL 4.1.1 does not negotiate that suite. x25519
-  remains the only key-exchange group; other suites/groups remain.
+  `TLS_AES_128_CCM_SHA256` (AES-128-CCM RFC 3610, 16-byte tag) with a host
+  reference vector, record round-trip and an OpenSSL TLS 1.3 QEMU gate; also
+  added `TLS_AES_128_CCM_8_SHA256` (8-byte tag) with a host reference vector
+  and record round-trip. A GnuTLS CCM8 QEMU gate succeeded locally, but the
+  Ubuntu CI GnuTLS 3.8.12 peer is flaky (`Error in the push function` after
+  repeated handshakes), so the CCM8 gate is not in boot-test and CCM8's
+  end-to-end CI claim is not made. x25519 remains the only key-exchange group;
+  other suites/groups remain.
 - [ ] **29.10 Post-quantum hybrid KEX (e.g. X25519MLKEM768).**
 - [ ] **29.11 Secure boot chain on a named board.**
 - [ ] **29.12 Disable or IOMMU-confine DMA for every device before secrets.**

@@ -41,7 +41,7 @@ repository. No Critical or High issue was found.
 - OCSP CertID bindings use the exact signed tbs TLV and correct issuer name/key
   inputs; SHA-256 only, good/revoked/unknown and timestamp handling are
   fail-closed. The absence of a nonce is a documented replay-window limit.
-- 282 host tests pass, 187 QEMU gates pass, clippy and the trust-anchor policy
+- 282 host tests pass, 186 QEMU gates pass, clippy and the trust-anchor policy
   tests pass.
 
 ## Remaining residual
