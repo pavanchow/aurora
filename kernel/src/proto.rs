@@ -737,6 +737,64 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
 /// redirect. Supports absolute http(s), scheme-relative, absolute-path and
 /// relative-path forms. Whitespace/control bytes are rejected so a header value
 /// can never smuggle a second request line.
+/// Maximum bytes of a URL hostname and request-target accepted by the initial
+/// `fetch` parser. Host is the RFC 1035 maximum; target leaves room for the
+/// fixed 512-byte GET request buffer. These are small explicit quotas, not parser
+/// side effects.
+pub const HTTP_HOST_MAX: usize = 253;
+pub const HTTP_REQUEST_TARGET_MAX: usize = 256;
+
+fn valid_http_host(host: &str) -> bool {
+    if host.is_empty() || host.len() > HTTP_HOST_MAX {
+        return false;
+    }
+    for label in host.split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return false;
+        }
+        if label.starts_with('-') || label.ends_with('-') {
+            return false;
+        }
+        if !label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// Parse an initial `http://host[:port]/path` URL. Host labels must be DNS
+/// syntax (or dotted-decimal IPv4), port must be non-zero, and the request
+/// target must be visible ASCII with no fragment. Forbidding all whitespace and
+/// control bytes here prevents Host/request-line header injection before the
+/// request writer ever sees the pieces.
+pub fn parse_http_url(url: &str) -> Option<(bool, &str, u16, &str)> {
+    let (tls, rest, default_port) = if let Some(r) = url.strip_prefix("https://") {
+        (true, r, 443u16)
+    } else {
+        (false, url.strip_prefix("http://")?, 80u16)
+    };
+    let (authority, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let (host, port) = match authority.rfind(':') {
+        Some(i) => (authority.get(..i)?, authority.get(i + 1..)?.parse::<u16>().ok()?),
+        None => (authority, default_port),
+    };
+    if !valid_http_host(host) || port == 0 {
+        return None;
+    }
+    if path.len() > HTTP_REQUEST_TARGET_MAX
+        || path.bytes().any(|b| !(0x21..=0x7e).contains(&b) || b == b'#')
+    {
+        return None;
+    }
+    Some((tls, host, port, path))
+}
+
 pub fn resolve_http_location(base: &str, location: &str) -> Option<String> {
     let loc = location.trim();
     if loc.is_empty() || loc.bytes().any(|b| b <= 0x20 || b == 0x7f) {

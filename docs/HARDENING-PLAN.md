@@ -105,6 +105,7 @@ both a positive and a negative test.
       absolute forms, per-host re-authorization) with a QEMU gate.
 - [x] Validate response headers before use: bounded 16 KiB head / 64 lines,
       token-only field names, required colon, no obs-fold, no NUL/bare CR.
+- [x] Enforce the initial HTTP URL policy before request construction: DNS-syntax host (max 253 bytes), non-zero port, no fragment, visible-ASCII request target (max 256 bytes), rejecting CR/LF, space and control bytes in host or path. Host tests cover valid forms, CRLF injection, invalid labels, zero port and boundary lengths. (The GET-only builder and host-scoped grants remain; method/header-operation policy is still open.)
 - [ ] POST/other methods, request bodies, and broader request-header policy.
 - [ ] Multiple connections or nonblocking socket state, retransmission/RTO,
       receive-window handling and congestion control.
@@ -320,4 +321,4 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
       again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
       framing, and exact OCSP serial comparison fixed. See
-      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 275 host tests.
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 276 host tests.
