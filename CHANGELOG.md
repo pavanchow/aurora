@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+29.2 partial: shell `wipe` now switches to a 1 MiB zeroed dedicated stack,
+scrubs the old main stack completely, clears general registers and restarts the
+shell there; boot-gated. Other wipe callers and hardware cache state remain.
+
 Follow-up 29.1: the full declared-RAM assertion is closed on the existing QMP
 oracle (fresh 512 MiB dump, pre=3 post=0, CI-gated); the numbered queue
 29.1–29.19 is in docs/ROADMAP-29.md.

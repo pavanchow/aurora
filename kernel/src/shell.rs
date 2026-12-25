@@ -331,7 +331,8 @@ pub fn exec(line: &str) -> bool {
             }
         }
         "wipe" => {
-            syscall::sys_wipe();
+            let daif = crate::exceptions::save_disable_irqs();
+            crate::wipe::shell_wipe_restart(daif);
         }
         "panic" => {
             panic!("wipe kill switch: operator requested panic from shell");

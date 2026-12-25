@@ -24,6 +24,11 @@ both a positive and a negative test.
       true`). This does not cover the small wrapper frame or active callers.
 - [ ] Extend the residue proof to the remaining live stack (a dedicated wipe stack)
       and to CPU registers/caches on real hardware (architecture-specific scrub).
+      Software progress: the shell `wipe` command now switches to a clean 1 MiB
+      dedicated stack, zeroes it, lets wipe scrub the old main stack completely,
+      clears general registers, and restarts `shell::run` on the new stack; a
+      boot gate asserts the restart. Other wipe call sites and hardware cache
+      state remain.
 - [x] Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
       runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the

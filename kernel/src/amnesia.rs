@@ -82,17 +82,27 @@ pub fn scan_all(needle: &[u8]) -> Residue {
     let (fs, fe) = mem::frame_pool_range();
     let (ns, ne) = mem::netbuf_region_range();
     let (hs, he) = mem::heap_region_range();
-    let (sb, _) = mem::stack_region_range();
-    let se = sp_now().saturating_sub(256) & !0xF;
+    let sp = sp_now();
+    let (sb, st) = mem::stack_region_range();
     let (es, ee) = mem::estack_region_range();
+    let (ws, wt) = wipe::shell_wipe_stack_range();
     let (ts, te) = crate::sched::task_stack_region();
+    let active_end = |start: usize, end: usize| {
+        if sp > start && sp <= end {
+            (sp.saturating_sub(256) & !0xF).min(end)
+        } else {
+            end
+        }
+    };
+    let stack = scan(sb, active_end(sb, st), needle)
+        + scan(ws, active_end(ws, wt), needle);
     Residue {
         vault: scan(vs, ve, needle),
         frames: scan(fs, fe, needle),
         netbuf: scan(ns, ne, needle),
         heap: scan(hs, he, needle),
-        stack: if se > sb { scan(sb, se, needle) } else { 0 },
-        estack: scan(es, ee, needle),
+        stack,
+        estack: scan(es, active_end(es, ee), needle),
         task_stacks: scan(ts, te, needle),
         history: shell::history_count(needle),
     }

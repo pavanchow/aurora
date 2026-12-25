@@ -760,6 +760,7 @@ require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 red
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is
 # present before the wipe and gone from the whole network scratch region after.
     require "returned wipe-frame probe scrubbed" "returned wipe-frame scrub: probe before 1 after 0 in-range true"
+    require "dedicated wipe stack shell restart" "shell restarted on dedicated wipe stack (1048576 bytes)"
     require "wipe guard-band probe scrubbed" "gap before 1 after 0 in-range true"
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
 require "netamnesia PASS"          "[netamnesia] PASS:"

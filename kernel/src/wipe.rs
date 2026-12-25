@@ -37,6 +37,133 @@ static WIPE_SAVED_DAIF: AtomicU64 = AtomicU64::new(0);
 
 const WIPE_STACK_GUARD: usize = 256;
 
+/// Shell-initiated wipes switch to this stack, zero it, wipe the old main
+/// stack completely, and restart the shell here. It lives in .bss, outside all
+/// wipe-managed regions, and is never used by the normal return path.
+const SHELL_WIPE_STACK_SIZE: usize = 1_048_576;
+
+#[allow(dead_code)]
+#[repr(align(16))]
+struct ShellWipeStack([u8; SHELL_WIPE_STACK_SIZE]);
+
+#[no_mangle]
+static mut SHELL_WIPE_STACK: ShellWipeStack = ShellWipeStack([0; SHELL_WIPE_STACK_SIZE]);
+
+pub fn shell_wipe_stack_range() -> (usize, usize) {
+    let start = core::ptr::addr_of!(SHELL_WIPE_STACK) as usize;
+    (start, start + SHELL_WIPE_STACK_SIZE)
+}
+
+core::arch::global_asm!(
+    r#"
+.global shell_wipe_switch
+shell_wipe_switch:
+    // x0 = saved DAIF (IRQs are already masked).
+    ldr     x9, =SHELL_WIPE_STACK
+    add     x10, x9, #1048576
+    mov     sp, x10
+    mov     x11, x9
+1:
+    stp     xzr, xzr, [x11], #16
+    cmp     x11, x10
+    b.lo    1b
+    // The old stack is abandoned. Clear all general registers except x0 (DAIF).
+    mov     x1, xzr
+    mov     x2, xzr
+    mov     x3, xzr
+    mov     x4, xzr
+    mov     x5, xzr
+    mov     x6, xzr
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    mov     x10, xzr
+    mov     x11, xzr
+    mov     x12, xzr
+    mov     x13, xzr
+    mov     x14, xzr
+    mov     x15, xzr
+    mov     x16, xzr
+    mov     x17, xzr
+    mov     x18, xzr
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+    mov     x29, xzr
+    mov     x30, xzr
+    bl      shell_wipe_entry
+    b       .
+
+.global shell_wipe_clear_regs
+shell_wipe_clear_regs:
+    // x0 = DAIF to restore after the register clear.
+    mov     x1, xzr
+    mov     x2, xzr
+    mov     x3, xzr
+    mov     x4, xzr
+    mov     x5, xzr
+    mov     x6, xzr
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    mov     x10, xzr
+    mov     x11, xzr
+    mov     x12, xzr
+    mov     x13, xzr
+    mov     x14, xzr
+    mov     x15, xzr
+    mov     x16, xzr
+    mov     x17, xzr
+    mov     x18, xzr
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+    mov     x29, xzr
+    mov     x30, xzr
+    bl      shell_wipe_finish
+    b       .
+"#
+);
+
+extern "C" {
+    fn shell_wipe_switch(daif: u64) -> !;
+    fn shell_wipe_clear_regs(daif: u64) -> !;
+}
+
+pub fn shell_wipe_restart(daif: u64) -> ! {
+    unsafe { shell_wipe_switch(daif) }
+}
+
+#[no_mangle]
+extern "C" fn shell_wipe_entry(daif: u64) -> ! {
+    let _ = wipe_and_report();
+    unsafe { shell_wipe_clear_regs(daif) }
+}
+
+#[no_mangle]
+extern "C" fn shell_wipe_finish(daif: u64) -> ! {
+    crate::exceptions::restore_irqs(daif);
+    println!(
+        "[wipe] shell restarted on dedicated wipe stack ({} bytes)",
+        SHELL_WIPE_STACK_SIZE
+    );
+    crate::shell::run()
+}
+
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::SeqCst)
 }
@@ -420,10 +547,12 @@ pub fn wipe() -> WipeReport {
     let to = sp_now();
     let (sb, st) = mem::stack_region_range();
     let (es, ee) = mem::estack_region_range();
+    let (ws, wt) = shell_wipe_stack_range();
     let in_main = from >= sb && from < to && to <= st;
     let in_estack = from >= es && from < to && to <= ee;
-    if in_main || in_estack {
-        let base = if in_main { sb } else { es };
+    let in_wipe_stack = from >= ws && from < to && to <= wt;
+    if in_main || in_estack || in_wipe_stack {
+        let base = if in_main { sb } else if in_estack { es } else { ws };
         let low = core::cmp::max(base, from.saturating_sub(WIPE_STACK_GUARD) & !0xF);
         #[cfg(feature = "test-anchors")]
         let before = probe_count(from, to, b"AURORA_WIPE_FRAME_PROBE_7f3a9c");

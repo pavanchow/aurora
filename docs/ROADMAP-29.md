@@ -11,9 +11,10 @@ reproducible.
   `pre-wipe occurrences: 3`, `post-wipe occurrences: 0`, `PASS`. This is a
   QEMU-only oracle; the in-kernel `residue` scan remains region-based by design.
 - [ ] **29.2 Remaining live stack, dedicated wipe stack, CPU registers/caches on
-  real hardware.** The completed wipe-body frame and 256-byte guard band are
-  already scrubbed and gated. The wrapper/caller frames and hardware register
-  or cache state still need a dedicated stack and architecture-specific scrub.
+  real hardware. Partial:** shell `wipe` now switches to a clean 1 MiB dedicated
+  stack, zeroes it, scrubs the old main stack completely, clears general
+  registers and restarts `shell::run` there; a boot gate asserts this. Other
+  wipe callers and hardware cache state remain.
 - [ ] **29.3 Per-grant method/header-operation/byte-quota policy.** Host-scoped
   network grants and exact-path vault secret-use grants exist; operation-level
   method, header, and response-byte limits need to be designed and enforced.
