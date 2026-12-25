@@ -6,7 +6,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | module owners, connector rules, diagram and migration plan |
 | [Design](../DESIGN.md) | boot flow, vault, wipe, isolation and network internals |
-| [Hardening plan](HARDENING-PLAN.md) | 182 boot gates and the open security work |
+| [Hardening plan](HARDENING-PLAN.md) | 184 boot gates and the open security work |
 | [Follow-up queue 29.1-29.19](ROADMAP-29.md) | the last 19 checklist items and their status |
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, first physical Pi 4B boot and limits |
