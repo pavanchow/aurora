@@ -24,8 +24,10 @@ both a positive and a negative test.
       true`). This does not cover the small wrapper frame or active callers.
 - [ ] Extend the residue proof to the remaining live stack (a dedicated wipe stack)
       and to CPU registers/caches on real hardware (architecture-specific scrub).
-- [ ] Assert the complete RAM range, not a list of known regions, once page-table
-      ownership is per task and all kernel RAM has a single allocator owner.
+- [x] Assert the complete declared RAM range with the external QMP canary
+      oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
+      runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the
+      in-kernel `residue` scan remains list-based. See docs/ROADMAP-29.md item 29.1.
 
 ## 2. Trust the public web without trusting the test key
 

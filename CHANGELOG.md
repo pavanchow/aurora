@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+Follow-up 29.1: the full declared-RAM assertion is closed on the existing QMP
+oracle (fresh 512 MiB dump, pre=3 post=0, CI-gated); the numbered queue
+29.1–29.19 is in docs/ROADMAP-29.md.
+
 Vault secret-use grants can be restricted to an exact URL path with
 `vault grant <key> <host[:port]> [path]`; wrong-path `fetch-with` is denied
 before any connection, while omitted path keeps any-path behavior.
