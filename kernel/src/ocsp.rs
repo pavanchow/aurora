@@ -138,15 +138,9 @@ fn cert_id_matches(
     {
         return Some(false);
     }
-    Some(normalized(serial) == normalized(ocsp_serial))
-}
-
-fn normalized(serial: &[u8]) -> &[u8] {
-    let mut i = 0;
-    while i + 1 < serial.len() && serial[i] == 0 {
-        i += 1;
-    }
-    &serial[i..]
+    // DER INTEGER contents include their sign and canonical encoding. Do not
+    // strip leading zeroes: 0x80 (-128) and 0x0080 (+128) are different values.
+    Some(serial == ocsp_serial)
 }
 
 fn validate_single(
@@ -363,6 +357,9 @@ mod tests {
         let leaf = x509::parse_certificate(LEAF).unwrap();
         let issuer = x509::parse_certificate(ISSUER).unwrap();
         assert_eq!(verify_response(GOOD, &issuer, &[0x01], now()), Err(OcspError::BadCertId));
+        let mut padded = std::vec![0u8];
+        padded.extend_from_slice(leaf.serial);
+        assert_eq!(verify_response(GOOD, &issuer, &padded, now()), Err(OcspError::BadCertId));
         let early = DateTime::from_unix(1_700_000_000).unwrap();
         assert_eq!(verify_response(GOOD, &issuer, leaf.serial, early), Err(OcspError::NotYetValid));
         let late = DateTime::from_unix(1_900_000_000).unwrap();

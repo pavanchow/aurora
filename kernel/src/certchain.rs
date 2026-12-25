@@ -375,6 +375,9 @@ pub fn split_certs<'a>(msg: &'a [u8], out: &mut [&'a [u8]]) -> Option<(usize, bo
     }
     let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
     let end = 4usize.checked_add(body_len)?;
+    if end != msg.len() {
+        return None;
+    }
     let body = msg.get(4..end)?;
     let mut p = 0usize;
     // Server Certificate: certificate_request_context must be empty (RFC 8446).
@@ -821,8 +824,16 @@ mod tests {
         assert!(split_certs(&trailing, &mut out).is_none());
         let missing_ext = cert_message(&[], &[LEAF], &[], false);
         assert!(split_certs(&missing_ext, &mut out).is_none());
+        let mut extra = good.clone();
+        extra.push(0);
+        assert!(split_certs(&extra, &mut out).is_none());
     }
 
+
+
+    const PSS_ROOT: &[u8] = include_bytes!("../../logic/testdata/pss-root.der");
+    const PSS_INT: &[u8] = include_bytes!("../../logic/testdata/pss-int.der");
+    const PSS_LEAF: &[u8] = include_bytes!("../../logic/testdata/pss-leaf.der");
 
     const NC_ROOT: &[u8] = include_bytes!("../../logic/testdata/nc-root.der");
     const NC_INT: &[u8] = include_bytes!("../../logic/testdata/nc-int.der");
@@ -858,6 +869,23 @@ mod tests {
         assert_eq!(
             verify_ders(&[NC_BADIP, NC_INT], &anchor, test_now()),
             Err(ChainError::NameConstraintsExceeded)
+        );
+    }
+
+    #[test]
+    fn rsa_pss_chain_signature_is_not_silently_accepted() {
+        // Reviewer-generated RSA-PSS-SHA256 chain, retained as a regression:
+        // the OCSP refactor briefly let this verify despite the advertised set.
+        let root = x509::parse_certificate(PSS_ROOT).unwrap();
+        let anchor = [TrustedRoot {
+            subject: root.subject_raw,
+            spki_alg: root.spki_alg,
+            key: root.spki_key,
+            path_len: None,
+        }];
+        assert_eq!(
+            verify_ders(&[PSS_LEAF, PSS_INT], &anchor, test_now()),
+            Err(ChainError::BadSignature)
         );
     }
 
