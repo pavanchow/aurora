@@ -193,11 +193,18 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     done
     if [ "$OCSP_OK" -eq 1 ] && command -v go >/dev/null 2>&1; then
         cat "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/int.crt" > "$CHAIN_DIR/ocsp-chain.crt"
-        go run "$ROOT/scripts/ocsp-test-server.go" "$OCSP_PORT" \
-            "$CHAIN_DIR/ocsp-chain.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/leaf-ocsp.der" \
-            >"$WWW_DIR/ocsp-server.log" 2>&1 &
-        OCSP_PID=$!
-        disown "$OCSP_PID" 2>/dev/null || true
+        if go build -o "$WWW_DIR/ocsp-test-server" "$ROOT/scripts/ocsp-test-server.go" \
+            >"$WWW_DIR/ocsp-build.log" 2>&1; then
+            "$WWW_DIR/ocsp-test-server" "$OCSP_PORT" \
+                "$CHAIN_DIR/ocsp-chain.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/leaf-ocsp.der" \
+                >"$WWW_DIR/ocsp-server.log" 2>&1 &
+            OCSP_PID=$!
+            disown "$OCSP_PID" 2>/dev/null || true
+        else
+            red "[server] Go OCSP server build failed"
+        fi
+    else
+        red "[server] Go is unavailable; the OCSP QEMU gate cannot start its server"
     fi
     # Local TLS 1.3 server that requires the broker-injected Authorization header
     # and returns a marker without ever echoing the token.
@@ -243,6 +250,25 @@ PY
     done
     return 1
 }
+
+# A real TLS 1.3 + HTTP readiness probe for the Go OCSP server. A plain TCP
+# connect is not enough: it can succeed before the TLS process is usable.
+wait_ocsp_http() {
+    for _ in $(seq 1 100); do
+        if python3 - "$1" "$CHAIN_DIR/root.crt" <<'PY' >/dev/null 2>&1
+import socket, ssl, sys
+ctx = ssl.create_default_context(cafile=sys.argv[2])
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=0.5)
+with ctx.wrap_socket(s, server_hostname="aurora.local") as ss:
+    ss.sendall(b"GET / HTTP/1.0\r\nHost: aurora.local\r\n\r\n")
+    if b"200" not in ss.recv(100):
+        raise SystemExit(1)
+PY
+        then return 0; fi
+        sleep 0.1
+    done
+    return 1
+}
 wait_port "$HTTP_PORT"
 wait_port "$REDIRECT_PORT"
 [ "$HTTPS_OK" -eq 1 ] && wait_port "$HTTPS_PORT"
@@ -259,7 +285,10 @@ if [ "$CHAIN_OK" -eq 1 ]; then
         grep -q '^ready$' "$WWW_DIR/broker.log" 2>/dev/null && break
         sleep 0.1
     done
-    [ -n "$OCSP_PID" ] && wait_port "$OCSP_PORT"
+    if [ -n "$OCSP_PID" ] && ! wait_ocsp_http "$OCSP_PORT"; then
+        red "[server] Go OCSP server did not answer a TLS 1.3 HTTP probe"
+        tail -20 "$WWW_DIR/ocsp-server.log" 2>/dev/null || true
+    fi
 fi
 
 # Signed ephemeral bundle fixture: the code is the same write/yield/exit EL0
@@ -1270,6 +1299,14 @@ if [ "$FAIL" -eq 0 ]; then
     green "BOOT TEST PASSED"
     exit 0
 else
+    if [ -f "$WWW_DIR/ocsp-server.log" ]; then
+        echo "--- OCSP test server log (last 30 lines) ---"
+        tail -30 "$WWW_DIR/ocsp-server.log"
+    fi
+    if [ -f "$WWW_DIR/ocsp-build.log" ]; then
+        echo "--- OCSP test server build log (last 30 lines) ---"
+        tail -30 "$WWW_DIR/ocsp-build.log"
+    fi
     red "BOOT TEST FAILED"
     exit 1
 fi
