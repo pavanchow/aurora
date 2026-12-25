@@ -23,21 +23,24 @@ harnesses bound their own allocations and loops:
 
 | Target | Entry points | What the harness drives |
 | --- | --- | --- |
-| `x509_cert` | `aurora_logic::x509` | `parse_certificate`; then `subject_cn`, SAN DNS and IP matching, `rsa_n_e`, `inspect_extensions`, `is_ca`, the EC and Ed25519 key accessors, and the validity timestamps. Leading input bytes also drive `DateTime::from_unix`. |
+| `x509_cert` | `aurora_logic::x509` | `parse_certificate`; then `subject_cn`, SAN DNS and IP matching, `rsa_n_e`, `inspect_extensions`, nameConstraints value/matching, `is_ca`, the EC and Ed25519 key accessors, and the validity timestamps. Leading input bytes also drive `DateTime::from_unix`. |
 | `tls_handshake` | `aurora_logic::tls` | `parse_server_hello` (with an empty or input-derived session id), `certificate_leaf`, `parse_certificate_verify`, `parse_finished`, `HandshakeIter`, `ServerHandshakeOrder`, and `HandshakeBudget`. |
 | `tls_record` | `aurora_logic::tls` | `open_record` over arbitrary bytes for both cipher suites. It also seals a record from input plaintext and opens it again to reach the post-AEAD padding and inner content-type checks. |
 | `proto` | `aurora_logic::proto` | `parse_udp`, `parse_tcp`, `parse_dns_response` (expected id from the leading bytes), `parse_http_response` and the header helpers, `resolve_http_location`, `decode_chunked_in_place`, and `RecvBudget`. |
 | `kindling` | `aurora_logic::kindling` | `run_source_limited` on lossy UTF-8 of the input: lexer, parser, compiler and VM, with 50,000 steps and the kernel's memory limits. |
+| `ocsp` | `aurora_logic::ocsp` | `ocsp_response_from_status_request`, then `verify_response` against the fixed OCSP issuer/leaf fixtures and `verify_stapled_certificate_message` on arbitrary Certificate messages. |
 
 The fixed TLS traffic secret in `tls_record` is a test seed only. It is not key
 material used by Aurora.
 
 Seeds live in `fuzz/corpus/<target>/`. The X.509 seeds are the DER fixtures from
-`logic/testdata`; the protocol seeds are the known-good messages from
-`logic/tests/net_proto.rs`; the handshake seeds include the RFC 8448 ServerHello
-used by the TLS unit test; the Kindling seeds are small programs from the VM
-tests. The valid TLS record seeds were produced with `seal_record` using the
-harness's fixed seed secret for the two supported suites.
+`logic/testdata` (including the nameConstraints PKI); the protocol seeds are the
+known-good messages from `logic/tests/net_proto.rs`; the handshake seeds include
+the RFC 8448 ServerHello used by the TLS unit test; the Kindling seeds are small
+programs from the VM tests; the OCSP seeds are the good/revoked/bad-signature
+responses and a TLS Certificate message carrying a good staple. The valid TLS
+record seeds were produced with `seal_record` using the harness's fixed seed
+secret for the two supported suites.
 
 The DNS question-name validator was added after the original seed set. A short
 `proto` run found a 13-byte truncated-question input that read one byte past the
@@ -62,7 +65,7 @@ cargo +nightly fuzz run x509_cert -- \
   -max_total_time=60 -max_len=65536 -timeout=20 -rss_limit_mb=2048
 ```
 
-Replace `x509_cert` with `tls_handshake`, `tls_record`, `proto` or `kindling`.
+Replace `x509_cert` with `tls_handshake`, `tls_record`, `proto`, `kindling` or `ocsp`.
 `cargo +nightly fuzz list` prints the names. cargo-fuzz's default build enables
 address sanitization, debug assertions and overflow checks.
 
@@ -70,7 +73,7 @@ Run every target for a short session:
 
 ```sh
 cd fuzz
-for target in x509_cert tls_handshake tls_record proto kindling; do
+for target in x509_cert tls_handshake tls_record proto kindling ocsp; do
   cargo +nightly fuzz run "$target" -- \
     -max_total_time=60 -max_len=65536 -timeout=20 -rss_limit_mb=2048 || break
 done
@@ -94,7 +97,7 @@ changes cannot leave the fuzz targets unbuildable between scheduled runs.
 
 `.github/workflows/fuzz.yml` runs every Monday at 04:17 UTC and on
 `workflow_dispatch` with an optional `seconds` input (1 to 300, default 60).
-The five targets run as a matrix on `ubuntu-latest` with `contents: read`. Start
+The six targets run as a matrix on `ubuntu-latest` with `contents: read`. Start
 a manual run from the Actions tab, or from a checkout:
 
 ```sh
@@ -111,10 +114,11 @@ This is a background safety net, not a required pull-request check.
 
 ## Measured long run
 
-A 2026-12-24 manual dispatch ran all five targets at 300 s each: 79,515,178
-libFuzzer executions total with no crash, timeout or OOM artifact. The measured
-host coverage and per-target counts are in [COVERAGE.md](COVERAGE.md); the
-coverage result is host-side and does not include QEMU/MMIO/asm paths.
+A 2026-12-24 manual dispatch ran the then-five targets at 300 s each: 79,515,178
+libFuzzer executions total with no crash, timeout or OOM artifact. The OCSP
+target was added afterwards. The measured host coverage and per-target counts
+are in [COVERAGE.md](COVERAGE.md); the coverage result is host-side and does not
+include QEMU/MMIO/asm paths.
 
 ## Crashes, artifacts and tickets
 
