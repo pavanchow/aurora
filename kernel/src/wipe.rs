@@ -32,6 +32,10 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// frame after the call returns.
 static WIPE_FRAME_SP: AtomicUsize = AtomicUsize::new(0);
 static WIPE_PROBE_ADDR: AtomicUsize = AtomicUsize::new(0);
+static WIPE_GAP_PROBE_ADDR: AtomicUsize = AtomicUsize::new(0);
+static WIPE_SAVED_DAIF: AtomicU64 = AtomicU64::new(0);
+
+const WIPE_STACK_GUARD: usize = 256;
 
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::SeqCst)
@@ -118,7 +122,10 @@ impl WipeReport {
 fn wipe_inner() -> WipeReport {
     WIPE_FRAME_SP.store(sp_now(), Ordering::SeqCst);
     let start = cntpct();
-    let saved_irqs = crate::exceptions::save_disable_irqs();
+    WIPE_SAVED_DAIF.store(
+        crate::exceptions::save_disable_irqs(),
+        Ordering::SeqCst,
+    );
 
     // A boot-only marker lives in this function's own frame. The wrapper below
     // finds it after return, then proves that the returned frame scrub removed it.
@@ -163,7 +170,8 @@ fn wipe_inner() -> WipeReport {
     // Decrypted vault plaintext and other secrets that transited a now-returned
     // stack frame live here; the live frames above SP (this wipe's own frames)
     // are left untouched. Leave a small guard below SP so the scrub loop's own
-    // stack use is never overwritten mid-flight.
+    // stack use is never overwritten mid-flight. The wrapper scrubs
+    // [se, caller SP) after return, closing this guard band plus the wipe frame.
     let (sb, st) = mem::stack_region_range();
     let sp = sp_now();
     // When the wipe runs on the main kernel stack, scrub the free part below the
@@ -171,7 +179,7 @@ fn wipe_inner() -> WipeReport {
     // whole main stack is free (nothing is running on it), so scrub it entirely,
     // which also covers anything an overflow scribbled near the bottom.
     let se = if sp > sb && sp <= st {
-        (sp.saturating_sub(256)) & !0xF
+        (sp.saturating_sub(WIPE_STACK_GUARD)) & !0xF
     } else {
         st
     };
@@ -187,7 +195,7 @@ fn wipe_inner() -> WipeReport {
     // use the same below-SP policy as the main stack.
     let (es, ee) = mem::estack_region_range();
     let ee = if sp > es && sp <= ee {
-        (sp.saturating_sub(256)) & !0xF
+        (sp.saturating_sub(WIPE_STACK_GUARD)) & !0xF
     } else {
         ee
     };
@@ -256,7 +264,7 @@ fn wipe_inner() -> WipeReport {
         cycles,
         freq_hz: cntfrq(),
     };
-    crate::exceptions::restore_irqs(saved_irqs);
+    seed_wipe_gap_probe();
     report
 }
 
@@ -359,6 +367,24 @@ pub extern "C" fn wipe_forced() -> usize {
     bytes
 }
 
+/// A boot-only probe planted by a short-lived call late in wipe_inner. Its frame
+/// lives in the former 256-byte guard band below the wipe frame; the wrapper
+/// must find it before its extended scrub and not after.
+#[inline(never)]
+fn seed_wipe_gap_probe() {
+    let mut probe = [0u8; 32];
+    WIPE_GAP_PROBE_ADDR.store(probe.as_mut_ptr() as usize, Ordering::SeqCst);
+    const PROBE: &[u8] = b"AURORA_WIPE_GAP_PROBE_7f3a9d";
+    let mut i = 0;
+    while i < PROBE.len() {
+        unsafe {
+            core::ptr::write_volatile(probe.as_mut_ptr().add(i), PROBE[i]);
+        }
+        i += 1;
+    }
+    let _ = unsafe { core::ptr::read_volatile(probe.as_ptr().add(31)) };
+}
+
 #[cfg(feature = "test-anchors")]
 fn probe_count(start: usize, end: usize, needle: &[u8]) -> usize {
     let mut count = 0usize;
@@ -394,26 +420,34 @@ pub fn wipe() -> WipeReport {
     let to = sp_now();
     let (sb, st) = mem::stack_region_range();
     let (es, ee) = mem::estack_region_range();
-    let valid = (from >= sb && from < to && to <= st)
-        || (from >= es && from < to && to <= ee);
-    if valid {
+    let in_main = from >= sb && from < to && to <= st;
+    let in_estack = from >= es && from < to && to <= ee;
+    if in_main || in_estack {
+        let base = if in_main { sb } else { es };
+        let low = core::cmp::max(base, from.saturating_sub(WIPE_STACK_GUARD) & !0xF);
         #[cfg(feature = "test-anchors")]
         let before = probe_count(from, to, b"AURORA_WIPE_FRAME_PROBE_7f3a9c");
-        scrub(from, to);
-        clean_invalidate(from, to);
-        r.bytes += to - from;
+        #[cfg(feature = "test-anchors")]
+        let gap_before = probe_count(low, to, b"AURORA_WIPE_GAP_PROBE_7f3a9d");
+        scrub(low, to);
+        clean_invalidate(low, to);
+        r.bytes += to - low;
         #[cfg(feature = "test-anchors")]
         {
             let after = probe_count(from, to, b"AURORA_WIPE_FRAME_PROBE_7f3a9c");
+            let gap_after = probe_count(low, to, b"AURORA_WIPE_GAP_PROBE_7f3a9d");
             let probe_at = WIPE_PROBE_ADDR.load(Ordering::SeqCst);
             let probe_in_range = probe_at >= from && probe_at.saturating_add(32) <= to;
+            let gap_at = WIPE_GAP_PROBE_ADDR.load(Ordering::SeqCst);
+            let gap_in_range = gap_at >= low && gap_at.saturating_add(32) <= from;
             println!(
-                "[wipe] returned wipe-frame scrub: probe before {} after {} in-range {}",
-                before, after, probe_in_range
+                "[wipe] returned wipe-frame scrub: probe before {} after {} in-range {}; gap before {} after {} in-range {}",
+                before, after, probe_in_range, gap_before, gap_after, gap_in_range
             );
         }
     }
     r.cycles = cntpct().wrapping_sub(start);
+    crate::exceptions::restore_irqs(WIPE_SAVED_DAIF.load(Ordering::SeqCst));
     r
 }
 

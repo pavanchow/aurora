@@ -17,10 +17,11 @@ both a positive and a negative test.
       in history before the ordinary `wipe` and absent from all wipe-managed
       memory afterwards.
 - [x] Move panic wiping to the lock-free forced path and cover history there too.
-- [x] Scrub and prove the completed wipe-body stack frame: capture SP at
-      `wipe_inner` entry, scrub `[captured SP, caller SP)` after return, and
-      gate a boot probe that reads `before 1 after 0 in-range true`. This does not
-      cover the small wrapper frame or active callers.
+- [x] Scrub and prove the completed wipe-body stack frame plus the former
+      256-byte guard band: capture SP at `wipe_inner` entry, scrub
+      `[captured SP - guard, caller SP)` after return, and gate probes for both
+      the body frame and a helper-planted gap probe (`before 1 after 0 in-range
+      true`). This does not cover the small wrapper frame or active callers.
 - [ ] Extend the residue proof to the remaining live stack (a dedicated wipe stack)
       and to CPU registers/caches on real hardware (architecture-specific scrub).
 - [ ] Assert the complete RAM range, not a list of known regions, once page-table
@@ -70,9 +71,14 @@ both a positive and a negative test.
       (port-independent). Scoped QEMU gates prove tlsinfo wrong-port denial,
       exact allowed handshake, ICMP denial/allowed/revoked behavior; the DNS
       deadline gate and deterministic HTTP netamnesia run use scoped-only grants.
+- [x] Add optional exact-path restriction to vault secret-use grants: `vault
+      grant <key> <host[:port]> [path]`; an omitted path preserves any-path
+      behavior, a given path must equal the fetch-with URL target exactly. QEMU
+      proves a wrong-path fetch is denied before connect and an exact-path fetch
+      succeeds.
 - [ ] Add per-grant method/header-operation/byte-quota policy. The request
       builder is GET-only, URL host/path caps and header parsing are bounded;
-      operation-specific policy within a host grant remains.
+      operation-specific policy beyond exact path within a host grant remains.
 - [x] Unit-test denied hosts/ports, wrong key, re-granting, revoke, and bounded
       table; the QEMU gate proves denied-before-grant, one authorized injected
       request, and denied-after-revoke.
@@ -334,4 +340,4 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
       again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
       framing, and exact OCSP serial comparison fixed. See
-      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 276 host tests.
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 278 host tests.

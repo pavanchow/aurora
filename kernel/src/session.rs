@@ -182,7 +182,7 @@ pub fn current_id() -> u64 {
 /// Bind vault key `key` to a single HTTPS host and port so the kernel can use
 /// the secret on the caller's behalf without revealing it. The secret must exist
 /// in the active vault and the session must hold CAP_VAULT.
-pub fn grant_secret_use(key: &str, host: &str, port: u16) -> bool {
+pub fn grant_secret_use(key: &str, host: &str, port: u16, path: Option<&str>) -> bool {
     let mut s = SESSION.lock();
     if !s.active || (s.caps & CAP_VAULT) == 0 {
         return false;
@@ -194,7 +194,7 @@ pub fn grant_secret_use(key: &str, host: &str, port: u16) -> bool {
     if !exists {
         return false;
     }
-    s.broker.grant(key, host, port)
+    s.broker.grant(key, host, port, path)
 }
 
 pub fn revoke_secret_use(key: &str) -> bool {
@@ -208,13 +208,14 @@ pub fn copy_authorized_secret(
     key: &str,
     host: &str,
     port: u16,
+    path: &str,
     out: &mut [u8; MAX_VAL],
 ) -> Option<usize> {
     let s = SESSION.lock();
     // The caller performs the host/port network authorization (broad CAP_NET or
     // the scoped CAP_NET_SCOPED grant) before calling this. Here we require only
     // the vault capability and the exact secret-use grant.
-    if !s.active || (s.caps & CAP_VAULT) == 0 || !s.broker.authorize(key, host, port) {
+    if !s.active || (s.caps & CAP_VAULT) == 0 || !s.broker.authorize(key, host, port, path) {
         return None;
     }
     let g = VAULT.lock();

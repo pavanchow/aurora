@@ -401,6 +401,11 @@ fn http_url_policy_rejects_header_injection_and_bad_parts() {
     assert!(!proto::valid_http_host("bad_host.example"));
     assert!(!proto::valid_http_host("-bad.example"));
     assert!(!proto::valid_http_host("a..b"));
+    assert!(proto::valid_dns_name("example.com."));
+    assert!(proto::valid_dns_name("_sip._tcp.example"));
+    assert!(proto::valid_dns_name("example.com"));
+    assert!(!proto::valid_dns_name("bad@name"));
+    assert!(!proto::valid_dns_name("a..b"));
 
     let path = format!("/{}", "a".repeat(HTTP_REQUEST_TARGET_MAX - 1));
     assert!(parse_http_url(&format!("http://example.com{}", path)).is_some());

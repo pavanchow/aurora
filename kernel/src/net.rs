@@ -2160,7 +2160,7 @@ pub fn shell_brokered_fetch(args: &str) {
     // zeroizing stack buffer is the only plaintext copy used to build the
     // request header.
     let mut secret = [0u8; MAX_VAL];
-    let n = match crate::session::copy_authorized_secret(key, host, port, &mut secret) {
+    let n = match crate::session::copy_authorized_secret(key, host, port, path, &mut secret) {
         Some(n) => n,
         None => {
             println!("[broker] denied: no matching secret-use grant for this host and port");
@@ -2309,7 +2309,7 @@ pub fn shell_resolve(args: &str) {
             return;
         }
     };
-    if !proto::valid_http_host(name) {
+    if !proto::valid_dns_name(name) {
         println!("[dns] bad hostname (expected DNS labels, max 253 bytes)");
         return;
     }

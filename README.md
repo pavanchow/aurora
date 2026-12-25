@@ -30,7 +30,7 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 170-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 171-gate proof.
 
 ## Container
 
@@ -151,7 +151,7 @@ Start a session, do some math in the sandbox, grant the network, resolve a name,
 | `vault put <k>` | encrypt a secret (value read without echo; inline `<v>` is test-only) |
 | `vault get <k>`     | decrypt and read a secret back                       |
 | `vault list`        | list stored secret names (values stay encrypted)    |
-| `vault grant <k> <host[:port]>` | bind this vault key to one HTTPS destination for `fetch-with` |
+| `vault grant <k> <host[:port]> [path]` | bind this vault key to one HTTPS destination for `fetch-with`; optional exact URL path restriction |
 | `vault revoke <k>`  | remove that host-bound secret-use grant              |
 | `cap net`           | grant the revocable broad network capability        |
 | `cap net host <host[:port]>` | grant host-scoped network access without broad CAP_NET: exact host/port for host:port operations, host match for ICMP |
