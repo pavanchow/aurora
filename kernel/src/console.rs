@@ -301,8 +301,7 @@ fn fresh_challenge() -> Option<[u8; HELLO_LEN]> {
     unsafe {
         for _ in 0..4 {
             let key = crate::entropy::session_key();
-            let mut nonce = [0u8; HELLO_LEN];
-            nonce.copy_from_slice(&key[..HELLO_LEN]);
+            let nonce: [u8; HELLO_LEN] = key[..HELLO_LEN].try_into().unwrap();
             if !seen(
                 core::ptr::addr_of!(STATE.chal_seen) as *const [u8; HELLO_LEN],
                 STATE.chal_seen_len,
@@ -419,8 +418,8 @@ pub fn init() -> bool {
             continue;
         }
         if kind == KIND_HELLO && plen == HELLO_LEN {
-            let mut nonce = [0u8; HELLO_LEN];
-            nonce.copy_from_slice(&buf[HEADER_LEN..HEADER_LEN + HELLO_LEN]);
+            let nonce: [u8; HELLO_LEN] =
+                buf[HEADER_LEN..HEADER_LEN + HELLO_LEN].try_into().unwrap();
             if handle_hello(&nonce) {
                 accepted += 1;
             }
