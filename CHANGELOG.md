@@ -41,6 +41,10 @@ Primitive AEAD block counters are checked: ChaCha20 rejects a counter that would
 without touching data, AES-GCM enforces its 2^32-2 block ceiling and checked
 inc32, and TLS/vault propagate seal failure. 263 host tests.
 
+Certificate signature policy: send signature_algorithms_cert (50) with Ed25519,
+ECDSA P-256/P-384 and RSA-PKCS1-SHA256, while CertificateVerify keeps RSA-PSS
+and excludes PKCS1. 264 host tests.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:

@@ -262,10 +262,10 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High forgery found; P-384 ECDHE withdrawn, ECDSA DER limits,
       CertificateVerify/DER/Certificate framing and RSA-PSS leading-octet fixes,
       vault-history whitespace redaction and request-buffer zeroization fixed.
-    Follow-up fixes cover TLS record/sequence wraps, HKDF length fields and
-    primitive ChaCha/AES-GCM block counters. Still open: AES S-box timing,
-    sigalg offer mismatch, and non-pathLen anchor constraints; some secret-stack
-    limits remain in their dedicated review.
+    Follow-up fixes cover TLS record/sequence wraps, HKDF length fields,
+    primitive ChaCha/AES-GCM block counters, and the signature_algorithms_cert
+    policy. Still open: AES S-box timing and non-pathLen anchor constraints;
+    some secret-stack limits remain in their dedicated review.
 
 - [x] Secret-lifecycle follow-up: zeroizing guard for HTTPS handshake stack
       copies, primitive keystream/Poly1305/HMAC temporary clears, AES key-copy
@@ -290,3 +290,8 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Check primitive ChaCha20 and AES-GCM block-counter ceilings; seal APIs
       now return failure and leave data untouched at the limit (TLS/vault handle
       it), with a 0xffffffff-counter reproduction and arithmetic boundary tests.
+
+- [x] Send TLS `signature_algorithms_cert` (extension 50) listing the supported
+      certificate-chain schemes: Ed25519, ECDSA P-256/P-384, RSA-PKCS1-SHA256.
+      CertificateVerify keeps RSA-PSS only and excludes PKCS1, with a parsing
+      regression that checks both lists.

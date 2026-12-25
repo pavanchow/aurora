@@ -58,6 +58,11 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
     ceilings: ChaCha20 checks the 32-bit counter for the entire buffer, AES-GCM
     checks its 2^32-2 block limit and uses checked inc32. TLS and vault handle
     failure. A 0xffffffff-counter repro and arithmetic boundary tests pass.
+11. **Low: certificate signature-algorithm policy was not advertised.**
+    ClientHello now sends `signature_algorithms_cert` (extension 50) listing the
+    chain schemes Aurora verifies: Ed25519, ECDSA P-256/P-384, and RSA-PKCS1-
+    SHA256. The CertificateVerify list remains Ed25519, ECDSA P-256/P-384 and
+    RSA-PSS only; TLS 1.3 forbids PKCS1 there. Parsing tests check both lists.
 
 ## Open findings
 
@@ -70,10 +75,6 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   primitive keystream/tag-key/HMAC pad temporaries, and prevents hidden-input
   Vec reallocations; the live stack above SP and some hash state objects remain
   outside the guarantee. See [SECRET-LIFECYCLE-REVIEW-v0.4.4.md](SECRET-LIFECYCLE-REVIEW-v0.4.4.md).
-- **Low: signature_algorithms does not advertise RSA-PKCS1-SHA256** for
-  certificate signatures while `verify_cert_sig` accepts it. That is a policy
-  inconsistency (no authentication bypass), to be fixed with
-  signature_algorithms_cert or by removing support.
 - **Low: trust-anchor constraints other than pathLenConstraint are not
   projected.** The currently pinned Mozilla bundle has none of those constraints,
   so this is latent for future bundle refreshes.
@@ -90,7 +91,7 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   exponent bounds, ECDSA canonical DER and prior strict TLS length fixes hold.
 - Integration review found no transcript-binding, Finished/CertificateVerify
   ordering, downgrade, key-schedule, chain-order, expiry or name-check defect.
-- Host suite after the bounds follow-up: 263 tests. Full QEMU gate: 158 ok
+- Host suite after the bounds follow-up: 264 tests. Full QEMU gate: 158 ok
   lines, 0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
 
 ## Limits
