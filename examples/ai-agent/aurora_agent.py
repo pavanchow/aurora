@@ -427,7 +427,7 @@ _WIPE_RE = re.compile(
 )
 _RESIDUE_RE = re.compile(
     r"^\[residue\] vault=(\d+) frames=(\d+) netbuf=(\d+) heap=(\d+) "
-    r"stack=(\d+) estack=(\d+) task_stacks=(\d+) history=(\d+) total=(\d+)\s*$",
+    r"stack=(\d+) wipe_stack=(\d+) estack=(\d+) task_stacks=(\d+) history=(\d+) total=(\d+)\s*$",
     re.M,
 )
 _DURABLE_RE = re.compile(r"^\s*durable writes: (\d+) ", re.M)
@@ -461,12 +461,13 @@ def parse_residue(text: str) -> Optional[ResidueInfo]:
         "netbuf",
         "heap",
         "stack",
+        "wipe_stack",
         "estack",
         "task_stacks",
         "history",
     ]
-    regions = {name: int(value) for name, value in zip(names, match.groups()[:8])}
-    return ResidueInfo(regions, int(match.group(9)))
+    regions = {name: int(value) for name, value in zip(names, match.groups()[:9])}
+    return ResidueInfo(regions, int(match.group(10)))
 
 
 def parse_compute_result(text: str) -> Optional[int]:
