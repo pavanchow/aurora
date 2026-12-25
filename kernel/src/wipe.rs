@@ -526,17 +526,27 @@ pub extern "C" fn wipe_forced() -> usize {
     let (hs, he) = mem::heap_region_range();
     scrub(hs, he);
 
-    // 4. The free part of the kernel stack below SP (same policy as wipe()).
+    // 4. The free part of both kernel stacks below SP (same policy as wipe()).
     let (sb, st) = mem::stack_region_range();
+    let (ws, wt) = shell_wipe_stack_range();
     let sp = sp_now();
     let se = if sp > sb && sp <= st {
         (sp.saturating_sub(256)) & !0xF
     } else {
         st
     };
+    let we = if sp > ws && sp <= wt {
+        (sp.saturating_sub(256)) & !0xF
+    } else {
+        wt
+    };
     let stack_bytes = se.saturating_sub(sb);
     if stack_bytes > 0 {
         scrub(sb, se);
+    }
+    let wipe_stack_bytes = we.saturating_sub(ws);
+    if wipe_stack_bytes > 0 {
+        scrub(ws, we);
     }
     let task_stack_bytes = sched::scrub_task_stacks(sp);
     let (ts, te) = sched::task_stack_region();
@@ -558,6 +568,9 @@ pub extern "C" fn wipe_forced() -> usize {
     if stack_bytes > 0 {
         clean_invalidate(sb, se);
     }
+    if wipe_stack_bytes > 0 {
+        clean_invalidate(ws, we);
+    }
     if task_stack_bytes > 0 {
         clean_invalidate(ts, te);
     }
@@ -577,6 +590,7 @@ pub extern "C" fn wipe_forced() -> usize {
         + (ne - ns)
         + (he - hs)
         + stack_bytes
+        + wipe_stack_bytes
         + task_stack_bytes
         + estack_bytes;
     crate::exceptions::restore_irqs(saved_irqs);

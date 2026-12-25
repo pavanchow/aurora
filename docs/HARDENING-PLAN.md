@@ -29,7 +29,8 @@ both a positive and a negative test.
       clears general and FP/SIMD registers, and restarts `shell::run` there; boot-gated.
       Internal wipes scrub the dedicated stack's free region, and the shell loop
       scrubs the now-dead caller stack below SP after any wipe returns; a residue
-      gate covers a session-start wipe following a shell wipe. Other non-shell
+      gate covers a session-start wipe following a shell wipe. The forced/panic
+      path also scrubs the dedicated stack (QMP full-RAM gate). Other non-shell
       wipe callers and hardware cache state remain.
 - [x] Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh

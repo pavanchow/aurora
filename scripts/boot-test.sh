@@ -580,8 +580,9 @@ shell_script() {
     printf 'session start\n'
     printf 'cap net\n'
     printf 'resolve Zx9Q-WIPE-STACK-RESIDUE-SECRET.invalid\n'
+    printf 'residue 5a7839512d574950452d535441434b2d524553494455452d534543524554\n'
     printf 'session start\n'
-    printf 'residue 574950452d535441434b2d52455349445545\n'
+    printf 'residue 5a7839512d574950452d535441434b2d524553494455452d534543524554\n'
     printf 'session start\n'
     printf 'compute 11 + 33\n'
     # Host-scoped network capability: no broad CAP_NET in this fresh session.
@@ -685,12 +686,12 @@ else
     FAIL=1
 fi
 if awk '
-    /^\[residue\]/ { n++; if (n == 3 && $0 ~ /total=0([^0-9]|$)/) ok=1 }
-    END { exit !ok }
+    /^\[residue\]/ { n++; if (n == 3 && $0 ~ /wipe_stack=[1-9]/) pre=1; if (n == 4 && $0 ~ /total=0([^0-9]|$)/) post=1 }
+    END { exit !(pre && post) }
 ' "$OUT"; then
-    green "  ok   dedicated stack internal wipe residue zero"
+    green "  ok   dedicated stack internal wipe residue present before and zero after"
 else
-    red "  MISS dedicated stack internal wipe residue not zero"
+    red "  MISS dedicated stack internal wipe residue evidence"
     FAIL=1
 fi
 require "shell alive after full wipe" "-> 44"
@@ -1438,6 +1439,21 @@ if [ "$FAIL" -eq 0 ]; then
         FAIL=1
     fi
     rm -f "$CONLOG"
+fi
+
+# Forced/panic wipe must also scrub the dedicated shell stack: after a shell
+# wipe, put a needle on that stack, panic, then read all QEMU RAM through QMP.
+if [ "$FAIL" -eq 0 ]; then
+    info "[forced-wipe-gate] separate QEMU run: panic after shell wipe must scrub the dedicated stack"
+    FFLOG="$(mktemp)"
+    if python3 "$ROOT/scripts/forced-wipe-stack-gate.py" "$ELF" >"$FFLOG" 2>&1; then
+        cat "$FFLOG"
+    else
+        cat "$FFLOG"
+        red "  BAD  forced-wipe dedicated stack QMP gate"
+        FAIL=1
+    fi
+    rm -f "$FFLOG"
 fi
 
 echo

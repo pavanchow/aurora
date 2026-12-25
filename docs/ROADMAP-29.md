@@ -15,8 +15,10 @@ reproducible.
   stack, zeroes it, scrubs the old main stack completely, clears general and FP/SIMD
   registers and restarts `shell::run` there; boot-gated. Later internal wipes
   scrub the dedicated stack's free region, and the shell loop scrubs the now-dead
-  caller stack below SP after a wipe returns; a residue gate covers this.
-  Non-shell wipe callers and hardware cache state remain.
+  caller stack below SP after a wipe returns; a residue gate covers this. The
+  forced/panic wipe path also scrubs the dedicated stack, verified by a QMP
+  full-RAM oracle after panic. Non-shell wipe callers and hardware cache state
+  remain.
 - [x] **29.3 Per-grant method/header-operation/byte-quota policy.** Vault
   secret-use grants are exact host/port plus optional exact path and optional
   maximum total response bytes; Omitted path/limit mean any path / global
