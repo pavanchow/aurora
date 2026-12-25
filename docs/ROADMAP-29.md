@@ -53,6 +53,10 @@ reproducible.
   `TLS_AES_128_CCM_SHA256` (AES-128-CCM RFC 3610, 16-byte tag) with a host
   reference vector, record round-trip and a CCM-only OpenSSL QEMU gate.
   x25519 remains the only key-exchange group; other suites/groups remain.
+  `TLS_AES_128_CCM_8_SHA256` was prototyped with a reference vector but is not
+  advertised: the local OpenSSL 4.1.1 s_server answers "no shared cipher" for
+  CCM_8, and its own client cannot negotiate it either, so no unverified suite
+  was shipped.
 - [ ] **29.10 Post-quantum hybrid KEX (e.g. X25519MLKEM768).**
 - [ ] **29.11 Secure boot chain on a named board.**
 - [ ] **29.12 Disable or IOMMU-confine DMA for every device before secrets.**
