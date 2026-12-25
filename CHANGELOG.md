@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+Wipe wrapper now scrubs the completed `wipe_inner` stack frame after return and
+proves it with a boot sentinel (slot in range, before 1, after 0). The wrapper
+and active caller frames remain outside this proof. 170 deterministic QEMU gates.
+
 DNS hostnames in `resolve` and `resolve_host` now use the shared DNS-label
 validation (max 253 bytes); invalid punctuation is rejected before a query.
 169 deterministic QEMU gates.

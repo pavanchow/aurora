@@ -758,6 +758,7 @@ require "fetch -L relative redirects"       "REDIRECT-OK-Zx9Q"
 require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 redirects)"
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is
 # present before the wipe and gone from the whole network scratch region after.
+    require "returned wipe-frame probe scrubbed" "returned wipe-frame scrub: probe before 1 after 0 in-range true"
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
 require "netamnesia PASS"          "[netamnesia] PASS:"
 if awk -v c="netamnesia http://10.0.2.2:${HTTP_PORT}/collatz.txt" 'index($0,c){f=1} f&&/\[netamnesia\] PASS:/{ok=1; exit} END{exit ok?0:1}' "$OUT"; then

@@ -14,12 +14,13 @@
 //! virtio rings, receive buffers, and any fetched HTTP body), the key, and the
 //! free part of the kernel stack below the current stack pointer, where
 //! decrypted secrets or fetched bytes that transited a now-returned frame would
-//! otherwise linger. It does not scrub the live
-//! frames above the current stack pointer (this wipe's own frames), the code, or
-//! the in-use heap while the kernel is still running on them. A physical attacker
-//! with cold-boot or DMA access is out of scope, see DESIGN.md.
+//! otherwise linger. After `wipe_inner` returns, the wrapper also scrubs that
+//! just-completed frame. The wrapper and its caller frames remain live and are
+//! outside this proof; the code and in-use heap are also not live-stat scrubbed.
+//! A physical attacker with cold-boot or DMA access is out of scope.
 
 use core::sync::atomic::AtomicU64;
+use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{compiler_fence, Ordering};
 
 use crate::{aspace, mem, net, println, sched, session, shell};
@@ -27,6 +28,10 @@ use crate::{aspace, mem, net, println, sched, session, shell};
 /// Incremented on every completed wipe. The shell uses this to detect that a
 /// command wiped and reinitialised the heap while its command String was live.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+/// SP at the deepest entry to `wipe_inner`; the wrapper scrubs that now-dead
+/// frame after the call returns.
+static WIPE_FRAME_SP: AtomicUsize = AtomicUsize::new(0);
+static WIPE_PROBE_ADDR: AtomicUsize = AtomicUsize::new(0);
 
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::SeqCst)
@@ -109,9 +114,26 @@ impl WipeReport {
 }
 
 /// Scrub all reachable session RAM. Key first, then vault, then frame pool.
-pub fn wipe() -> WipeReport {
+#[inline(never)]
+fn wipe_inner() -> WipeReport {
+    WIPE_FRAME_SP.store(sp_now(), Ordering::SeqCst);
     let start = cntpct();
     let saved_irqs = crate::exceptions::save_disable_irqs();
+
+    // A boot-only marker lives in this function's own frame. The wrapper below
+    // finds it after return, then proves that the returned frame scrub removed it.
+    let mut wipe_frame_probe = [0u8; 32];
+    WIPE_PROBE_ADDR.store(wipe_frame_probe.as_mut_ptr() as usize, Ordering::SeqCst);
+    {
+        const PROBE: &[u8] = b"AURORA_WIPE_FRAME_PROBE_7f3a9c";
+        let mut i = 0;
+        while i < PROBE.len() {
+            unsafe {
+                core::ptr::write_volatile(wipe_frame_probe.as_mut_ptr().add(i), PROBE[i]);
+            }
+            i += 1;
+        }
+    }
 
     // 1. Key material dies first.
     let key_bytes = session::zero_key_first();
@@ -220,6 +242,7 @@ pub fn wipe() -> WipeReport {
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
+    let _ = unsafe { core::ptr::read_volatile(wipe_frame_probe.as_ptr().add(31)) };
     let bytes = key_bytes
         + (ve - vs)
         + (fe - fs)
@@ -334,6 +357,64 @@ pub extern "C" fn wipe_forced() -> usize {
         + estack_bytes;
     crate::exceptions::restore_irqs(saved_irqs);
     bytes
+}
+
+#[cfg(feature = "test-anchors")]
+fn probe_count(start: usize, end: usize, needle: &[u8]) -> usize {
+    let mut count = 0usize;
+    if needle.is_empty() || end <= start || end - start < needle.len() {
+        return 0;
+    }
+    let last = end - needle.len();
+    let mut p = start;
+    while p <= last {
+        let mut ok = true;
+        for (i, &b) in needle.iter().enumerate() {
+            if unsafe { core::ptr::read_volatile((p + i) as *const u8) } != b {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            count += 1;
+        }
+        p += 1;
+    }
+    count
+}
+
+/// Run the wipe, then scrub the now-dead frame of `wipe_inner` (the frame that
+/// executed the wipe is above SP during the call and was therefore untouched).
+/// Callers still need their own live frames to return to the shell.
+#[inline(never)]
+pub fn wipe() -> WipeReport {
+    let start = cntpct();
+    let mut r = wipe_inner();
+    let from = WIPE_FRAME_SP.load(Ordering::SeqCst);
+    let to = sp_now();
+    let (sb, st) = mem::stack_region_range();
+    let (es, ee) = mem::estack_region_range();
+    let valid = (from >= sb && from < to && to <= st)
+        || (from >= es && from < to && to <= ee);
+    if valid {
+        #[cfg(feature = "test-anchors")]
+        let before = probe_count(from, to, b"AURORA_WIPE_FRAME_PROBE_7f3a9c");
+        scrub(from, to);
+        clean_invalidate(from, to);
+        r.bytes += to - from;
+        #[cfg(feature = "test-anchors")]
+        {
+            let after = probe_count(from, to, b"AURORA_WIPE_FRAME_PROBE_7f3a9c");
+            let probe_at = WIPE_PROBE_ADDR.load(Ordering::SeqCst);
+            let probe_in_range = probe_at >= from && probe_at.saturating_add(32) <= to;
+            println!(
+                "[wipe] returned wipe-frame scrub: probe before {} after {} in-range {}",
+                before, after, probe_in_range
+            );
+        }
+    }
+    r.cycles = cntpct().wrapping_sub(start);
+    r
 }
 
 /// Wipe and print a one-line report. Shared by the shell, syscall, and shutdown.

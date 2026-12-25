@@ -17,9 +17,12 @@ both a positive and a negative test.
       in history before the ordinary `wipe` and absent from all wipe-managed
       memory afterwards.
 - [x] Move panic wiping to the lock-free forced path and cover history there too.
-- [ ] Extend the residue proof to the live stack that is executing the wipe and
-      to CPU registers/caches on real hardware (needs a dedicated wipe stack and
-      an architecture-specific register scrub).
+- [x] Scrub and prove the completed wipe-body stack frame: capture SP at
+      `wipe_inner` entry, scrub `[captured SP, caller SP)` after return, and
+      gate a boot probe that reads `before 1 after 0 in-range true`. This does not
+      cover the small wrapper frame or active callers.
+- [ ] Extend the residue proof to the remaining live stack (a dedicated wipe stack)
+      and to CPU registers/caches on real hardware (architecture-specific scrub).
 - [ ] Assert the complete RAM range, not a list of known regions, once page-table
       ownership is per task and all kernel RAM has a single allocator owner.
 
