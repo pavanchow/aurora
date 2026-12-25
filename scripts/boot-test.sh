@@ -197,7 +197,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     printf '%s\n' "$PAYLOAD" > "$WWW_DIR/ccm8.txt"
     gnutls-serv -p "$CCM8_PORT" --disable-client-cert --http --httpdata "$WWW_DIR/ccm8.txt" \
         --x509certfile "$CHAIN_DIR/ccm8-chain.pem" --x509keyfile "$CHAIN_DIR/leaf.key" \
-        --priority 'NORMAL:-VERS-ALL:+VERS-TLS1.3:-CIPHER-ALL:+AES-128-CCM-8' \
+        --priority 'NORMAL:-VERS-ALL:+VERS-TLS1.3:-CIPHER-ALL:+AES-128-CCM-8:-GROUP-ALL:+GROUP-X25519' \
         >"$WWW_DIR/gnutls-ccm8.log" 2>&1 &
     CCM8_PID=$!
     info "[server] starting P-384 ECDHE TLS 1.3 server on 127.0.0.1:${P384_PORT}"
