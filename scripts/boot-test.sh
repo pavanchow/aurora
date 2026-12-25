@@ -1421,6 +1421,22 @@ else
     FAIL=1
 fi
 
+# Dedicated virtio-console control-device gate. QEMU waits for a chardev client;
+# the guest must accept two fresh HELLOs, reject the repeated nonce, and issue a
+# distinct CHALLENGE for each accepted HELLO before the shell exits.
+if [ "$FAIL" -eq 0 ]; then
+    info "[console-gate] separate QEMU run: framed HELLO/CHALLENGE and nonce replay rejection"
+    CONLOG="$(mktemp)"
+    if python3 "$ROOT/scripts/console-gate.py" "$ELF" >"$CONLOG" 2>&1; then
+        cat "$CONLOG"
+    else
+        cat "$CONLOG"
+        red "  BAD  virtio-console framed control gate"
+        FAIL=1
+    fi
+    rm -f "$CONLOG"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
     green "BOOT TEST PASSED"

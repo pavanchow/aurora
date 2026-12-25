@@ -359,6 +359,10 @@ fn wipe_inner() -> WipeReport {
     let (ns, ne) = mem::netbuf_region_range();
     scrub(ns, ne);
 
+    crate::console::on_wipe();
+    let (cs, ce) = crate::console::scratch_range();
+    scrub(cs, ce);
+
     // 4. The free part of the kernel stack, below the current stack pointer.
     // Decrypted vault plaintext and other secrets that transited a now-returned
     // stack frame live here; the live frames above SP (this wipe's own frames)
@@ -510,6 +514,9 @@ pub extern "C" fn wipe_forced() -> usize {
     net::on_wipe();
     let (ns, ne) = mem::netbuf_region_range();
     scrub(ns, ne);
+    crate::console::on_wipe();
+    let (cs, ce) = crate::console::scratch_range();
+    scrub(cs, ce);
     // The static shell history is secret-bearing too. This path cannot take the
     // history lock (the fault may have interrupted it), so bypass it.
     unsafe { shell::scrub_history_forced() };
