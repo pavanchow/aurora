@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+DNS hostnames in `resolve` and `resolve_host` now use the shared DNS-label
+validation (max 253 bytes); invalid punctuation is rejected before a query.
+169 deterministic QEMU gates.
+
 The proto fuzz target now drives the initial HTTP URL host/path parser, seeded
 with valid and CRLF injection URLs; 45 s local run, 2,985,878 executions, no
 findings.

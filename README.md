@@ -30,7 +30,7 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 168-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 169-gate proof.
 
 ## Container
 

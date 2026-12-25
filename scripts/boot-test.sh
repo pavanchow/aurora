@@ -560,6 +560,7 @@ shell_script() {
     # Initial and wrong-port fetch are denied; one exact grant allows it; revoke
     # removes it again, and a wrong port never reaches the network.
     printf 'net scoped-before-grant\n'
+    printf 'resolve bad@name\n'
     printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
     printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
@@ -787,6 +788,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
     require "scoped net wrong port denied"  "[net] denied: no network capability for 10.0.2.2:1"
     require "scoped net ICMP allowed"       "ICMP echo reply received: \"scoped-icmp\" (payload match: true)"
+    require "invalid DNS hostname rejected" "[dns] bad hostname (expected DNS labels, max 253 bytes)"
     TLSINFO_OK=$(grep -cF -- "[tlsinfo] handshake ok, server answered HTTP 200" "$OUT" || true)
     if [ "$TLSINFO_OK" -eq 2 ]; then
         green "  ok   scoped tlsinfo allowed by exact host:port"

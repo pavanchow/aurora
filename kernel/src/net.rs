@@ -1892,6 +1892,9 @@ fn parse_url_scheme(url: &str) -> Option<(bool, &str, u16, &str)> {
 /// Resolve a URL host to an IPv4 address: dotted-decimal is used directly, a name
 /// goes through DNS on the default nameserver.
 fn resolve_host(host: &str) -> Option<[u8; 4]> {
+    if !proto::valid_http_host(host) {
+        return None;
+    }
     if let Some(ip) = parse_ipv4(host) {
         return Some(ip);
     }
@@ -2306,6 +2309,10 @@ pub fn shell_resolve(args: &str) {
             return;
         }
     };
+    if !proto::valid_http_host(name) {
+        println!("[dns] bad hostname (expected DNS labels, max 253 bytes)");
+        return;
+    }
     let ns = match it.next() {
         Some(s) => match parse_ipv4(s) {
             Some(ip) => ip,

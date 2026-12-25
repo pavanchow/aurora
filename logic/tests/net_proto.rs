@@ -396,6 +396,11 @@ fn http_url_policy_rejects_header_injection_and_bad_parts() {
     assert!(parse_http_url("http://example..com/").is_none());
     assert!(parse_http_url("http://example.com/#frag").is_none());
     assert!(parse_http_url("ftp://example.com/").is_none());
+    assert!(proto::valid_http_host("example.com"));
+    assert!(proto::valid_http_host("10.0.2.2"));
+    assert!(!proto::valid_http_host("bad_host.example"));
+    assert!(!proto::valid_http_host("-bad.example"));
+    assert!(!proto::valid_http_host("a..b"));
 
     let path = format!("/{}", "a".repeat(HTTP_REQUEST_TARGET_MAX - 1));
     assert!(parse_http_url(&format!("http://example.com{}", path)).is_some());
