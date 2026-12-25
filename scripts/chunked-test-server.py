@@ -39,12 +39,15 @@ for _ in range(8):
                     break
                 body += chunk
             ok = (
-                parts[1] == b"/post"
+                (parts[1] == b"/post" or parts[1].startswith(b"/post/"))
                 and body == b"AURORA-POST-BODY-Zx9Q"
                 and ctype == b"text/plain; charset=utf-8"
                 and content_len == len(body)
             )
-            marker = (parts[0] + b"-OK-Zx9Q\n") if ok else (parts[0] + b"-BAD-Zx9Q\n")
+            if ok:
+                marker = (parts[0] + b"-OK-Zx9Q\n") if parts[1] == b"/post" else (parts[0] + b"-LONG-OK-Zx9Q\n")
+            else:
+                marker = parts[0] + b"-BAD-Zx9Q\n"
             wire = (
                 b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s"
                 % (len(marker), marker)
