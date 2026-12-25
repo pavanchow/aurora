@@ -23,8 +23,12 @@ reproducible.
   BODY_MAX. The request is hardcoded GET with one validated
   `Authorization: Bearer` header and bounded buffers. QEMU proves the 1-byte
   response cap denial. Configurable arbitrary methods/headers are not exposed.
-- [ ] **29.4 Remaining method/header/byte-quota and replay cases.** Add the
-  missing unit/QEMU evidence for the request policy and replay boundaries.
+- [x] **29.4 Remaining method/header/byte-quota and replay cases.** Broker host
+  tests cover path/limit/revoke/re-grant and the QEMU broker gate covers
+  wrong-path, exact-path and 1-byte response-cap denials. A separate QEMU run
+  fills all 8 bundle replay slots (8 accepted), rejects the ninth as table-full,
+  wipes, then accepts the first bundle again; no unexpected already-used
+  rejection and clean shutdown.
 - [ ] **29.5 Virtio-console framed control driver.** Framed HELLO/CHALLENGE,
   per-session nonce freshness, and bounded output on a dedicated control device.
 - [ ] **29.6 POST/other methods, request bodies, and broader request-header

@@ -92,10 +92,13 @@ both a positive and a negative test.
       proves a 1-byte response cap denial after an allowed request. (Per-grant
       configurable methods/arbitrary headers are not exposed; the builder is
       hardcoded GET-only.)
+- [x] Added remaining quota/replay evidence: QEMU verifies the 1-byte response
+      cap and a separate replay run fills all 8 bundle replay slots, rejects the
+      ninth as table-full, then wipes and accepts the first bundle again.
 - [x] Unit-test denied hosts/ports, wrong key, re-granting, revoke, and bounded
       table; the QEMU gate proves denied-before-grant, one authorized injected
       request, and denied-after-revoke.
-- [ ] Add the remaining method/header/byte-quota and replay cases.
+- [x] Add the remaining method/header/byte-quota and replay cases.
 
 ## 4. Per-task EL0 isolation and a real host interface
 

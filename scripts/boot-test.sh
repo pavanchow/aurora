@@ -295,6 +295,20 @@ fi
 # program as the runtime demo; the signature covers code, data, lengths, entry and the time window.
 BUNDLE_SIG=""; BUNDLE_CODE=""; BUNDLE_DATA=""; BUNDLE_BAD_SIG=""; BUNDLE_OK=0
 BUNDLE_STALE_OK=0; BUNDLE_STALE_SIG=""; BUNDLE_STALE_CODE=""; BUNDLE_STALE_DATA=""; BUNDLE_STALE_NOT_BEFORE=0; BUNDLE_STALE_NOT_AFTER=0
+# Nine distinct valid bundles: eight fill the replay table, the ninth must be
+# rejected as table-full. Generated in a loop with distinct validity windows.
+BUNDLE_REPLAY_OK=1
+BUNDLE_REPLAY_ARGS=()
+BUNDLE_REPLAY_NOW=$(date +%s)
+for _i in 0 1 2 3 4 5 6 7 8; do
+    if BUNDLE_REPLAY_OUT="$(AURORA_BUNDLE_NOW=$((BUNDLE_REPLAY_NOW + _i)) python3 "$ROOT/scripts/make-bundle-fixture.py" 2>/dev/null)"; then
+        eval "$BUNDLE_REPLAY_OUT"
+        BUNDLE_REPLAY_ARGS+=("$BUNDLE_NOT_BEFORE $BUNDLE_NOT_AFTER $BUNDLE_SIG $BUNDLE_CODE $BUNDLE_DATA")
+    else
+        BUNDLE_REPLAY_OK=0
+        break
+    fi
+done
 if BUNDLE_STALE_OUT="$(AURORA_BUNDLE_NOW=$(( $(date +%s) - 3600 )) python3 "$ROOT/scripts/make-bundle-fixture.py" 2>/dev/null)"; then
     eval "$BUNDLE_STALE_OUT"
     BUNDLE_STALE_SIG="$BUNDLE_SIG"; BUNDLE_STALE_CODE="$BUNDLE_CODE"; BUNDLE_STALE_DATA="$BUNDLE_DATA"
@@ -1365,6 +1379,47 @@ else
     green "  ok   history-gate QEMU exited 0 (flood did not OOM or hang the kernel)"
 fi
 rm -f "$HOUT"
+
+# Blast the bundle replay table and prove its boundaries: fill all 8 slots,
+# reject a ninth distinct valid bundle, then wipe (which must clear the table)
+# and accept the first bundle again.
+if [ "$BUNDLE_REPLAY_OK" -eq 1 ]; then
+    info "[bundle-replay-gate] separate QEMU run: fill 8 replay slots, reject the ninth, wipe, replay the first"
+    ROUT="$(mktemp)"
+    {
+        printf 'session start\n'
+        for _arg in "${BUNDLE_REPLAY_ARGS[@]}"; do printf 'bundle %s\n' "$_arg"; done
+        printf 'wipe\n'
+        printf 'session start\n'
+        printf 'bundle %s\n' "${BUNDLE_REPLAY_ARGS[0]}"
+        printf 'exit\n'
+    } | run_with_timeout 120 \
+        "$QEMU" -M virt -cpu max -m 512 -nographic \
+        -global virtio-mmio.force-legacy=false \
+        -netdev user,id=n0 -device virtio-net-device,netdev=n0 \
+        -kernel "$ELF" >"$ROUT" 2>&1
+    RRC=$?
+    tail -20 "$ROUT"
+    FULL=$(grep -cF "[bundle] rejected: replay table is full" "$ROUT" || true)
+    REUSED=$(grep -cF "[bundle] rejected: this exact signed bundle was already used" "$ROUT" || true)
+    ACCEPTED=$(grep -cF "[bundle] signature verified; EL0 task" "$ROUT" || true)
+    if [ "$FULL" -eq 1 ] && [ "$REUSED" -eq 0 ] && [ "$ACCEPTED" -eq 9 ] && [ "$RRC" -eq 0 ]; then
+        green "  ok   bundle replay boundary: 8 accept, ninth table-full, wipe clears, first accepted again"
+    else
+        red "  BAD  bundle replay boundary (full=$FULL reused=$REUSED accepted=$ACCEPTED rc=$RRC)"
+        FAIL=1
+    fi
+    if grep -qF "[shutdown] powering off (exit code 0)" "$ROUT" && ! grep -qE "\[panic\]|\*\*\* EXCEPTION" "$ROUT"; then
+        green "  ok   bundle replay gate clean shutdown"
+    else
+        red "  MISS bundle replay gate shutdown/panic check"
+        FAIL=1
+    fi
+    rm -f "$ROUT"
+else
+    red "  MISS bundle replay fixture generation failed"
+    FAIL=1
+fi
 
 echo
 if [ "$FAIL" -eq 0 ]; then
