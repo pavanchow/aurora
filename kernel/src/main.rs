@@ -286,6 +286,43 @@ static mut PANIC_WIPE_STACK: PanicWipeStack = PanicWipeStack([0; 32 * 1024]);
 
 core::arch::global_asm!(
     r#"
+.macro CLEAR_PANIC_SIMD
+    .inst 0x4f00e400
+    .inst 0x4f00e401
+    .inst 0x4f00e402
+    .inst 0x4f00e403
+    .inst 0x4f00e404
+    .inst 0x4f00e405
+    .inst 0x4f00e406
+    .inst 0x4f00e407
+    .inst 0x4f00e408
+    .inst 0x4f00e409
+    .inst 0x4f00e40a
+    .inst 0x4f00e40b
+    .inst 0x4f00e40c
+    .inst 0x4f00e40d
+    .inst 0x4f00e40e
+    .inst 0x4f00e40f
+    .inst 0x4f00e410
+    .inst 0x4f00e411
+    .inst 0x4f00e412
+    .inst 0x4f00e413
+    .inst 0x4f00e414
+    .inst 0x4f00e415
+    .inst 0x4f00e416
+    .inst 0x4f00e417
+    .inst 0x4f00e418
+    .inst 0x4f00e419
+    .inst 0x4f00e41a
+    .inst 0x4f00e41b
+    .inst 0x4f00e41c
+    .inst 0x4f00e41d
+    .inst 0x4f00e41e
+    .inst 0x4f00e41f
+    .inst 0xd51b441f
+    .inst 0xd51b443f
+.endm
+
 .global panic_wipe_entry
 panic_wipe_entry:
     ldr     x9, =PANIC_WIPE_STACK
@@ -324,6 +361,7 @@ panic_wipe_entry:
     mov     x28, xzr
     mov     x29, xzr
     mov     x30, xzr
+    CLEAR_PANIC_SIMD
     bl      panic_after_wipe
     b       .
 "#
