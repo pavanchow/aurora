@@ -42,6 +42,28 @@ impl Obj {
         }
     }
 
+    /// Zero payload bytes before the object is dropped so stale Kindling values
+    /// do not remain in allocator memory. References to children have already
+    /// been marked (collection) or are no longer needed (heap drop).
+    fn zeroize_payload(&mut self) {
+        match self {
+            Obj::Str(s) => {
+                let bytes = unsafe { s.as_bytes_mut() };
+                crate::zeroize::bytes(bytes);
+            }
+            Obj::Closure(c) => {
+                if !c.upvalues.is_empty() {
+                    let n = c.upvalues.len() * core::mem::size_of::<Value>();
+                    let raw = unsafe {
+                        core::slice::from_raw_parts_mut(c.upvalues.as_mut_ptr() as *mut u8, n)
+                    };
+                    crate::zeroize::bytes(raw);
+                    c.upvalues.clear();
+                }
+            }
+        }
+    }
+
     /// Approximate live-memory footprint of this object in bytes, used to enforce
     /// the compute heap ceiling. A small fixed overhead accounts for the slot
     /// bookkeeping, on top of the variable payload (string bytes, captured slots).
@@ -150,8 +172,9 @@ impl Heap {
         let mut freed = 0;
         for i in 0..self.slots.len() {
             if self.slots[i].is_some() && !self.marks[i] {
-                if let Some(obj) = &self.slots[i] {
+                if let Some(obj) = &mut self.slots[i] {
                     self.bytes = self.bytes.saturating_sub(obj.footprint());
+                    obj.zeroize_payload();
                 }
                 self.slots[i] = None;
                 self.free.push(i);
@@ -163,6 +186,14 @@ impl Heap {
         let live = self.live_count();
         self.next_gc = if self.stress { 1 } else { (live * 2).max(128) };
         freed
+    }
+}
+
+impl Drop for Heap {
+    fn drop(&mut self) {
+        for obj in self.slots.iter_mut().flatten() {
+            obj.zeroize_payload();
+        }
     }
 }
 
@@ -209,4 +240,42 @@ mod tests {
         let b = heap.alloc_str("b".into());
         assert_eq!(a.0, b.0);
     }
+    #[test]
+    fn zeroize_payload_clears_strings_and_upvalues() {
+        let mut text = Obj::Str(String::from("secret-kindling-value"));
+        let n = match &text {
+            Obj::Str(s) => s.len(),
+            _ => unreachable!(),
+        };
+        text.zeroize_payload();
+        match &text {
+            Obj::Str(s) => {
+                assert_eq!(s.len(), n);
+                assert!(s.as_bytes().iter().all(|b| *b == 0));
+            }
+            _ => unreachable!(),
+        }
+
+        let mut closure = Obj::Closure(Closure {
+            func: 0,
+            upvalues: alloc::vec![Value::Obj(GcRef(7)), Value::Int(99)],
+        });
+        let n = match &closure {
+            Obj::Closure(c) => c.upvalues.len() * core::mem::size_of::<Value>(),
+            _ => unreachable!(),
+        };
+        assert!(n > 0);
+        let ptr = match &closure {
+            Obj::Closure(c) => c.upvalues.as_ptr() as *const u8,
+            _ => unreachable!(),
+        };
+        closure.zeroize_payload();
+        let raw = unsafe { core::slice::from_raw_parts(ptr, n) };
+        assert!(raw.iter().all(|b| *b == 0));
+        match &closure {
+            Obj::Closure(c) => assert!(c.upvalues.is_empty()),
+            _ => unreachable!(),
+        }
+    }
+
 }

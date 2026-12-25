@@ -98,7 +98,7 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   exponent bounds, ECDSA canonical DER and prior strict TLS length fixes hold.
 - Integration review found no transcript-binding, Finished/CertificateVerify
   ordering, downgrade, key-schedule, chain-order, expiry or name-check defect.
-- Host suite after the review follow-ups: 279 tests. Full QEMU gate: 170 ok
+- Host suite after the review follow-ups: 280 tests. Full QEMU gate: 170 ok
   lines, 0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
 
 ## Limits

@@ -26,11 +26,11 @@ both a positive and a negative test.
       and to CPU registers/caches on real hardware (architecture-specific scrub).
       Software progress: the shell `wipe` command switches to a clean 1 MiB
       dedicated stack, zeroes it, lets wipe scrub the old main stack completely,
-      clears general registers, and restarts `shell::run` there; boot-gated.
+      clears general and FP/SIMD registers, and restarts `shell::run` there; boot-gated.
       Internal wipes scrub the dedicated stack's free region, and the shell loop
       scrubs the now-dead caller stack below SP after any wipe returns; a residue
       gate covers a session-start wipe following a shell wipe. Other non-shell
-      wipe callers, FP/SIMD state and hardware caches remain.
+      wipe callers and hardware cache state remain.
 - [x] Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
       runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the
@@ -166,7 +166,7 @@ commitments for a real target:
       equivalent RTC, RNDR, cache maintenance, MMU and wipe timing on silicon.
 - [ ] SMP: secondary cores, per-CPU locks, TLB shootdown, and only then claims
       about concurrency. Keep the single-core build as the reference.
-- [ ] Optional zeroizing GC: make Kindling values zero at drop by owner tracking;
+- [x] Optional zeroizing GC: Kindling sweep/drop zero string bytes and closure upvalue storage; host-tested;
       otherwise the session wipe remains the guarantee.
 
 The hardware-gated design and acceptance criteria are detailed in
@@ -356,4 +356,4 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
       again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
       framing, and exact OCSP serial comparison fixed. See
-      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 279 host tests.
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 280 host tests.

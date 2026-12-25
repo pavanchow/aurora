@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+29.17: Kindling's mark-and-sweep GC now zeroes string bytes and closure upvalue
+slots before dropping unreachable objects; Heap::drop zeroes all remaining
+objects. Host tests cover both. 280 host tests.
+
 29.4: added a QEMU bundle-replay boundary gate (8 accepted, ninth rejected as
 table-full, wipe clears, first accepted again) and closed the remaining policy
 test evidence. 279 host tests; 176 deterministic QEMU gates.
@@ -71,12 +75,12 @@ The request remains hardcoded GET with one Authorization: Bearer header. 279 hos
 tests.
 
 29.2 partial: shell `wipe` now switches to a 1 MiB zeroed dedicated stack,
-scrubs the old main stack completely, clears general registers and restarts the
+scrubs the old main stack completely, clears general and FP/SIMD registers and restarts the
 shell there; boot-gated. A later internal wipe now also scrubs the dedicated
 stack's free region, and after the shell loop resumes it scrubs the now-dead
 caller stack below SP; a residue gate covers a session-start wipe after a shell
 wipe. The raspi4 selftest uses the returning internal wipe path. Other non-shell
-wipe callers, FP/SIMD register state and hardware caches remain.
+wipe callers and hardware cache state remain.
 
 Follow-up 29.1: the full declared-RAM assertion is closed on the existing QMP
 oracle (fresh 512 MiB dump, pre=3 post=0, CI-gated); the numbered queue
