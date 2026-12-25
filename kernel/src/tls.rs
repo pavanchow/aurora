@@ -39,6 +39,15 @@ pub const SIG_ECDSA_P384_SHA384: u16 = 0x0503;
 pub const SIG_RSA_PSS_RSAE_SHA256: u16 = 0x0804;
 pub const SIG_RSA_PKCS1_SHA256: u16 = 0x0401;
 
+/// Certificate-chain signature schemes Aurora verifies. RSA-PKCS#1 is valid
+/// here but not in TLS 1.3 CertificateVerify, so it is sent only in extension 50.
+pub const CERT_SIG_ALGS: [u16; 4] = [
+    SIG_ED25519,
+    SIG_ECDSA_P256_SHA256,
+    SIG_ECDSA_P384_SHA384,
+    SIG_RSA_PKCS1_SHA256,
+];
+
 // Record content types.
 pub const CT_CHANGE_CIPHER_SPEC: u8 = 20;
 pub const CT_ALERT: u8 = 21;
@@ -616,6 +625,16 @@ pub fn build_client_hello(
     c.u16(SIG_ECDSA_P256_SHA256);
     c.u16(SIG_ECDSA_P384_SHA384);
     c.u16(SIG_RSA_PSS_RSAE_SHA256);
+
+    // signature_algorithms_cert (50): chain signatures we can verify. Without
+    // this extension the CertificateVerify list would also constrain the chain,
+    // which excludes the supported RSA-PKCS#1-SHA256 certificate signatures.
+    c.u16(50);
+    c.u16(2 + 8);
+    c.u16(8);
+    for alg in CERT_SIG_ALGS {
+        c.u16(alg);
+    }
 
     // key_share (51): x25519 only.
     c.u16(51);
@@ -1211,6 +1230,59 @@ mod tests {
         assert!(out[..n].windows(32).any(|w| w == &pubk[..]));
         // SNI host bytes appear.
         assert!(out[..n].windows(11).any(|w| w == b"example.com"));
+    }
+
+    fn client_hello_extension(hello: &[u8], wanted: u16) -> Option<&[u8]> {
+        let mut p = 4;
+        p += 2 + 32;
+        let sid = *hello.get(p)? as usize;
+        p += 1 + sid;
+        let suites = u16::from_be_bytes([*hello.get(p)?, *hello.get(p + 1)?]) as usize;
+        p += 2 + suites;
+        let comp = *hello.get(p)? as usize;
+        p += 1 + comp;
+        let ext_len = u16::from_be_bytes([*hello.get(p)?, *hello.get(p + 1)?]) as usize;
+        p += 2;
+        let end = p.checked_add(ext_len)?;
+        if end > hello.len() {
+            return None;
+        }
+        while p < end {
+            let typ = u16::from_be_bytes([*hello.get(p)?, *hello.get(p + 1)?]);
+            let len = u16::from_be_bytes([*hello.get(p + 2)?, *hello.get(p + 3)?]) as usize;
+            let body = hello.get(p + 4..p + 4 + len)?;
+            if typ == wanted {
+                return Some(body);
+            }
+            p += 4 + len;
+        }
+        None
+    }
+
+    #[test]
+    fn client_hello_separates_certificate_and_verify_signature_algorithms() {
+        let random = [7u8; 32];
+        let sid = [9u8; 32];
+        let pubk = [0x42u8; 32];
+        let mut out = [0u8; 1024];
+        let n = build_client_hello(&random, &sid, &pubk, "example.com", &mut out).unwrap();
+        let verify = client_hello_extension(&out[..n], 13).unwrap();
+        assert_eq!(&verify[..2], &8u16.to_be_bytes());
+        let verify_algs: std::vec::Vec<u16> = verify[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        assert!(verify_algs.contains(&SIG_RSA_PSS_RSAE_SHA256));
+        assert!(!verify_algs.contains(&SIG_RSA_PKCS1_SHA256));
+        let cert = client_hello_extension(&out[..n], 50).unwrap();
+        assert_eq!(&cert[..2], &8u16.to_be_bytes());
+        let cert_algs: std::vec::Vec<u16> = cert[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        assert_eq!(cert_algs, CERT_SIG_ALGS);
+        assert!(cert_algs.contains(&SIG_RSA_PKCS1_SHA256));
+        assert!(!cert_algs.contains(&SIG_RSA_PSS_RSAE_SHA256));
     }
 
     #[test]
