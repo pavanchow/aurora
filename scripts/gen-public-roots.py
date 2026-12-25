@@ -5,6 +5,11 @@ This is intentionally dependency-free and offline. It keeps only anchors whose
 Subject public-key algorithm Aurora's verifier can actually use: RSA PKCS#1
 keys up to 4096 bits, uncompressed P-256 points, and Ed25519. It does not trust
 or parse root self-signatures: path validation uses anchors as configuration.
+An anchor with a constraint Aurora cannot project is skipped, not silently
+trusted more broadly: CA basicConstraints and keyCertSign are required,
+policyConstraints/nameConstraints/policyMappings/inhibitAnyPolicy/EKU are
+rejected, unknown critical extensions are rejected, and certificatePolicies is
+allowed only when it consists solely of anyPolicy.
 """
 from __future__ import annotations
 
@@ -124,18 +129,91 @@ def parse_anchor(pem_cert: str):
         kind = "Ed25519"
     else:
         return None, "unsupported-spki"
-    return (subject_raw, kind, spki_key, anchor_path_len(der)), None
+    path_len, reason = anchor_path_len(der)
+    if reason is not None:
+        return None, reason
+    return (subject_raw, kind, spki_key, path_len), None
 
 
 OID_BASIC_CONSTRAINTS = bytes.fromhex("551d13")
 
 
-def anchor_path_len(der: bytes):
-    """Return the certificate's basicConstraints pathLenConstraint, if narrow.
+OID_BASIC_CONSTRAINTS = bytes.fromhex("551d13")
+OID_KEY_USAGE = bytes.fromhex("551d0f")
+OID_EXT_KEY_USAGE = bytes.fromhex("551d25")
+OID_CERT_POLICIES = bytes.fromhex("551d20")
+OID_NAME_CONSTRAINTS = bytes.fromhex("551d1e")
+OID_POLICY_CONSTRAINTS = bytes.fromhex("551d24")
+OID_POLICY_MAPPINGS = bytes.fromhex("551d21")
+OID_INHIBIT_ANY_POLICY = bytes.fromhex("551d36")
+OID_SUBJECT_KEY_ID = bytes.fromhex("551d0e")
+OID_AUTHORITY_KEY_ID = bytes.fromhex("551d23")
+OID_CRL_DISTRIBUTION_POINTS = bytes.fromhex("551d1f")
+OID_SUBJECT_ALT_NAME = bytes.fromhex("551d11")
+OID_ANY_POLICY = bytes.fromhex("551d2000")
 
-    The anchor's other constraints are still enforced as normal once it is
-    presented. This function exists only to project the one trust-anchor value
-    that otherwise has no certificate in the presented chain to carry it.
+ANCHOR_UNSUPPORTED = {
+    OID_NAME_CONSTRAINTS: "anchor-name-constraints",
+    OID_POLICY_CONSTRAINTS: "anchor-policy-constraints",
+    OID_POLICY_MAPPINGS: "anchor-policy-mappings",
+    OID_INHIBIT_ANY_POLICY: "anchor-inhibit-any-policy",
+    OID_EXT_KEY_USAGE: "anchor-extended-key-usage",
+}
+ANCHOR_METADATA = {
+    OID_SUBJECT_KEY_ID,
+    OID_AUTHORITY_KEY_ID,
+    OID_CRL_DISTRIBUTION_POINTS,
+    OID_SUBJECT_ALT_NAME,
+}
+
+
+def parse_extension(ext_content: bytes):
+    parts = seq_items(ext_content)
+    if not parts or parts[0][0] != 0x06:
+        raise ValueError("bad extension oid")
+    critical = False
+    value = None
+    for tag, content in parts[1:]:
+        if tag == 0x01:
+            critical = content != b"\x00"
+        elif tag == 0x04:
+            value = content
+    return parts[0][1], critical, value
+
+
+def key_usage_key_cert_sign(value: bytes) -> bool:
+    tag, start, end, after = read_tlv(value, 0)
+    if tag != 0x03 or after != len(value) or end <= start:
+        raise ValueError("bad keyUsage")
+    bits = value[start + 1 : end]
+    return bool(bits and bits[0] & 0x04)
+
+
+def certificate_policies_are_only_any_policy(value: bytes) -> bool:
+    tag, start, end, after = read_tlv(value, 0)
+    if tag != 0x30 or after != len(value):
+        raise ValueError("bad certificatePolicies")
+    policies = seq_items(value[start:end])
+    if not policies:
+        raise ValueError("empty certificatePolicies")
+    for tag, policy in policies:
+        if tag != 0x30:
+            raise ValueError("bad policy info")
+        parts = seq_items(policy)
+        if not parts or parts[0][0] != 0x06:
+            raise ValueError("bad policy oid")
+        if parts[0][1] != OID_ANY_POLICY:
+            return False
+    return True
+
+
+def anchor_path_len(der: bytes):
+    """Return (pathLenConstraint, skip-reason).
+
+    The returned path length is only used when it comes from a CA anchor.
+    Anchors carrying a binding constraint that is not projected into
+    `TrustedRoot` are skipped with a reason; treating them as unconstrained
+    would over-trust the anchor.
     """
     tag, bs, be, end = read_tlv(der, 0)
     if tag != 0x30 or end != len(der):
@@ -145,6 +223,10 @@ def anchor_path_len(der: bytes):
         raise ValueError("bad certificate shape")
     tbs_fields = seq_items(items[0][1])
     i = 1 if tbs_fields and tbs_fields[0][0] == 0xA0 else 0
+    saw_basic = False
+    ca = False
+    path_len = None
+    seen = set()
     for t, content in tbs_fields[i + 6 :]:
         if t != 0xA3:  # extensions [3] EXPLICIT
             continue
@@ -154,32 +236,41 @@ def anchor_path_len(der: bytes):
         for x, ext_content in seq_items(content[es:ee]):
             if x != 0x30:
                 raise ValueError("bad extension")
-            parts = seq_items(ext_content)
-            if not parts or parts[0][0] != 0x06:
-                raise ValueError("bad extension oid")
-            if parts[0][1] != OID_BASIC_CONSTRAINTS:
-                continue
-            val = None
-            for vt, vc in parts[1:]:
-                if vt == 0x04:
-                    val = vc
-            if val is None:
-                raise ValueError("basicConstraints has no value")
-            vtag, vs, ve, vend = read_tlv(val, 0)
-            if vtag != 0x30 or vend != len(val):
-                raise ValueError("bad basicConstraints")
-            ca = False
-            path_len = None
-            for bt, bc in seq_items(val[vs:ve]):
-                if bt == 0x01:
-                    ca = bc != b"\x00"
-                elif bt == 0x02:
-                    if not ca or len(bc) > 2 or (bc and bc[0] & 0x80):
-                        raise ValueError("bad pathLen")
-                    path_len = int.from_bytes(bc, "big")
-            return path_len if ca else None
-    return None
-
+            oid, critical, val = parse_extension(ext_content)
+            if oid in seen:
+                raise ValueError("duplicate anchor extension")
+            seen.add(oid)
+            if oid == OID_BASIC_CONSTRAINTS:
+                if val is None:
+                    raise ValueError("basicConstraints has no value")
+                vtag, vs, ve, vend = read_tlv(val, 0)
+                if vtag != 0x30 or vend != len(val):
+                    raise ValueError("bad basicConstraints")
+                saw_basic = True
+                for bt, bc in seq_items(val[vs:ve]):
+                    if bt == 0x01:
+                        ca = bc != b"\x00"
+                    elif bt == 0x02:
+                        if not ca or len(bc) > 2 or (bc and bc[0] & 0x80):
+                            raise ValueError("bad pathLen")
+                        path_len = int.from_bytes(bc, "big")
+            elif oid == OID_KEY_USAGE:
+                if val is None:
+                    raise ValueError("keyUsage has no value")
+                if not key_usage_key_cert_sign(val):
+                    return None, "anchor-key-usage-no-keycertsign"
+            elif oid == OID_CERT_POLICIES:
+                if val is None:
+                    raise ValueError("certificatePolicies has no value")
+                if not certificate_policies_are_only_any_policy(val):
+                    return None, "anchor-specific-certificate-policies"
+            elif oid in ANCHOR_UNSUPPORTED:
+                return None, ANCHOR_UNSUPPORTED[oid]
+            elif critical and oid not in ANCHOR_METADATA:
+                return None, "anchor-unknown-critical-extension"
+    if not saw_basic or not ca:
+        return None, "anchor-not-ca"
+    return path_len, None
 
 def byte_array(data: bytes, indent: str = "            ") -> str:
     lines = []
@@ -229,8 +320,8 @@ def main() -> int:
         "//",
         "// Anchors are configuration, not path inputs: their self-signatures are not checked.",
         "// Subject, SubjectPublicKeyInfo and trust-anchor pathLenConstraint are",
-        "// stored; all other validity and path constraints are checked on the",
-        "// presented leaf and intermediates.",
+        "// stored. Anchors with a constraint that is not projected here (name,",
+        "// policy, EKU, non-CA, missing keyCertSign, unknown critical) are skipped.",
         "",
         "use crate::trust_store::TrustedRoot;",
         "use crate::x509::SpkiAlg;",

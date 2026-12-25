@@ -6,8 +6,8 @@
 //
 // Anchors are configuration, not path inputs: their self-signatures are not checked.
 // Subject, SubjectPublicKeyInfo and trust-anchor pathLenConstraint are
-// stored; all other validity and path constraints are checked on the
-// presented leaf and intermediates.
+// stored. Anchors with a constraint that is not projected here (name,
+// policy, EKU, non-CA, missing keyCertSign, unknown critical) are skipped.
 
 use crate::trust_store::TrustedRoot;
 use crate::x509::SpkiAlg;
