@@ -166,7 +166,7 @@ commitments for a real target:
       equivalent RTC, RNDR, cache maintenance, MMU and wipe timing on silicon.
 - [ ] SMP: secondary cores, per-CPU locks, TLB shootdown, and only then claims
       about concurrency. Keep the single-core build as the reference.
-- [ ] Optional zeroizing GC: make Kindling values zero at drop by owner tracking;
+- [x] Optional zeroizing GC: Kindling sweep/drop zero string bytes and closure upvalue storage; host-tested;
       otherwise the session wipe remains the guarantee.
 
 The hardware-gated design and acceptance criteria are detailed in
@@ -356,4 +356,4 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
       again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
       framing, and exact OCSP serial comparison fixed. See
-      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 279 host tests.
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 280 host tests.

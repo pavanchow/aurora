@@ -48,8 +48,11 @@ reproducible.
   on a named platform.
 - [ ] **29.16 SMP:** secondary cores, per-CPU locks, TLB shootdown, and claims
   only after real-board verification.
-- [ ] **29.17 Optional zeroizing GC:** zero Kindling values at drop with owner
-  tracking.
+- [x] **29.17 Optional zeroizing GC:** Kindling GC sweep now zeroes string
+  payload bytes and closure upvalue storage before dropping; `Heap`'s `Drop`
+  zeroes all remaining heap objects, including when a compute run is discarded.
+  Host tests assert both zeroization paths and closure slot zero bytes; 280 host
+  tests.
 - [ ] **29.18 Extend real-board acceptance** to RTC, network, SMP and independent
   verification.
 - [ ] **29.19 Immediate post-wipe physical oracle and physical power-cut

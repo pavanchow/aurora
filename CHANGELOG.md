@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+29.17: Kindling's mark-and-sweep GC now zeroes string bytes and closure upvalue
+slots before dropping unreachable objects; Heap::drop zeroes all remaining
+objects. Host tests cover both. 280 host tests.
+
 29.4: added a QEMU bundle-replay boundary gate (8 accepted, ninth rejected as
 table-full, wipe clears, first accepted again) and closed the remaining policy
 test evidence. 279 host tests; 176 deterministic QEMU gates.
