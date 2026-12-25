@@ -1007,7 +1007,7 @@ fn http_request(
 
     // Build the request. HTTP/1.1 with an explicit close: the server writes the
     // whole body then FINs, which is our clean end-of-body signal.
-    let mut req = [0u8; 512];
+    let mut req = [0u8; 1024];
     let mut w = http::ReqWriter::new(&mut req);
     w.put(method.as_bytes());
     w.put(b" ");
@@ -1756,7 +1756,7 @@ fn https_request(
     // GET under the client application keys. Sending one segment instead of three
     // shrinks the surface for a dropped segment on the polled, no-data-retransmit
     // TCP client.
-    let mut flight = [0u8; 6 + (5 + 4 + 32 + 1 + 16) + (5 + 512 + 1 + 16)];
+    let mut flight = [0u8; 6 + (5 + 4 + 32 + 1 + 16) + (5 + 1024 + 1 + 16)];
     let mut flen = 0;
     flight[..6].copy_from_slice(&[tls::CT_CHANGE_CIPHER_SPEC, 0x03, 0x03, 0x00, 0x01, 0x01]);
     flen += 6;
@@ -1770,7 +1770,7 @@ fn https_request(
         let k = unsafe { &mut (*nb()).tls.session.c_hs };
         flen += tls::seal_record(k, tls::CT_HANDSHAKE, &fin_msg, &mut flight[flen..])?;
     }
-    let mut req = [0u8; 512];
+    let mut req = [0u8; 1024];
     let mut w = http::ReqWriter::new(&mut req);
     w.put(method.as_bytes());
     w.put(b" ");

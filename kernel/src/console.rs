@@ -392,7 +392,6 @@ pub fn init() -> bool {
         STATE.base = base;
         STATE.rx_used = 0;
         STATE.tx_used = 0;
-        STATE.up = true;
     }
     for i in 0..QSIZE {
         post_rx(i);
@@ -428,8 +427,15 @@ pub fn init() -> bool {
             println!("[console] unexpected frame rejected");
         }
     }
-    println!("[console] handshake sequence complete ({accepted} accepted)");
-    accepted > 0
+    if accepted == 2 {
+        unsafe { STATE.up = true; }
+        println!("[console] handshake sequence complete ({accepted} accepted)");
+        true
+    } else {
+        println!("[console] handshake sequence incomplete ({accepted} accepted)");
+        on_wipe();
+        false
+    }
 }
 
 /// Reset the device before wipe scrubs its queue/scratch memory.
@@ -445,6 +451,11 @@ pub fn on_wipe() {
         STATE.tx_used = 0;
         STATE.host_seen_len = 0;
         STATE.chal_seen_len = 0;
+        let hs = core::ptr::addr_of_mut!(STATE.host_seen) as *mut u8;
+        let cs = core::ptr::addr_of_mut!(STATE.chal_seen) as *mut u8;
+        let hn = core::mem::size_of::<[[u8; HELLO_LEN]; MAX_HOST_NONCES]>();
+        crate::zeroize::bytes(core::slice::from_raw_parts_mut(hs, hn));
+        crate::zeroize::bytes(core::slice::from_raw_parts_mut(cs, hn));
     }
 }
 
