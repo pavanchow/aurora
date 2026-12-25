@@ -1,7 +1,8 @@
 # Fuzz duration and host coverage
 
 Measured 2026-12-24 at `9188212` (post-v0.4.4 main). This is host-side evidence,
-not a QEMU or hardware-coverage claim.
+not a QEMU or hardware-coverage claim. It predates the sixth `ocsp` fuzz target
+(see FUZZING.md); the target counts below are for the five-target run.
 
 ## 300-second fuzz matrix
 

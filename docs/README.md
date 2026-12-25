@@ -26,7 +26,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | [AI agent integration](AI-AGENT.md) | host agent contract and the working example |
 | [Benchmarks](BENCHMARKS.md) | timing method, raw results and limits |
 | [Container image](CONTAINER.md) | Docker image, GHCR workflow and namespace note |
-| [Fuzzing](FUZZING.md) | five continuous host fuzz targets and triage |
+| [Fuzzing](FUZZING.md) | six continuous host fuzz targets and triage |
 | [Fuzz/coverage evidence](COVERAGE.md) | 300 s per-target fuzz matrix and measured host coverage |
 | [Optional stapled OCSP](OCSP.md) | explicit opt-in policy, checked fields and its limits |
 | [nameConstraints enforcement](NAME-CONSTRAINTS.md) | DNS/IP constraints, tests and limits |

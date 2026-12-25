@@ -56,6 +56,11 @@ full-table scan and arithmetic mask, and make xtime, GHASH multiply and S-box GF
 multiply branchless. Release disassembly confirms the S-box address uses only
 the public loop index. 265 host tests.
 
+A new `ocsp` fuzz target covers the stapled-response parser, BasicOCSPResponse
+verification against the fixed issuer/leaf fixtures, TLS Certificate message
+staple handling, and the OCSP extension. The x509 target now also drives
+nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
+
 X.509 nameConstraints: enforce permitted/excluded DNS and IPv4 SAN subtrees
 (leading-dot semantics, CIDR masks, min/max and unsupported forms fail closed)
 on presented CA certificates; leaf nameConstraints are rejected, self-issued

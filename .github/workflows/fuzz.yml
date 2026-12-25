@@ -33,6 +33,7 @@ jobs:
           - tls_record
           - proto
           - kindling
+          - ocsp
     env:
       FUZZ_SECONDS: ${{ github.event.inputs.seconds || '60' }}
     steps:

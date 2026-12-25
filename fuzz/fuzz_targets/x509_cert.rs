@@ -30,6 +30,10 @@ fuzz_target!(|data: &[u8]| {
     let _ = cert.matches_dns("example.com");
     let _ = cert.rsa_n_e();
     let _ = cert.inspect_extensions();
+    if let Some(nc) = cert.name_constraints_value() {
+        let _ = cert.satisfies_name_constraints(nc);
+    }
+    let _ = cert.satisfies_name_constraints(data);
     let _ = cert.is_ca();
     let _ = cert.ec_p256_point();
     let _ = cert.ec_p384_point();
