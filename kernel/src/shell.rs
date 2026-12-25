@@ -256,6 +256,14 @@ pub fn exec(line: &str) -> bool {
             };
             crate::net::shell_roundtrip(msg);
         }
+        "post" => {
+            let rest = line.strip_prefix("post").unwrap_or("").trim();
+            if rest.is_empty() {
+                println!("usage: post <http(s)-url> <body>");
+            } else {
+                crate::net::shell_post(rest);
+            }
+        }
         "fetch" => {
             let rest = line.strip_prefix("fetch").unwrap_or("").trim();
             if rest.is_empty() {

@@ -86,12 +86,15 @@ both a positive and a negative test.
       proves a wrong-path fetch is denied before connect and an exact-path fetch
       succeeds.
 - [x] Per-grant request policy: vault secret-use grants are exact host/port with
-      optional exact path and optional maximum total HTTP response bytes; the
-      method is GET and the only extra header is a single `Authorization: Bearer`
-      with printable-token validation and bounded header/request buffers. QEMU
-      proves a 1-byte response cap denial after an allowed request. (Per-grant
-      configurable methods/arbitrary headers are not exposed; the builder is
-      hardcoded GET-only.)
+      optional exact path and optional maximum total HTTP response bytes;
+      `fetch-with` stays GET-only and its only extra header is a single
+      `Authorization: Bearer` with printable-token validation and bounded
+      request buffers. QEMU proves a 1-byte response cap denial after an allowed
+      request. (Per-grant configurable methods/arbitrary headers are not
+      exposed.)
+- [ ] 29.6 partial: add POST with a bounded body via `post <url> <body>`, fixed
+      content-type and Content-Length, QEMU-echo-gated. Other methods, arbitrary
+      headers and broader request-header policy remain.
 - [x] Added a virtio-console control device on virtio-mmio with framed
       HELLO/CHALLENGE, per-session fresh nonces and bounded one-response output;
       a QEMU chardev gate verifies accept/reject/clean shutdown.

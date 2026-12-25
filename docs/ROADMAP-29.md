@@ -36,7 +36,11 @@ reproducible.
   bounded response. QEMU gate drives two fresh HELLOs, a replayed nonce, and
   clean shell exit.
 - [ ] **29.6 POST/other methods, request bodies, and broader request-header
-  policy.** The request builder is currently GET-only.
+  policy. Partial:** `post <url> <body>` now sends an HTTP/1.1 POST with a
+  bounded 128-byte text body, fixed `Content-Type: text/plain; charset=utf-8`
+  and exact Content-Length; the QEMU echo server verifies method, content type
+  and body. Other methods, arbitrary headers, response-sized bodies and the
+  broader header policy remain; secret-use `fetch-with` stays GET-only.
 - [ ] **29.7 Multiple connections or nonblocking socket state,
   retransmission/RTO, receive-window handling and congestion control.**
 - [ ] **29.8 P-384 ECDHE key exchange.** Withdrawn after the variable-time
