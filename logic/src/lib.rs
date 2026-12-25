@@ -51,6 +51,9 @@ mod public_roots;
 #[path = "../../kernel/src/certchain.rs"]
 pub mod certchain;
 
+#[path = "../../kernel/src/ocsp.rs"]
+pub mod ocsp;
+
 #[path = "../../kernel/src/tls.rs"]
 pub mod tls;
 

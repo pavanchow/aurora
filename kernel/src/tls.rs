@@ -636,6 +636,14 @@ pub fn build_client_hello(
         c.u16(alg);
     }
 
+    // status_request (5): ask for a stapled OCSP response. No responder list or
+    // request extensions; a server may omit it unless a strict policy is used.
+    c.u16(5);
+    c.u16(5);
+    c.u8(1); // ocsp
+    c.u16(0); // responder_id_list
+    c.u16(0); // request_extensions
+
     // key_share (51): x25519 only.
     c.u16(51);
     c.u16(2 + 36);
@@ -866,8 +874,13 @@ pub fn validate_encrypted_extensions(msg: &[u8]) -> bool {
                     return false;
                 }
             }
-            // server_name is offered, but this client does not negotiate a
-            // server-name acknowledgement in EncryptedExtensions.
+            // RFC 8446 4.2.11: an empty server_name extension acknowledges the
+            // SNI sent in ClientHello. Nothing else is allowed here.
+            0 => {
+                if elen != 0 {
+                    return false;
+                }
+            }
             _ => return false,
         }
         p += elen;
@@ -1283,6 +1296,7 @@ mod tests {
         assert_eq!(cert_algs, CERT_SIG_ALGS);
         assert!(cert_algs.contains(&SIG_RSA_PKCS1_SHA256));
         assert!(!cert_algs.contains(&SIG_RSA_PSS_RSAE_SHA256));
+        assert_eq!(client_hello_extension(&out[..n], 5).unwrap(), &[1, 0, 0, 0, 0][..]);
     }
 
     #[test]
@@ -1448,6 +1462,12 @@ mod tests {
         // len is 30, one-byte length field is enough for this fixture.
         msg.append(&mut ee);
         assert!(validate_encrypted_extensions(&msg));
+        let mut sn = std::vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, 6];
+        sn.extend_from_slice(&[0, 4, 0, 0, 0, 0]);
+        assert!(validate_encrypted_extensions(&sn));
+        let mut bad_sn = std::vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, 7];
+        bad_sn.extend_from_slice(&[0, 5, 0, 0, 0, 0, 1]);
+        assert!(!validate_encrypted_extensions(&bad_sn));
         // An unoffered extension type must abort.
         let mut bad = msg.clone();
         bad[8] = 0x00;

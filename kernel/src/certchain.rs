@@ -282,39 +282,52 @@ fn ext_error(e: ExtError) -> ChainError {
 /// subjectPublicKey contents: a 65-byte SEC1 point for EC P-256, 32 bytes for
 /// Ed25519.
 fn verify_cert_sig(cert: &Cert, issuer_alg: SpkiAlg, issuer_key: &[u8]) -> bool {
-    match cert.sig_alg {
+    verify_signature(cert.sig_alg, issuer_alg, issuer_key, cert.tbs, cert.signature)
+}
+
+/// Verify a signature made by an issuer key over arbitrary signed bytes. Shared
+/// by certificate validation and the optional OCSP response verifier.
+pub(crate) fn verify_signature(
+    sig_alg: SigAlg,
+    issuer_alg: SpkiAlg,
+    issuer_key: &[u8],
+    signed: &[u8],
+    signature: &[u8],
+) -> bool {
+    match sig_alg {
         SigAlg::EcdsaP256Sha256 => {
             if issuer_alg != SpkiAlg::EcP256 || issuer_key.len() != 65 || issuer_key[0] != 0x04 {
                 return false;
             }
-            let digest = sha2::sha256(cert.tbs);
-            ecdsa_p256::verify_der(issuer_key, &digest, cert.signature)
+            let digest = sha2::sha256(signed);
+            ecdsa_p256::verify_der(issuer_key, &digest, signature)
         }
         SigAlg::EcdsaP384Sha384 => {
             if issuer_alg != SpkiAlg::EcP384 || issuer_key.len() != 97 || issuer_key[0] != 0x04 {
                 return false;
             }
-            let digest = sha2::sha384(cert.tbs);
-            ecdsa_p384::verify_der(issuer_key, &digest, cert.signature)
+            let digest = sha2::sha384(signed);
+            ecdsa_p384::verify_der(issuer_key, &digest, signature)
         }
         SigAlg::Ed25519 => {
-            if issuer_alg != SpkiAlg::Ed25519
-                || issuer_key.len() != 32
-                || cert.signature.len() != 64
-            {
+            if issuer_alg != SpkiAlg::Ed25519 || issuer_key.len() != 32 || signature.len() != 64 {
                 return false;
             }
             let mut key = [0u8; 32];
             key.copy_from_slice(issuer_key);
             let mut sig = [0u8; 64];
-            sig.copy_from_slice(cert.signature);
-            ed25519::verify(&key, cert.tbs, &sig)
+            sig.copy_from_slice(signature);
+            ed25519::verify(&key, signed, &sig)
         }
         SigAlg::RsaPkcs1Sha256 => {
             issuer_alg == SpkiAlg::Rsa
-                && crate::rsa::verify_pkcs1_sha256(issuer_key, cert.tbs, cert.signature)
+                && crate::rsa::verify_pkcs1_sha256(issuer_key, signed, signature)
         }
-        _ => false,
+        SigAlg::RsaPssSha256 => {
+            issuer_alg == SpkiAlg::Rsa
+                && crate::rsa::verify_pss_sha256(issuer_key, signed, signature)
+        }
+        SigAlg::Other => false,
     }
 }
 
@@ -379,6 +392,64 @@ pub fn split_certs<'a>(msg: &'a [u8], out: &mut [&'a [u8]]) -> Option<(usize, bo
         return None;
     }
     Some((core::cmp::min(count, out.len()), overflow))
+}
+
+/// Return the leaf CertificateEntry's `status_request` extension body, if
+/// present. The message is assumed to have passed `split_certs` already; this
+/// re-walks just the first entry and rejects duplicate status_request fields.
+pub fn leaf_status_request(msg: &[u8]) -> Option<&[u8]> {
+    if msg.len() < 4 || msg[0] != crate::tls::HS_CERTIFICATE {
+        return None;
+    }
+    let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
+    let body = msg.get(4..4usize.checked_add(body_len)?)?;
+    let mut p = 0usize;
+    if *body.get(p)? != 0 {
+        return None;
+    }
+    p += 1;
+    let list_len = ((*body.get(p)? as usize) << 16)
+        | ((*body.get(p + 1)? as usize) << 8)
+        | *body.get(p + 2)? as usize;
+    p += 3;
+    if p.checked_add(list_len)? != body.len() || p + 3 > body.len() {
+        return None;
+    }
+    let cert_len = ((*body.get(p)? as usize) << 16)
+        | ((*body.get(p + 1)? as usize) << 8)
+        | *body.get(p + 2)? as usize;
+    p += 3;
+    let cert_end = p.checked_add(cert_len)?;
+    if cert_end > body.len() {
+        return None;
+    }
+    p = cert_end;
+    let ext_len = ((*body.get(p)? as usize) << 8) | *body.get(p + 1)? as usize;
+    p += 2;
+    let exts = body.get(p..p.checked_add(ext_len)?)?;
+    let mut found = None;
+    let mut q = 0usize;
+    while q < exts.len() {
+        if q + 4 > exts.len() {
+            return None;
+        }
+        let typ = ((exts[q] as u16) << 8) | exts[q + 1] as u16;
+        let len = ((exts[q + 2] as usize) << 8) | exts[q + 3] as usize;
+        let body_start = q.checked_add(4)?;
+        let end = body_start.checked_add(len)?;
+        let body = exts.get(body_start..end)?;
+        if typ == 5 {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(body);
+        }
+        q = end;
+    }
+    if q != exts.len() {
+        return None;
+    }
+    found
 }
 
 #[cfg(test)]

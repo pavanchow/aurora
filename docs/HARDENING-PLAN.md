@@ -43,8 +43,11 @@ both a positive and a negative test.
 - [x] Add generated negative fixtures for extension, key-usage, EKU, pathLen,
       and validity-window rules, plus a deterministic host mutation-fuzz smoke
       test (`logic/tests/x509_mutation.rs`).
-- [ ] Add stapled-OCSP revocation as an explicitly optional policy; do not make
-      an unverified claim. Online OCSP would leak the visited host.
+- [x] Add stapled-OCSP revocation as an explicitly optional policy
+      (`fetch --require-ocsp`): issuer-signed BasicOCSPResponse, SHA-256 CertID
+      matched to the leaf serial and issuer hashes, good status, required
+      nextUpdate, host and QEMU gates (including missing-staple rejection).
+      No online fetch, nonce or delegated responder; see docs/OCSP.md.
 - [x] Widen certificate-signature verifier coverage to P-384/SHA-384 and include
       P-384 anchors in the public bundle; P-384 CertificateVerify support is wired.
 - [x] Add TLS_AES_128_GCM_SHA256 with a QEMU gate. P-384 ECDHE was later withdrawn

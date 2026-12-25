@@ -525,8 +525,10 @@ PSS-signed certificates or other key types still reject.
 
 The RSA chain-link and RSA-PSS CertificateVerify paths are wired into the live
 handshake and verified by host tests; the in-QEMU deterministic gate exercises the
-ECDSA chain end to end. Two limitations remain explicitly: there is no revocation
-check (no stapled OCSP or CRL), and the PL031 counter is 32-bit (wrap in 2106).
+ECDSA chain end to end. There is no revocation check by default; `fetch --require-ocsp`
+is an explicit opt-in issuer-signed stapled-OCSP policy with its limits in
+`docs/OCSP.md` (no online fetch, nonce or delegated responder). The PL031 counter
+is 32-bit (wrap in 2106).
 The validator's time check is real, not an assertion that there is a clock. A `-k`
 insecure/pinned mode relaxes the chain, name, and leaf-binding checks for the
 deterministic local self-test against a self-signed server.
@@ -812,8 +814,8 @@ shell continues; it still does not scrub the live kernel stack frames it is runn
 on or CPU registers. The kernel remains single-core with secondary cores parked.
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
 P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256
-and TLS_AES_128_GCM_SHA256 with x25519 (P-384 is signature-only); there is no revocation
-check and no TLS 1.2 fallback. Its real RTC date check
+and TLS_AES_128_GCM_SHA256 with x25519 (P-384 is signature-only); there is no
+default revocation check (see the opt-in stapled-OCSP policy) and no TLS 1.2 fallback. Its real RTC date check
 uses a 32-bit PL031 counter that wraps in 2106. `docs/HARDENING-PLAN.md` separates
 what is landed from the remaining work.
 

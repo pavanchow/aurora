@@ -6,7 +6,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | module owners, connector rules, diagram and migration plan |
 | [Design](../DESIGN.md) | boot flow, vault, wipe, isolation and network internals |
-| [Hardening plan](HARDENING-PLAN.md) | 158 boot gates and the open security work |
+| [Hardening plan](HARDENING-PLAN.md) | 162 boot gates and the open security work |
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, first physical Pi 4B boot and limits |
 | [Test results](../TEST-RESULTS.md) | 256 host tests and the latest boot-gate transcript |
@@ -28,6 +28,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | [Container image](CONTAINER.md) | Docker image, GHCR workflow and namespace note |
 | [Fuzzing](FUZZING.md) | five continuous host fuzz targets and triage |
 | [Fuzz/coverage evidence](COVERAGE.md) | 300 s per-target fuzz matrix and measured host coverage |
+| [Optional stapled OCSP](OCSP.md) | explicit opt-in policy, checked fields and its limits |
 | [Release reproducibility](REPRODUCIBILITY.md) | deterministic packaging, two-worktree check and cross-host limits |
 | [Supply chain](SUPPLY-CHAIN.md) | SBOM, GitHub attestations and verification |
 | [OpenSSF Scorecard](SCORECARD.md) | Scorecard workflow, results and limits |

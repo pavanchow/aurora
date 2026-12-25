@@ -210,6 +210,8 @@ pub struct Cert<'a> {
     pub sig_alg: SigAlg,
     /// signatureValue BIT STRING contents, unused-bits byte stripped.
     pub signature: &'a [u8],
+    /// DER INTEGER contents of the certificate serialNumber (without tag/len).
+    pub serial: &'a [u8],
 
     /// Raw DER of the issuer Name, the full TLV (tag+len+contents). These are the
     /// exact bytes that must equal a candidate issuer certificate's subject Name
@@ -266,7 +268,11 @@ pub fn parse_certificate(der: &[u8]) -> Option<Cert<'_>> {
         }
     }
     // serialNumber INTEGER
-    rest = skip_one(rest)?;
+    let (t_serial, serial, serial_len) = read_tlv(rest)?;
+    if t_serial != TAG_INTEGER || serial.is_empty() {
+        return None;
+    }
+    rest = rest.get(serial_len..)?;
     // inner signature AlgorithmIdentifier; must match the outer one.
     let (t_inner_sa, inner_sa, inner_sa_len) = read_tlv(rest)?;
     if t_inner_sa != TAG_SEQUENCE || inner_sa != sa_body {
@@ -344,6 +350,7 @@ pub fn parse_certificate(der: &[u8]) -> Option<Cert<'_>> {
         not_after,
         sig_alg,
         signature,
+        serial,
         issuer,
         subject_raw,
         subject,
@@ -774,7 +781,7 @@ fn parse_spki_alg(alg_body: &[u8]) -> SpkiAlg {
     }
 }
 
-fn parse_alg_oid_sig(alg_body: &[u8]) -> SigAlg {
+pub(crate) fn parse_alg_oid_sig(alg_body: &[u8]) -> SigAlg {
     match read_tlv(alg_body) {
         Some((t, oid, _)) if t == TAG_OID => {
             if oid == OID_ED25519 {
@@ -804,6 +811,10 @@ fn two(b: &[u8], i: usize) -> Option<u16> {
         return None;
     }
     Some((hi - b'0') as u16 * 10 + (lo - b'0') as u16)
+}
+
+pub fn parse_generalized_time(s: &[u8]) -> Option<DateTime> {
+    parse_time(TAG_GENTIME, s)
 }
 
 fn parse_time(tag: u8, s: &[u8]) -> Option<DateTime> {
@@ -927,6 +938,7 @@ mod tests {
             },
             sig_alg: SigAlg::Other,
             signature: &[],
+            serial: &[],
             issuer: &[],
             subject_raw: &[],
             subject: &[],
