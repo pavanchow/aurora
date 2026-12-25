@@ -70,8 +70,9 @@ Wipe wrapper now scrubs the completed `wipe_inner` stack frame and the former
 after 0. The wrapper and active caller frames remain outside this proof. 171
 deterministic QEMU gates.
 
-DNS hostnames in `resolve` and `resolve_host` now use the shared DNS-label
-validation (max 253 bytes); invalid punctuation is rejected before a query.
+The `resolve` command now uses a DNS-specific name validator (max 253 bytes;
+trailing-dot FQDNs and underscore labels allowed) and rejects invalid punctuation
+before a query. HTTP URL/tlsinfo host checks keep the stricter HTTP hostname policy.
 169 deterministic QEMU gates.
 
 The proto fuzz target now drives the initial HTTP URL host/path parser, seeded

@@ -1,5 +1,9 @@
 # Aurora test results
 
+> This file is the v0.4.4 release snapshot (256 host tests, 158 boot gates).
+> Current main after the follow-up rounds reports 278 host tests and 170
+> deterministic boot gates plus two optional live-network checks; see CHANGELOG.md.
+
 These are the results of the two test layers described in the README, captured
 from a real run of **v0.4.4** on a 64-bit host (
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
