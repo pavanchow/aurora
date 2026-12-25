@@ -85,9 +85,13 @@ both a positive and a negative test.
       behavior, a given path must equal the fetch-with URL target exactly. QEMU
       proves a wrong-path fetch is denied before connect and an exact-path fetch
       succeeds.
-- [ ] Add per-grant method/header-operation/byte-quota policy. The request
-      builder is GET-only, URL host/path caps and header parsing are bounded;
-      operation-specific policy beyond exact path within a host grant remains.
+- [x] Per-grant request policy: vault secret-use grants are exact host/port with
+      optional exact path and optional maximum total HTTP response bytes; the
+      method is GET and the only extra header is a single `Authorization: Bearer`
+      with printable-token validation and bounded header/request buffers. QEMU
+      proves a 1-byte response cap denial after an allowed request. (Per-grant
+      configurable methods/arbitrary headers are not exposed; the builder is
+      hardcoded GET-only.)
 - [x] Unit-test denied hosts/ports, wrong key, re-granting, revoke, and bounded
       table; the QEMU gate proves denied-before-grant, one authorized injected
       request, and denied-after-revoke.
@@ -349,4 +353,4 @@ platform controls named above. The honest boundary is the measured one.
       no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
       again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
       framing, and exact OCSP serial comparison fixed. See
-      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 278 host tests.
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 279 host tests.

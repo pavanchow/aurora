@@ -371,6 +371,8 @@ shell_script() {
         printf 'vault grant api-key 10.0.2.2:%s /broker\n' "$BROKER_PORT"
         printf 'fetch-with api-key https://10.0.2.2:%s/other\n' "$BROKER_PORT"
         printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
+        printf 'vault grant api-key 10.0.2.2:%s /broker 1\n' "$BROKER_PORT"
+        printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
         printf 'vault revoke api-key\n'
         printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
     fi
@@ -859,14 +861,15 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "broker denies before grant"  "no matching secret-use grant"
     require "broker grant recorded"       "[broker] granted 'api-key'"
     require "broker injected response"    "BROKER-OK-Zx9Q"
+    require "broker response cap enforced" "[broker] denied: response exceeds grant byte cap of 1 bytes"
     require "broker revoked"              "[broker] revoked 'api-key'"
     DENIES=$(grep -c "no matching secret-use grant" "$OUT" || true)
     AUTHORIZED=$(grep -c '^authorized$' "$WWW_DIR/broker.log" 2>/dev/null || true)
     BAD_AUTH=$(grep -c '^denied$' "$WWW_DIR/broker.log" 2>/dev/null || true)
     BROKER_BODY=$(grep '^\[broker\] body:' "$OUT" | tail -1)
-    if [ "$DENIES" -eq 3 ] && [ "$AUTHORIZED" -eq 1 ] && [ "$BAD_AUTH" -eq 0 ] \
+    if [ "$DENIES" -eq 3 ] && [ "$AUTHORIZED" -eq 2 ] && [ "$BAD_AUTH" -eq 0 ] \
         && ! printf '%s' "$BROKER_BODY" | grep -q "s3cr3t-token-value"; then
-        green "  ok   broker: three denials + exactly one authorized request, no secret in response"
+        green "  ok   broker: three policy denials, one delivered response + one cap-denied response, no secret in response"
     else
         red "  BAD  broker boundary (denies=$DENIES authorized=$AUTHORIZED bad_auth=$BAD_AUTH body='$BROKER_BODY')"
         FAIL=1

@@ -20,6 +20,9 @@ struct Grant {
     port: u16,
     path: [u8; MAX_PATH],
     path_len: u16,
+    /// 0 = no per-grant cap beyond the global BODY_MAX; otherwise the maximum
+    /// total HTTP response bytes that fetch-with may return.
+    max_response: u32,
     active: bool,
 }
 
@@ -31,6 +34,7 @@ const EMPTY_GRANT: Grant = Grant {
     port: 0,
     path: [0; MAX_PATH],
     path_len: 0,
+    max_response: 0,
     active: false,
 };
 
@@ -57,6 +61,20 @@ impl Broker {
     /// Create or replace the grant for `key`. The same key can only have one
     /// destination at a time, so re-granting atomically moves it.
     pub fn grant(&mut self, key: &str, host: &str, port: u16, path: Option<&str>) -> bool {
+        self.grant_with_limit(key, host, port, path, None)
+    }
+
+    pub fn grant_with_limit(
+        &mut self,
+        key: &str,
+        host: &str,
+        port: u16,
+        path: Option<&str>,
+        max_response: Option<u32>,
+    ) -> bool {
+        if max_response == Some(0) {
+            return false;
+        }
         let kb = key.as_bytes();
         if kb.is_empty() || kb.len() > MAX_KEY || !Self::valid_host(host) || port == 0 {
             return false;
@@ -94,6 +112,7 @@ impl Broker {
             g.path[..p.len()].copy_from_slice(p.as_bytes());
             g.path_len = p.len() as u16;
         }
+        g.max_response = max_response.unwrap_or(0);
         g.active = true;
         true
     }
@@ -116,6 +135,11 @@ impl Broker {
     /// exact port that were granted. A grant with a path matches that exact URL
     /// target only; a grant with no path matches every target.
     pub fn authorize(&self, key: &str, host: &str, port: u16, path: &str) -> bool {
+        self.response_limit(key, host, port, path).is_some()
+    }
+
+    /// Response cap for a matching grant: 0 means only the global BODY_MAX cap.
+    pub fn response_limit(&self, key: &str, host: &str, port: u16, path: &str) -> Option<u32> {
         let kb = key.as_bytes();
         for g in self.grants.iter() {
             if g.active
@@ -127,10 +151,10 @@ impl Broker {
                 && (g.path_len == 0
                     || g.path[..g.path_len as usize] == *path.as_bytes())
             {
-                return true;
+                return Some(g.max_response);
             }
         }
-        false
+        None
     }
 
     pub fn clear(&mut self) {
@@ -219,6 +243,20 @@ mod tests {
         assert!(!b.grant("k", "api.example", 443, Some("/has space")));
         assert!(!b.grant("k", "api.example", 443, Some("/has\r\nnewline")));
         assert!(!b.grant("k", "api.example", 443, Some("/#fragment")));
+    }
+
+    #[test]
+    fn per_grant_response_limit_is_stored_and_cleared() {
+        let mut b = Broker::new();
+        assert!(b.grant_with_limit("k", "api.example", 443, Some("/x"), Some(1024)));
+        assert_eq!(b.response_limit("k", "api.example", 443, "/x"), Some(1024));
+        assert!(b.grant("k", "api.example", 443, Some("/x")));
+        assert_eq!(b.response_limit("k", "api.example", 443, "/x"), Some(0));
+        assert!(b.grant_with_limit("k", "api.example", 443, None, Some(2048)));
+        assert_eq!(b.response_limit("k", "api.example", 443, "/anything"), Some(2048));
+        b.revoke("k");
+        assert_eq!(b.response_limit("k", "api.example", 443, "/x"), None);
+        assert!(!b.grant_with_limit("k", "api.example", 443, None, Some(0)));
     }
 
 }
