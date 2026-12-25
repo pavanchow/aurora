@@ -4,8 +4,8 @@ use libfuzzer_sys::fuzz_target;
 
 use aurora_logic::proto::{
     decode_chunked_in_place, http_content_length, http_header_value, is_chunked_transfer,
-    parse_dns_response, parse_http_response, parse_tcp, parse_udp, resolve_http_location,
-    validate_http_headers, RecvBudget,
+    parse_dns_response, parse_http_response, parse_http_url, parse_tcp, parse_udp,
+    resolve_http_location, validate_http_headers, RecvBudget,
 };
 
 const MAX_INPUT_LEN: usize = 64 * 1024;
@@ -17,6 +17,14 @@ fuzz_target!(|data: &[u8]| {
 
     let _ = parse_udp(data);
     let _ = parse_tcp(data);
+
+    // Exercise initial-URL host/path validation with arbitrary UTF-8 input. The
+    // same bytes are also offered as URL text in case a mutation already begins
+    // with a scheme; the leading bytes of the otherwise-protocol corpus stay
+    // useful for the parsers above.
+    if let Ok(text) = core::str::from_utf8(data) {
+        let _ = parse_http_url(text);
+    }
 
     // Use the leading bytes as the expected DNS transaction id so parsing is
     // not discarded at the id comparison.

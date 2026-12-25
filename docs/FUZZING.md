@@ -26,7 +26,7 @@ harnesses bound their own allocations and loops:
 | `x509_cert` | `aurora_logic::x509` | `parse_certificate`; then `subject_cn`, SAN DNS and IP matching, `rsa_n_e`, `inspect_extensions`, nameConstraints value/matching, `is_ca`, the EC and Ed25519 key accessors, and the validity timestamps. Leading input bytes also drive `DateTime::from_unix`. |
 | `tls_handshake` | `aurora_logic::tls` | `parse_server_hello` (with an empty or input-derived session id), `certificate_leaf`, `parse_certificate_verify`, `parse_finished`, `HandshakeIter`, `ServerHandshakeOrder`, and `HandshakeBudget`. |
 | `tls_record` | `aurora_logic::tls` | `open_record` over arbitrary bytes for both cipher suites. It also seals a record from input plaintext and opens it again to reach the post-AEAD padding and inner content-type checks. |
-| `proto` | `aurora_logic::proto` | `parse_udp`, `parse_tcp`, `parse_dns_response` (expected id from the leading bytes), `parse_http_response` and the header helpers, `resolve_http_location`, `decode_chunked_in_place`, and `RecvBudget`. |
+| `proto` | `aurora_logic::proto` | `parse_udp`, `parse_tcp`, `parse_dns_response` (expected id from the leading bytes), `parse_http_response` and the header helpers, `parse_http_url`, `resolve_http_location`, `decode_chunked_in_place`, and `RecvBudget`. |
 | `kindling` | `aurora_logic::kindling` | `run_source_limited` on lossy UTF-8 of the input: lexer, parser, compiler and VM, with 50,000 steps and the kernel's memory limits. |
 | `ocsp` | `aurora_logic::ocsp` | `ocsp_response_from_status_request`, then `verify_response` against the fixed OCSP issuer/leaf fixtures and `verify_stapled_certificate_message` on arbitrary Certificate messages. |
 
@@ -35,7 +35,8 @@ material used by Aurora.
 
 Seeds live in `fuzz/corpus/<target>/`. The X.509 seeds are the DER fixtures from
 `logic/testdata` (including the nameConstraints PKI); the protocol seeds are the
-known-good messages from `logic/tests/net_proto.rs`; the handshake seeds include
+known-good messages from `logic/tests/net_proto.rs` plus initial HTTP URL seeds
+(including CRLF and overlong cases); the handshake seeds include
 the RFC 8448 ServerHello used by the TLS unit test; the Kindling seeds are small
 programs from the VM tests; the OCSP seeds are the good/revoked/bad-signature
 responses and a TLS Certificate message carrying a good staple. The valid TLS
