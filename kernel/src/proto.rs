@@ -744,7 +744,7 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
 pub const HTTP_HOST_MAX: usize = 253;
 pub const HTTP_REQUEST_TARGET_MAX: usize = 256;
 
-fn valid_http_host(host: &str) -> bool {
+pub fn valid_http_host(host: &str) -> bool {
     if host.is_empty() || host.len() > HTTP_HOST_MAX {
         return false;
     }

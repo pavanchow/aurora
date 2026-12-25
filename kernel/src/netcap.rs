@@ -1,9 +1,9 @@
 //! Host-scoped network permissions, complementary to the broad CAP_NET bit.
 //!
 //! A session may hold broad CAP_NET (all destinations any existing command can
-//! reach) or CAP_NET_SCOPED plus a small fixed allowlist. `fetch` is the
-//! host-named operation that consults the scoped list. The table is small and
-//! allocation-free, so it is cleared synchronously at session teardown/wipe.
+//! reach) or CAP_NET_SCOPED plus a small fixed allowlist. Host-named network
+//! operations consult the scoped list. The table is small and allocation-free,
+//! so it is cleared synchronously at session teardown/wipe.
 
 pub const MAX_NET_GRANTS: usize = 8;
 pub const NET_HOST_MAX: usize = 64;
@@ -77,6 +77,13 @@ impl NetGrants {
         })
     }
 
+    /// Port-independent host match for ICMP, which has no port.
+    pub fn contains_host(&self, host: &str) -> bool {
+        self.guards.iter().any(|g| {
+            g.active && host.as_bytes().eq_ignore_ascii_case(&g.host[..g.host_len as usize])
+        })
+    }
+
     pub fn clear(&mut self) {
         for g in self.guards.iter_mut() {
             crate::zeroize::bytes(&mut g.host);
@@ -102,6 +109,8 @@ mod tests {
         assert!(n.contains("API.EXAMPLE.COM", 443));
         assert!(!n.contains("api.example.com", 444));
         assert!(!n.contains("other.example.com", 443));
+        assert!(n.contains_host("API.EXAMPLE.COM"));
+        assert!(!n.contains_host("other.example.com"));
     }
 
     #[test]

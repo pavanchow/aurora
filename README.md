@@ -30,7 +30,7 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 162-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 166-gate proof.
 
 ## Container
 
@@ -154,15 +154,15 @@ Start a session, do some math in the sandbox, grant the network, resolve a name,
 | `vault grant <k> <host[:port]>` | bind this vault key to one HTTPS destination for `fetch-with` |
 | `vault revoke <k>`  | remove that host-bound secret-use grant              |
 | `cap net`           | grant the revocable broad network capability        |
-| `cap net host <host[:port]>` | grant `fetch` to one exact host/port without broad CAP_NET |
+| `cap net host <host[:port]>` | grant host-scoped network access without broad CAP_NET: exact host/port for host:port operations, host match for ICMP |
 | `cap revoke net`    | revoke broad and all scoped network grants          |
-| `net <msg>`         | ICMP echo round-trip over the network (needs CAP_NET) |
+| `net <msg>`         | ICMP echo round-trip over the network (needs CAP_NET or a scoped grant to the gateway host) |
 | `fetch [-k] [-L] <url>`  | GET `http://` or TLS 1.3 `https://` `host[:port]/path`, print the body (needs CAP_NET or a matching `cap net host` grant); `-k` is insecure self-test, `-L` follows up to 5 relative/absolute redirects with per-host authorization |
 | `fetch-with <k> <https-url>` | inject a granted vault secret as a Bearer header; return only the response |
 | `bundle <not-before> <not-after> <sig> <code> [data]` | verify the signature and RTC validity window, then run a signed ephemeral EL0 workload |
-| `tlsinfo [-k] <host>` | TLS 1.3 handshake, print group, cipher suite, cert subject, and validation level (needs CAP_NET) |
-| `resolve <name> [ns [port]]` | live DNS A-record lookup (needs CAP_NET)   |
-| `netamnesia [-k] <url>` | fetch a URL, fingerprint the real bytes, wipe, and prove that fingerprint (incl. decrypted TLS plaintext) is gone |
+| `tlsinfo [-k] <host>` | TLS 1.3 handshake, print group, cipher suite, cert subject, and validation level (needs CAP_NET or a matching `cap net host` grant) |
+| `resolve <name> [ns [port]]` | live DNS A-record lookup (needs CAP_NET or a grant to the nameserver ip:port) |
+| `netamnesia [-k] <url>` | fetch a URL, fingerprint the real bytes, wipe, and prove that fingerprint (incl. decrypted TLS plaintext) is gone (needs CAP_NET or a matching scoped grant) |
 | `el0test`           | run an EL0 user task that must fault on kernel RAM   |
 | `residue <hex>`     | scan all wipe-managed memory for raw bytes (end-to-end wipe verification) |
 | `wipe`              | scrub the key, vault, frames, net buffers, heap, history, and free stack; rebuild the heap and continue |

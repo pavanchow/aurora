@@ -61,6 +61,11 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+Host-scoped network access now covers all network operations: tlsinfo,
+netamnesia and resolve require an exact host:port grant, and the portless ICMP
+net command requires a grant to the gateway host. Bare tlsinfo hosts use the
+same validated host policy. 166 deterministic QEMU gates.
+
 Release workflow: re-check the release is still a draft immediately before the
 `--clobber` upload and while verifying the asset set; a CI text guard enforces
 draft-first, attest-before-attach and no release mutation after publish.

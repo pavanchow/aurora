@@ -555,12 +555,22 @@ shell_script() {
     # Host-scoped network capability: no broad CAP_NET in this fresh session.
     # Initial and wrong-port fetch are denied; one exact grant allows it; revoke
     # removes it again, and a wrong port never reaches the network.
+    printf 'net scoped-before-grant\n'
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
     printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
+    printf 'net scoped-icmp\n'
+    # A grant to the same host on another port must not authorize TLS to
+    # $AUTH_PORT; the exact host:port grant does.
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
+    printf 'cap net host 10.0.2.2:%s\n' "$AUTH_PORT"
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
     printf 'fetch http://10.0.2.2:1/scoped.txt\n'
     printf 'cap revoke net\n'
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
+    printf 'net scoped-after-revoke\n'
     printf 'ps\n'
     printf 'uptime\n'
     printf 'mem\n'
@@ -763,9 +773,31 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     else
         green "  ok   TLS P-384 ECDHE offer removed (P-384 signatures kept)"
     fi
-    require "scoped net host grant"         "[netcap] granted fetch to 10.0.2.2:${HTTP_PORT}"
+    require "scoped net host grant"         "[netcap] granted network access to 10.0.2.2:${HTTP_PORT}"
     require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
     require "scoped net wrong port denied"  "[net] denied: no network capability for 10.0.2.2:1"
+    require "scoped net ICMP allowed"       "ICMP echo reply received: \"scoped-icmp\" (payload match: true)"
+    TLSINFO_OK=$(grep -cF -- "[tlsinfo] handshake ok, server answered HTTP 200" "$OUT" || true)
+    if [ "$TLSINFO_OK" -eq 2 ]; then
+        green "  ok   scoped tlsinfo allowed by exact host:port"
+    else
+        red "  BAD  scoped tlsinfo allowed (expected 2 successes: broad + scoped, saw ${TLSINFO_OK})"
+        FAIL=1
+    fi
+    AUTH_DENIES=$(grep -cF -- "no network capability for 10.0.2.2:${AUTH_PORT}" "$OUT" || true)
+    if [ "$AUTH_DENIES" -eq 3 ]; then
+        green "  ok   scoped tlsinfo denied before grant, wrong port, after revoke"
+    else
+        red "  BAD  scoped tlsinfo denials (expected 3, saw ${AUTH_DENIES})"
+        FAIL=1
+    fi
+    ICMP_DENIES=$(grep -cF -- "[net] denied: no host-scoped network capability for 10.0.2.2" "$OUT" || true)
+    if [ "$ICMP_DENIES" -eq 2 ]; then
+        green "  ok   scoped net command denied before grant and after revoke"
+    else
+        red "  BAD  scoped net command denials (expected 2, saw ${ICMP_DENIES})"
+        FAIL=1
+    fi
     SCOPED_DENIES=$(grep -cF -- "no network capability for 10.0.2.2:${HTTP_PORT}" "$OUT" || true)
     if [ "$SCOPED_DENIES" -eq 2 ]; then
         green "  ok   scoped net host revoked"

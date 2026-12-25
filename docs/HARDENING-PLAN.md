@@ -61,8 +61,14 @@ both a positive and a negative test.
       return only the response. The caller never receives the decrypted value.
 - [x] Add a host-scoped fetch capability (`cap net host host:port`): exact
       host/port allowlist, revocable, QEMU-proven deny/grant/allow/wrong-port/revoke.
-- [ ] Add method/header-operation/byte-quota policy and make every network
-      operation use host scoping instead of the still-broad CAP_NET.
+- [x] Make every network operation use host scoping instead of still-broad
+      CAP_NET: fetch/fetch-with/tlsinfo/netamnesia/resolve require a matching
+      host:port grant; ICMP roundtrip requires a grant to the gateway host
+      (port-independent). Scoped QEMU gates prove tlsinfo wrong-port denial,
+      exact allowed handshake, and ICMP denial/allowed/revoked behavior.
+- [ ] Add per-grant method/header-operation/byte-quota policy. The request
+      builder is GET-only, URL host/path caps and header parsing are bounded;
+      operation-specific policy within a host grant remains.
 - [x] Unit-test denied hosts/ports, wrong key, re-granting, revoke, and bounded
       table; the QEMU gate proves denied-before-grant, one authorized injected
       request, and denied-after-revoke.
