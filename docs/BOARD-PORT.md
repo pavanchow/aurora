@@ -99,6 +99,13 @@ The headless subset builds with `--features raspi4-hw-selftest`, which enables
   whose raspi4b machine data-aborts on that MMIO address. The physical run
   printed `[entropy] source: RNG200 (BCM2711 hardware RNG)` twice.
 
+**Silicon rerun (2026-12-25).** The current `raspi4-hw-selftest` build passed
+on the same Pi 4B: `RNG200` was selected, startup amnesia/cache-pressure and
+EL0 isolation gates passed, the smoke session wiped and exited with
+`[shutdown] powering off (exit code 0)`. The transcript is
+[raspi4-2026-12-25-selftest.log](raspi4-2026-12-25-selftest.log). RTC/network,
+SMP, an immediate physical oracle and a physical power-cut test remain open.
+
 **Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
 (8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.4
 `raspi4-hw-selftest` image through tryboot and passed the headless selftest. The
