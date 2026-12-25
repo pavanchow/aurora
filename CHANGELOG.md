@@ -67,14 +67,18 @@ stack is gone after shell wipe -> panic. Console nonce arrays are zeroed on wipe
 console init only reports up after both handshakes, and the dedicated-stack
 residue gate now asserts the needle is present before the wipe.
 
+Near-max request regression: a 255-byte URL path plus 128-byte POST body is
+QEMU-echo-gated after enlarging the request/flight buffer to 1024 bytes.
+185 deterministic QEMU gates.
+
 29.6: allowlisted `send <GET|POST|PUT|DELETE> <url> [body]` adds PUT/DELETE
 after the POST path; fixed safe header set and bounded body/QEMU echo gates.
-184 deterministic QEMU gates.
+185 deterministic QEMU gates.
 
 29.6 partial: `post <url> <body>` adds an HTTP/1.1 POST path with a bounded
 128-byte plain-text body and fixed Content-Type/Content-Length; QEMU echo server
 verifies method, headers and body. Other methods and header policy remain.
-184 deterministic QEMU gates.
+185 deterministic QEMU gates.
 
 29.5: virtio-console control device with framed HELLO/CHALLENGE, replay
 rejection and bounded responses; separate QEMU chardev gate passes. 179
@@ -86,7 +90,7 @@ objects. Host tests cover both. 280 host tests.
 
 29.4: added a QEMU bundle-replay boundary gate (8 accepted, ninth rejected as
 table-full, wipe clears, first accepted again) and closed the remaining policy
-test evidence. 279 host tests; 184 deterministic QEMU gates.
+test evidence. 279 host tests; 185 deterministic QEMU gates.
 
 29.3: vault secret-use grants accept an optional maximum total HTTP response byte
 cap; fetch-with refuses to return a response above the cap (QEMU-gated at 1 byte).

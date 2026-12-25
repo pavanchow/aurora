@@ -61,6 +61,9 @@ printf 'SCOPED-NET-OK-Q8v3\n' > "$WWW_DIR/scoped.txt"
 printf 'HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n%s\n' "$PAYLOAD" \
     > "$WWW_DIR/secure.txt"
 
+# Near-max request target (255 bytes) used to exercise the worst-case POST buffer.
+LONG_POST_PATH="/post/$(python3 -c 'print("a"*240)')"
+
 # Emit COUNT copies of a single character (used to build deeply nested programs).
 repeat_char() {
     python3 -c "import sys; sys.stdout.write(sys.argv[1]*int(sys.argv[2]))" "$1" "$2"
@@ -359,6 +362,7 @@ shell_script() {
     printf 'post http://10.0.2.2:%s/post AURORA-POST-BODY-Zx9Q\n' "$CHUNKED_PORT"
     printf 'send PUT http://10.0.2.2:%s/post AURORA-POST-BODY-Zx9Q\n' "$CHUNKED_PORT"
     printf 'send DELETE http://10.0.2.2:%s/post AURORA-POST-BODY-Zx9Q\n' "$CHUNKED_PORT"
+    printf 'send POST http://10.0.2.2:%s%s AURORA-POST-BODY-Zx9Q\n' "$CHUNKED_PORT" "$LONG_POST_PATH"
     printf 'fetch -L http://10.0.2.2:%s/start\n' "$REDIRECT_PORT"
     printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
     printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
@@ -798,6 +802,7 @@ require "HTTP/1.1 chunked body decoded" "CHUNKED-OK-Zx9Q"
 require "HTTP/1.1 POST bounded body" "POST-OK-Zx9Q"
 require "HTTP/1.1 PUT bounded body" "PUT-OK-Zx9Q"
 require "HTTP/1.1 DELETE bounded body" "DELETE-OK-Zx9Q"
+require "HTTP/1.1 near-max URL POST body" "POST-LONG-OK-Zx9Q"
 require "fetch -L relative redirects"       "REDIRECT-OK-Zx9Q"
 require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 redirects)"
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is
