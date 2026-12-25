@@ -37,12 +37,14 @@ reproducible.
   rejected with a one-byte ERROR; each accepted HELLO produces exactly one
   bounded response. QEMU gate drives two fresh HELLOs, a replayed nonce, and
   clean shell exit.
-- [ ] **29.6 POST/other methods, request bodies, and broader request-header
-  policy. Partial:** `post <url> <body>` now sends an HTTP/1.1 POST with a
-  bounded 128-byte text body, fixed `Content-Type: text/plain; charset=utf-8`
-  and exact Content-Length; the QEMU echo server verifies method, content type
-  and body. Other methods, arbitrary headers, response-sized bodies and the
-  broader header policy remain; secret-use `fetch-with` stays GET-only.
+- [x] **29.6 POST/other methods, request bodies, and request-header policy.**
+  `post <url> <body>` and allowlisted `send <GET|POST|PUT|DELETE> <url> [body]`
+  expose bounded 128-byte text bodies with fixed `Content-Type:
+  text/plain; charset=utf-8`, exact Content-Length, and only the fixed safe
+  request-header set (no arbitrary user headers). QEMU echo server verifies
+  POST, PUT and DELETE with content type/length; secret-use `fetch-with` stays
+  GET-only. Other HTTP methods such as HEAD/PATCH and arbitrary headers remain
+  deliberately unsupported.
 - [ ] **29.7 Multiple connections or nonblocking socket state,
   retransmission/RTO, receive-window handling and congestion control.**
 - [ ] **29.8 P-384 ECDHE key exchange.** Withdrawn after the variable-time

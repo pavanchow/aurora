@@ -121,6 +121,7 @@ pub fn exec(line: &str) -> bool {
             println!("  net <msg>            round-trip a message over CAP_NET (needs CAP_NET)");
             println!("  fetch [-k] <url>     HTTP/1.1 GET over http:// or TLS 1.3 https:// (needs CAP_NET)");
             println!("  post <url> <body>    HTTP/1.1 POST with a bounded text body (needs CAP_NET)");
+            println!("  send <M> <url> [body] HTTP GET/POST/PUT/DELETE with bounded body (needs CAP_NET)");
             println!(
                 "  fetch-with <key> <https-url>  use a granted vault secret without printing it"
             );
@@ -256,6 +257,14 @@ pub fn exec(line: &str) -> bool {
                 rest
             };
             crate::net::shell_roundtrip(msg);
+        }
+        "send" => {
+            let rest = line.strip_prefix("send").unwrap_or("").trim();
+            if rest.is_empty() {
+                println!("usage: send <GET|POST|PUT|DELETE> <http(s)-url> [body]");
+            } else {
+                crate::net::shell_send(rest);
+            }
         }
         "post" => {
             let rest = line.strip_prefix("post").unwrap_or("").trim();

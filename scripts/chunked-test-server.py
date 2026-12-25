@@ -18,7 +18,9 @@ for _ in range(8):
             if not chunk:
                 break
             data += chunk
-        if data.startswith(b"POST "):
+        first = data.split(b"\r\n", 1)[0]
+        parts = first.split()
+        if len(parts) >= 2 and parts[0] in (b"POST", b"PUT", b"DELETE"):
             head, sep, body = data.partition(b"\r\n\r\n")
             if not sep:
                 c.close()
@@ -36,14 +38,13 @@ for _ in range(8):
                 if not chunk:
                     break
                 body += chunk
-            first = data.split(b"\r\n", 1)[0]
             ok = (
-                first == b"POST /post HTTP/1.1"
+                parts[1] == b"/post"
                 and body == b"AURORA-POST-BODY-Zx9Q"
                 and ctype == b"text/plain; charset=utf-8"
                 and content_len == len(body)
             )
-            marker = b"POST-OK-Zx9Q\n" if ok else b"POST-BAD-Zx9Q\n"
+            marker = (parts[0] + b"-OK-Zx9Q\n") if ok else (parts[0] + b"-BAD-Zx9Q\n")
             wire = (
                 b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s"
                 % (len(marker), marker)

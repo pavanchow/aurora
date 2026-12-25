@@ -93,9 +93,9 @@ both a positive and a negative test.
       request buffers. QEMU proves a 1-byte response cap denial after an allowed
       request. (Per-grant configurable methods/arbitrary headers are not
       exposed.)
-- [ ] 29.6 partial: add POST with a bounded body via `post <url> <body>`, fixed
-      content-type and Content-Length, QEMU-echo-gated. Other methods, arbitrary
-      headers and broader request-header policy remain.
+- [x] 29.6: add bounded bodies (`post`, plus `send` for GET/POST/PUT/DELETE),
+      fixed content-type and Content-Length, QEMU-echo-gated; no arbitrary
+      request headers are exposed.
 - [x] Added a virtio-console control device on virtio-mmio with framed
       HELLO/CHALLENGE, per-session fresh nonces and bounded one-response output;
       a QEMU chardev gate verifies accept/reject/clean shutdown.

@@ -2024,32 +2024,30 @@ fn put_decimal(w: &mut http::ReqWriter<'_>, n: usize) {
 const MAX_POST_BODY: usize = 128;
 
 /// `post <url> <body>`: one HTTP/1.1 POST with a bounded plain-text body.
-pub fn shell_post(args: &str) {
-    let args = args.trim();
-    let (url, body) = match args.split_once(char::is_whitespace) {
-        Some((u, b)) => (u, b.trim_start()),
-        None => {
-            println!("usage: post <http(s)-url> <body>");
+fn request_method(method: &'static str, url: &str, body: Option<&str>) {
+    let body_bytes = body.map(str::as_bytes);
+    if let Some(b) = body_bytes {
+        if b.is_empty() {
+            println!("[send] empty body");
             return;
         }
-    };
-    if body.is_empty() {
-        println!("[post] empty body (usage: post <url> <body>)");
-        return;
-    }
-    if body.len() > MAX_POST_BODY {
-        println!("[post] body too large (max {} bytes)", MAX_POST_BODY);
-        return;
+        if b.len() > MAX_POST_BODY {
+            println!("[send] body too large (max {} bytes)", MAX_POST_BODY);
+            return;
+        }
     }
     let (is_tls, host, port, path) = match parse_url_scheme(url) {
         Some(x) => x,
         None => {
-            println!("[post] bad url (expected http(s)://host[:port]/path)");
+            println!("[send] bad url (expected http(s)://host[:port]/path)");
             return;
         }
     };
     if !crate::session::net_allowed(host, port) {
-        println!("[net] denied: no network capability for {}:{} (try 'cap net host {})", host, port, host);
+        println!(
+            "[net] denied: no network capability for {}:{} (try 'cap net host {})",
+            host, port, host
+        );
         return;
     }
     if !init() {
@@ -2057,7 +2055,10 @@ pub fn shell_post(args: &str) {
         return;
     }
     let scheme = if is_tls { "https" } else { "http" };
-    print!("[post] POST {}://{}:{}{} -> resolving {} ... ", scheme, host, port, path, host);
+    print!(
+        "[send] {} {}://{}:{}{} -> resolving {} ... ",
+        method, scheme, host, port, path, host
+    );
     let ip = match resolve_host(host) {
         Some(ip) => {
             print_ip(ip);
@@ -2072,16 +2073,24 @@ pub fn shell_post(args: &str) {
     let mac = match next_hop_mac(ip) {
         Some(m) => m,
         None => {
-            println!("[post] ARP failed for next hop");
+            println!("[send] ARP failed for next hop");
             return;
         }
     };
     let result = if is_tls {
         https_request(
-            ip, mac, port, host, path, TlsPolicy::default(), None, "POST", Some(body.as_bytes()),
+            ip,
+            mac,
+            port,
+            host,
+            path,
+            TlsPolicy::default(),
+            None,
+            method,
+            body_bytes,
         )
     } else {
-        http_request(ip, mac, port, host, path, None, "POST", Some(body.as_bytes()))
+        http_request(ip, mac, port, host, path, None, method, body_bytes)
     };
     match result {
         Some((status, body_off, total)) => {
@@ -2089,15 +2098,68 @@ pub fn shell_post(args: &str) {
                 print_tls_info();
             }
             let body_len = total.saturating_sub(body_off);
-            println!("[post] HTTP status: {}, body {} bytes", status, body_len);
+            println!("[send] {} HTTP status: {}, body {} bytes", method, status, body_len);
             let show = core::cmp::min(body_len, 1024);
             let response = unsafe { &(&(*nb()).body)[body_off..body_off + show] };
-            print!("[post] body: ");
+            print!("[send] body: ");
             print_untrusted(response);
             println!();
         }
-        None => println!("[post] request failed (no response / TLS or HTTP error)"),
+        None => println!("[send] {} request failed (no response / TLS or HTTP error)", method),
     }
+}
+
+/// `post <url> <body>`: one bounded POST with fixed plain-text content headers.
+pub fn shell_post(args: &str) {
+    let args = args.trim();
+    let (url, body) = match args.split_once(char::is_whitespace) {
+        Some((u, b)) => (u, b.trim_start()),
+        None => {
+            println!("usage: post <http(s)-url> <body>");
+            return;
+        }
+    };
+    if body.is_empty() {
+        println!("[post] empty body (usage: post <url> <body>)");
+        return;
+    }
+    request_method("POST", url, Some(body));
+}
+
+/// `send <METHOD> <url> [body]`: allowlisted GET/POST/PUT/DELETE with the same
+/// bounded fixed-header request policy. Other methods and arbitrary headers are
+/// deliberately not accepted.
+pub fn shell_send(args: &str) {
+    let args = args.trim();
+    let (method_arg, rest) = match args.split_once(char::is_whitespace) {
+        Some(x) => x,
+        None => {
+            println!("usage: send <GET|POST|PUT|DELETE> <http(s)-url> [body]");
+            return;
+        }
+    };
+    let rest = rest.trim_start();
+    let (url, body) = match rest.split_once(char::is_whitespace) {
+        Some((u, b)) => (u, Some(b.trim_start())),
+        None => (rest, None),
+    };
+    let method = if method_arg.eq_ignore_ascii_case("GET") {
+        "GET"
+    } else if method_arg.eq_ignore_ascii_case("POST") {
+        "POST"
+    } else if method_arg.eq_ignore_ascii_case("PUT") {
+        "PUT"
+    } else if method_arg.eq_ignore_ascii_case("DELETE") {
+        "DELETE"
+    } else {
+        println!("[send] method not allowed (GET|POST|PUT|DELETE only)");
+        return;
+    };
+    if method == "GET" && body.is_some() {
+        println!("[send] GET does not take a body");
+        return;
+    }
+    request_method(method, url, body);
 }
 
 /// `fetch [-k] <url>`: resolve, connect, GET, and print the status and body. An
