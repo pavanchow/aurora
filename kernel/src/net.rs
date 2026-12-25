@@ -1882,26 +1882,10 @@ fn parse_ipv4(dotted: &str) -> Option<[u8; 4]> {
     Some(out)
 }
 
-/// Split `scheme://host[:port]/path` for http and https. Returns
-/// `(is_tls, host, port, path)` with the default port per scheme.
+/// Split `scheme://host[:port]/path` for http and https. The host-testable
+/// parser also enforces host syntax and request-target byte policy.
 fn parse_url_scheme(url: &str) -> Option<(bool, &str, u16, &str)> {
-    let (tls, rest, default_port) = if let Some(r) = url.strip_prefix("https://") {
-        (true, r, 443u16)
-    } else {
-        (false, url.strip_prefix("http://")?, 80u16)
-    };
-    let (authority, path) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => (rest, "/"),
-    };
-    let (host, port) = match authority.rfind(':') {
-        Some(i) => (&authority[..i], authority[i + 1..].parse::<u16>().ok()?),
-        None => (authority, default_port),
-    };
-    if host.is_empty() {
-        return None;
-    }
-    Some((tls, host, port, path))
+    proto::parse_http_url(url)
 }
 
 /// Resolve a URL host to an IPv4 address: dotted-decimal is used directly, a name

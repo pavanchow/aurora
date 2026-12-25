@@ -5,8 +5,8 @@
 use aurora_logic::proto::{
     self, build_dns_query, build_tcp, build_udp, decode_chunked_in_place, http_content_length,
     http_header_value, ipv4_checksum, is_chunked_transfer, parse_dns_response, parse_http_response,
-    parse_tcp, parse_udp, resolve_http_location, transport_checksum, validate_http_headers,
-    DnsResult,
+    parse_http_url, parse_tcp, parse_udp, resolve_http_location, transport_checksum,
+    validate_http_headers, DnsResult, HTTP_HOST_MAX, HTTP_REQUEST_TARGET_MAX,
 };
 
 #[test]
@@ -374,4 +374,42 @@ fn malformed_chunked_bodies_are_rejected() {
     ] {
         assert!(decode_chunked_in_place(&mut body).is_none());
     }
+}
+
+#[test]
+fn http_url_policy_rejects_header_injection_and_bad_parts() {
+    assert_eq!(
+        parse_http_url("http://example.com/a?b"),
+        Some((false, "example.com", 80, "/a?b"))
+    );
+    assert_eq!(
+        parse_http_url("https://api.example.com:8443/x"),
+        Some((true, "api.example.com", 8443, "/x"))
+    );
+    assert_eq!(parse_http_url("https://example.com"), Some((true, "example.com", 443, "/")));
+    assert!(parse_http_url("http://example.com/a\r\nX-Injected: yes").is_none());
+    assert!(parse_http_url("http://example.com\r\nX-Injected: yes/").is_none());
+    assert!(parse_http_url("http://example.com/a b").is_none());
+    assert!(parse_http_url("http://exa mple.com/").is_none());
+    assert!(parse_http_url("http://example.com:0/").is_none());
+    assert!(parse_http_url("http://-bad.example/").is_none());
+    assert!(parse_http_url("http://example..com/").is_none());
+    assert!(parse_http_url("http://example.com/#frag").is_none());
+    assert!(parse_http_url("ftp://example.com/").is_none());
+
+    let path = format!("/{}", "a".repeat(HTTP_REQUEST_TARGET_MAX - 1));
+    assert!(parse_http_url(&format!("http://example.com{}", path)).is_some());
+    assert!(parse_http_url(&format!("http://example.com{}a", path)).is_none());
+
+    let max_host = format!(
+        "{}.{}.{}.{}",
+        "a".repeat(63),
+        "a".repeat(63),
+        "a".repeat(63),
+        "a".repeat(61)
+    );
+    assert_eq!(max_host.len(), HTTP_HOST_MAX);
+    assert!(parse_http_url(&format!("https://{}/", max_host)).is_some());
+    let over_host = format!("{}.{}.{}.{}", "a".repeat(63), "a".repeat(63), "a".repeat(63), "a".repeat(62));
+    assert!(parse_http_url(&format!("https://{}/", over_host)).is_none());
 }

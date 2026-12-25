@@ -61,10 +61,15 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+HTTP request-target policy: initial URLs now require DNS-syntax hosts (253-byte
+cap), non-zero ports, no fragment and visible-ASCII paths (256-byte cap), so a
+host or path with CR/LF or space cannot inject request-line or Host headers.
+276 host tests.
+
 Follow-up crypto review: strict signature AlgorithmIdentifier parameter checks
 (ECDSA/Ed25519 absent, RSA PKCS#1 absent/NULL, RSA-PSS signatures again outside
 the profile); enforce TLSPlaintext after decryption; require exact Certificate
-message length; compare OCSP serial INTEGERs exactly. 275 host tests.
+message length; compare OCSP serial INTEGERs exactly. 276 host tests.
 
 X.509 nameConstraints: enforce permitted/excluded DNS and IPv4 SAN subtrees
 (leading-dot semantics, CIDR masks, min/max and unsupported forms fail closed)
