@@ -30,8 +30,7 @@ both a positive and a negative test.
       Internal wipes scrub the dedicated stack's free region, and the shell loop
       scrubs the now-dead caller stack below SP after any wipe returns; a residue
       gate covers a session-start wipe following a shell wipe. Other non-shell
-      wipe callers, the static-stack guard, FP/SIMD state and hardware caches
-      remain.
+      wipe callers, FP/SIMD state and hardware caches remain.
 - [x] Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
       runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the

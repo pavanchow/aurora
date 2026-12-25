@@ -42,16 +42,21 @@ const WIPE_STACK_GUARD: usize = 256;
 /// wipe-managed regions, and is never used by the normal return path.
 const SHELL_WIPE_STACK_SIZE: usize = 1_048_576;
 
-#[allow(dead_code)]
-#[repr(align(16))]
-struct ShellWipeStack([u8; SHELL_WIPE_STACK_SIZE]);
-
-#[no_mangle]
-static mut SHELL_WIPE_STACK: ShellWipeStack = ShellWipeStack([0; SHELL_WIPE_STACK_SIZE]);
+extern "C" {
+    static __wipe_stack_bottom: u8;
+    static __wipe_stack_top: u8;
+    static __wipe_guard_start: u8;
+}
 
 pub fn shell_wipe_stack_range() -> (usize, usize) {
-    let start = core::ptr::addr_of!(SHELL_WIPE_STACK) as usize;
-    (start, start + SHELL_WIPE_STACK_SIZE)
+    (
+        core::ptr::addr_of!(__wipe_stack_bottom) as usize,
+        core::ptr::addr_of!(__wipe_stack_top) as usize,
+    )
+}
+
+pub fn shell_wipe_guard_page() -> usize {
+    core::ptr::addr_of!(__wipe_guard_start) as usize
 }
 
 core::arch::global_asm!(
@@ -59,8 +64,8 @@ core::arch::global_asm!(
 .global shell_wipe_switch
 shell_wipe_switch:
     // x0 = saved DAIF (IRQs are already masked).
-    ldr     x9, =SHELL_WIPE_STACK
-    add     x10, x9, #1048576
+    ldr     x9, =__wipe_stack_bottom
+    ldr     x10, =__wipe_stack_top
     mov     sp, x10
     mov     x11, x9
 1:

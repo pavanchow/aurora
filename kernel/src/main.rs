@@ -113,6 +113,11 @@ pub extern "C" fn kernel_main() -> ! {
     }
     if mmu::is_enabled() {
         println!("[boot] MMU enabled (identity map, 1 GiB blocks, caches on)");
+        if mmu::is_mapped(crate::wipe::shell_wipe_guard_page()) {
+            println!("[boot] BAD: dedicated wipe guard page is mapped");
+        } else {
+            println!("[boot] dedicated wipe guard page is unmapped");
+        }
     } else {
         println!("[boot] MMU FAILED to enable");
     }

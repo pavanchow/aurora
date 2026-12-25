@@ -628,6 +628,7 @@ refute() { # description, pattern
 
 require "boot banner"            "Aurora aarch64 kernel"
 require "MMU enabled"            "MMU enabled"
+require "dedicated wipe guard unmapped" "dedicated wipe guard page is unmapped"
 require "kernel heap allocator"  "[heap]"
 require "physical frame alloc"   "[frames]"
 require "timer IRQ fired"        "[timer]"

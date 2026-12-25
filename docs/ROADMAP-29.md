@@ -16,8 +16,7 @@ reproducible.
   registers and restarts `shell::run` there; boot-gated. Later internal wipes
   scrub the dedicated stack's free region, and the shell loop scrubs the now-dead
   caller stack below SP after a wipe returns; a residue gate covers this.
-  Non-shell wipe callers, the static-stack guard, FP/SIMD state and hardware
-  caches remain.
+  Non-shell wipe callers, FP/SIMD state and hardware caches remain.
 - [ ] **29.3 Per-grant method/header-operation/byte-quota policy.** Host-scoped
   network grants and exact-path vault secret-use grants exist; operation-level
   method, header, and response-byte limits need to be designed and enforced.

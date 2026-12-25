@@ -37,6 +37,10 @@ static mut L2_BOARD: PageTable = PageTable([0; ENTRIES]);
 #[link_section = ".bss.pagetables"]
 static mut L3_GUARD: PageTable = PageTable([0; ENTRIES]);
 
+/// Level-3 table for the dedicated shell wipe stack's 2 MiB block.
+#[link_section = ".bss.pagetables"]
+static mut L3_WIPE_GUARD: PageTable = PageTable([0; ENTRIES]);
+
 /// Level-3 tables for the `.text` + `.rodata` blocks: text is RO+X, rodata is
 /// RO+NX, and the rest of each block is RW+NX. Combined with SCTLR_EL1.WXN this
 /// is the kernel W^X + read-only-data split.
@@ -152,6 +156,7 @@ pub fn init() {
 
         refine_kernel_block(l1);
         refine_guard_mapping();
+        refine_wipe_guard_mapping();
 
         core::arch::asm!(
             "msr mair_el1, {mair}",
@@ -236,6 +241,35 @@ unsafe fn refine_guard_mapping() {
     }
     *l3.add(ptable::l3_index(guard)) = 0;
     *l2.add(ptable::l2_index(guard)) = table_desc(l3 as usize);
+}
+
+/// Split the 2 MiB block containing the dedicated wipe stack and leave its
+/// guard page invalid. Other pages in the block stay RW+NX.
+unsafe fn refine_wipe_guard_mapping() {
+    let guard = crate::wipe::shell_wipe_guard_page();
+    let l2 = addr_of!(L2_KERNEL) as *mut u64;
+    let l3 = addr_of!(L3_WIPE_GUARD) as *mut u64;
+    let region_base = guard & !(BLOCK_2M - 1);
+    assert!(
+        region_base != (guard_page_addr() & !(BLOCK_2M - 1)),
+        "dedicated wipe guard shares the main guard block"
+    );
+    for i in 0..ENTRIES {
+        *l3.add(i) = page_4k(region_base + i * PAGE_SIZE, false, false);
+    }
+    *l3.add(ptable::l3_index(guard)) = 0;
+    *l2.add(ptable::l2_index(guard)) = table_desc(l3 as usize);
+}
+
+/// True when the current EL1 translation regime maps `va`.
+pub fn is_mapped(va: usize) -> bool {
+    let par: u64;
+    unsafe {
+        core::arch::asm!("at s1e1r, {}", in(reg) va);
+        core::arch::asm!("dsb ish", "isb");
+        core::arch::asm!("mrs {}, par_el1", out(reg) par);
+    }
+    par & 1 == 0
 }
 
 /// True once translation is on; read back SCTLR_EL1.M.

@@ -67,8 +67,7 @@ shell there; boot-gated. A later internal wipe now also scrubs the dedicated
 stack's free region, and after the shell loop resumes it scrubs the now-dead
 caller stack below SP; a residue gate covers a session-start wipe after a shell
 wipe. The raspi4 selftest uses the returning internal wipe path. Other non-shell
-wipe callers, the static-stack guard, FP/SIMD register state and hardware caches
-remain.
+wipe callers, FP/SIMD register state and hardware caches remain.
 
 Follow-up 29.1: the full declared-RAM assertion is closed on the existing QMP
 oracle (fresh 512 MiB dump, pre=3 post=0, CI-gated); the numbered queue
