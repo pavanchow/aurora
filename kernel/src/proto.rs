@@ -744,6 +744,28 @@ pub fn validate_http_headers(resp: &[u8], body_off: usize) -> bool {
 pub const HTTP_HOST_MAX: usize = 253;
 pub const HTTP_REQUEST_TARGET_MAX: usize = 256;
 
+pub fn valid_http_target(path: &str) -> bool {
+    path.len() <= HTTP_REQUEST_TARGET_MAX
+        && path.bytes().all(|b| (0x21..=0x7e).contains(&b) && b != b'#')
+        && path.starts_with('/')
+}
+
+/// Raw DNS query names may end in a dot (FQDN form) and may use underscore
+/// labels (common for service records); they are not HTTP hostnames.
+pub fn valid_dns_name(name: &str) -> bool {
+    let bare = name.strip_suffix('.').unwrap_or(name);
+    if bare.is_empty() || bare.len() > HTTP_HOST_MAX {
+        return false;
+    }
+    bare.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
 pub fn valid_http_host(host: &str) -> bool {
     if host.is_empty() || host.len() > HTTP_HOST_MAX {
         return false;
@@ -787,9 +809,7 @@ pub fn parse_http_url(url: &str) -> Option<(bool, &str, u16, &str)> {
     if !valid_http_host(host) || port == 0 {
         return None;
     }
-    if path.len() > HTTP_REQUEST_TARGET_MAX
-        || path.bytes().any(|b| !(0x21..=0x7e).contains(&b) || b == b'#')
-    {
+    if !valid_http_target(path) {
         return None;
     }
     Some((tls, host, port, path))

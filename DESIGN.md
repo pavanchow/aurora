@@ -620,9 +620,10 @@ zeros. Then it overwrites the physical frame pool with zeros. Then it resets the
 NIC and overwrites the network scratch region, the virtio rings and all receive
 buffers and the fetched HTTP body, so no byte pulled off the network survives.
 It overwrites the free part of the main stack, the per-task kernel stacks, the
-exception stack, static history, bundle replay state and the whole heap. Live
-frames above the current stack pointer (the wipe's own frames) are still left
-untouched. The normal path also clears the session mailbox, broker and scoped
+exception stack, static history, bundle replay state and the whole heap. The
+wrapper scrubs the just-completed `wipe_inner` stack frame after return. The small
+wrapper frame and its active callers above SP remain live. The normal path also
+clears the session mailbox, broker and scoped
 network tables; the lock-free forced path clears those statics through forced
 access without taking their locks.
 Then it cleans and invalidates the data cache, so the zeros reach memory and no

@@ -113,7 +113,7 @@ pub fn exec(line: &str) -> bool {
             println!("  vault put <k>        store a secret (reads value without echo)");
             println!("  vault get <k>        decrypt and show a secret");
             println!("  vault list           list stored secret names");
-            println!("  vault grant <k> <host[:port]>  bind a secret to one HTTPS destination");
+            println!("  vault grant <k> <host[:port]> [path]  bind a secret to one HTTPS destination or exact path");
             println!("  vault revoke <k>     revoke that secret-use grant");
             println!("  cap net              grant the revocable network capability");
             println!("  cap net host <host[:port]>  grant host-scoped network access to one destination");

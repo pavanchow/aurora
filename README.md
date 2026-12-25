@@ -30,7 +30,7 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 168-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 171-gate proof.
 
 ## Container
 
@@ -68,7 +68,7 @@ Under all of that sits a full aarch64 kernel: boot from EL2 down to EL1, a PL011
 
 The zeroization claim is bounded. A wipe overwrites the session key, vault region, frame pool, network buffers, kernel heap, static command history, per-task kernel stacks, the exception stack except a live frame, and the free part of the main stack. The boot gate puts a distinctive secret in the vault, reads it back, scatters it across the frame pool and heap, wipes, then scans the managed RAM, heap and free kernel stack and requires zero occurrences. A separate shell-level probe runs an ordinary `wipe` and checks that a typed secret is absent from vault, frames, netbuf, heap, stacks and history. The pre-wipe controls cover the vault, frame pool and heap; stack classes are post-wipe scans only, and no seeded canary is read from the session-key buffer. The key and stack overwrites therefore rest on the wipe implementation and its zeroize calls. Either gate check failing fails the build.
 
-This is not a claim that every byte of physical DRAM, every cache line, device memory, CPU register or the live main-stack frame above SP is zero. The ordinary wipe runs on that stack and leaves its own live frame; the panic path uses a dedicated 32 KiB wipe stack and clears general registers, but neither path defeats a physical memory observer. The [honest limits](#honest-limits) spell out those boundaries. The boot gate and the [test record](TEST-RESULTS.md) are the evidence for the scope above, not for a broader promise.
+This is not a claim that every byte of physical DRAM, every cache line, device memory, CPU register or the live main-stack frames above SP are zero. The ordinary wipe scrubs its completed body frame, but its wrapper/caller frames remain live; the panic path uses a dedicated 32 KiB wipe stack and clears general registers, but neither path defeats a physical memory observer. The [honest limits](#honest-limits) spell out those boundaries. The boot gate and the [test record](TEST-RESULTS.md) are the evidence for the scope above, not for a broader promise.
 
 ## How it got hard to break
 
@@ -151,7 +151,7 @@ Start a session, do some math in the sandbox, grant the network, resolve a name,
 | `vault put <k>` | encrypt a secret (value read without echo; inline `<v>` is test-only) |
 | `vault get <k>`     | decrypt and read a secret back                       |
 | `vault list`        | list stored secret names (values stay encrypted)    |
-| `vault grant <k> <host[:port]>` | bind this vault key to one HTTPS destination for `fetch-with` |
+| `vault grant <k> <host[:port]> [path]` | bind this vault key to one HTTPS destination for `fetch-with`; optional exact URL path restriction |
 | `vault revoke <k>`  | remove that host-bound secret-use grant              |
 | `cap net`           | grant the revocable broad network capability        |
 | `cap net host <host[:port]>` | grant host-scoped network access without broad CAP_NET: exact host/port for host:port operations, host match for ICMP |

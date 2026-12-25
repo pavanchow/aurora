@@ -368,7 +368,8 @@ shell_script() {
         # connection; after it the kernel injects Authorization and returns only
         # the response; after revoke it is denied again.
         printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
-        printf 'vault grant api-key 10.0.2.2:%s\n' "$BROKER_PORT"
+        printf 'vault grant api-key 10.0.2.2:%s /broker\n' "$BROKER_PORT"
+        printf 'fetch-with api-key https://10.0.2.2:%s/other\n' "$BROKER_PORT"
         printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
         printf 'vault revoke api-key\n'
         printf 'fetch-with api-key https://10.0.2.2:%s/broker\n' "$BROKER_PORT"
@@ -560,6 +561,7 @@ shell_script() {
     # Initial and wrong-port fetch are denied; one exact grant allows it; revoke
     # removes it again, and a wrong port never reaches the network.
     printf 'net scoped-before-grant\n'
+    printf 'resolve bad@name\n'
     printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
     printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
@@ -757,6 +759,8 @@ require "fetch -L relative redirects"       "REDIRECT-OK-Zx9Q"
 require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 redirects)"
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is
 # present before the wipe and gone from the whole network scratch region after.
+    require "returned wipe-frame probe scrubbed" "returned wipe-frame scrub: probe before 1 after 0 in-range true"
+    require "wipe guard-band probe scrubbed" "gap before 1 after 0 in-range true"
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
 require "netamnesia PASS"          "[netamnesia] PASS:"
 if awk -v c="netamnesia http://10.0.2.2:${HTTP_PORT}/collatz.txt" 'index($0,c){f=1} f&&/\[netamnesia\] PASS:/{ok=1; exit} END{exit ok?0:1}' "$OUT"; then
@@ -787,6 +791,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
     require "scoped net wrong port denied"  "[net] denied: no network capability for 10.0.2.2:1"
     require "scoped net ICMP allowed"       "ICMP echo reply received: \"scoped-icmp\" (payload match: true)"
+    require "invalid DNS hostname rejected" "[dns] bad hostname (expected DNS labels, max 253 bytes)"
     TLSINFO_OK=$(grep -cF -- "[tlsinfo] handshake ok, server answered HTTP 200" "$OUT" || true)
     if [ "$TLSINFO_OK" -eq 2 ]; then
         green "  ok   scoped tlsinfo allowed by exact host:port"
@@ -839,7 +844,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     AUTHORIZED=$(grep -c '^authorized$' "$WWW_DIR/broker.log" 2>/dev/null || true)
     BAD_AUTH=$(grep -c '^denied$' "$WWW_DIR/broker.log" 2>/dev/null || true)
     BROKER_BODY=$(grep '^\[broker\] body:' "$OUT" | tail -1)
-    if [ "$DENIES" -ge 2 ] && [ "$AUTHORIZED" -eq 1 ] && [ "$BAD_AUTH" -eq 0 ] \
+    if [ "$DENIES" -eq 3 ] && [ "$AUTHORIZED" -eq 1 ] && [ "$BAD_AUTH" -eq 0 ] \
         && ! printf '%s' "$BROKER_BODY" | grep -q "s3cr3t-token-value"; then
         green "  ok   broker: denied/denied + exactly one authorized request, no secret in response"
     else

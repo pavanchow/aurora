@@ -61,6 +61,23 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+Vault secret-use grants can be restricted to an exact URL path with
+`vault grant <key> <host[:port]> [path]`; wrong-path `fetch-with` is denied
+before any connection, while omitted path keeps any-path behavior.
+
+Wipe wrapper now scrubs the completed `wipe_inner` stack frame and the former
+256-byte guard band after return, with boot probes proving both before 1 →
+after 0. The wrapper and active caller frames remain outside this proof. 171
+deterministic QEMU gates.
+
+DNS hostnames in `resolve` and `resolve_host` now use the shared DNS-label
+validation (max 253 bytes); invalid punctuation is rejected before a query.
+169 deterministic QEMU gates.
+
+The proto fuzz target now drives the initial HTTP URL host/path parser, seeded
+with valid and CRLF injection URLs; 45 s local run, 2,985,878 executions, no
+findings.
+
 Host-scoped network access now covers all network operations: tlsinfo,
 netamnesia and resolve require an exact host:port grant, and the portless ICMP
 net command requires a grant to the gateway host. Bare tlsinfo hosts use the
@@ -75,12 +92,12 @@ draft-first, attest-before-attach and no release mutation after publish.
 HTTP request-target policy: initial URLs now require DNS-syntax hosts (253-byte
 cap), non-zero ports, no fragment and visible-ASCII paths (256-byte cap), so a
 host or path with CR/LF or space cannot inject request-line or Host headers.
-276 host tests.
+278 host tests.
 
 Follow-up crypto review: strict signature AlgorithmIdentifier parameter checks
 (ECDSA/Ed25519 absent, RSA PKCS#1 absent/NULL, RSA-PSS signatures again outside
 the profile); enforce TLSPlaintext after decryption; require exact Certificate
-message length; compare OCSP serial INTEGERs exactly. 276 host tests.
+message length; compare OCSP serial INTEGERs exactly. 278 host tests.
 
 X.509 nameConstraints: enforce permitted/excluded DNS and IPv4 SAN subtrees
 (leading-dot semantics, CIDR masks, min/max and unsupported forms fail closed)

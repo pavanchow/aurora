@@ -1892,6 +1892,9 @@ fn parse_url_scheme(url: &str) -> Option<(bool, &str, u16, &str)> {
 /// Resolve a URL host to an IPv4 address: dotted-decimal is used directly, a name
 /// goes through DNS on the default nameserver.
 fn resolve_host(host: &str) -> Option<[u8; 4]> {
+    if !proto::valid_http_host(host) {
+        return None;
+    }
     if let Some(ip) = parse_ipv4(host) {
         return Some(ip);
     }
@@ -2157,7 +2160,7 @@ pub fn shell_brokered_fetch(args: &str) {
     // zeroizing stack buffer is the only plaintext copy used to build the
     // request header.
     let mut secret = [0u8; MAX_VAL];
-    let n = match crate::session::copy_authorized_secret(key, host, port, &mut secret) {
+    let n = match crate::session::copy_authorized_secret(key, host, port, path, &mut secret) {
         Some(n) => n,
         None => {
             println!("[broker] denied: no matching secret-use grant for this host and port");
@@ -2306,6 +2309,10 @@ pub fn shell_resolve(args: &str) {
             return;
         }
     };
+    if !proto::valid_dns_name(name) {
+        println!("[dns] bad hostname (expected DNS labels, max 253 bytes)");
+        return;
+    }
     let ns = match it.next() {
         Some(s) => match parse_ipv4(s) {
             Some(ip) => ip,

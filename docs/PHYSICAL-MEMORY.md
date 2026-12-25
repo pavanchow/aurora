@@ -33,8 +33,9 @@ representations of a secret are gone.
 This is a QEMU TCG measurement. It does not prove real cache-line geometry,
 cache/DMA visibility on silicon, device-internal buffers, SMMU/IOMMU
 confinement, cold-RAM retention, speculative state, or a completed wipe across
-all of physical memory. The ordinary wipe's live stack frame and CPU registers
-are outside its range. Secure boot, measured boot, attestation and memory
+all of physical memory. The ordinary wipe scrubs its completed body frame after
+return, but the wrapper/caller live frames and CPU registers are outside its
+range. Secure boot, measured boot, attestation and memory
 encryption need a named hardware root and are not established here.
 
 Use `python3 scripts/physical-memory-test.py` after building the default kernel.

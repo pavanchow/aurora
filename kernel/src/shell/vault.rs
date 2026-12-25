@@ -45,20 +45,25 @@ pub(super) fn run(line: &str, parts: &mut core::str::SplitWhitespace<'_>) {
         Some("grant") => {
             let key = parts.next();
             let dest = parts.next();
-            match (key, dest, parts.next()) {
+            let path = parts.next();
+            let extra = parts.next();
+            match (key, dest, extra) {
                 (Some(key), Some(dest), None) => {
                     if let Some((host, port)) = split_host_port(dest) {
-                        if session::grant_secret_use(key, host, port) {
-                            println!("[broker] granted '{}' for https://{}:{}", key, host, port);
+                        if session::grant_secret_use(key, host, port, path) {
+                            println!(
+                                "[broker] granted '{}' for https://{}:{}{}",
+                                key, host, port, path.unwrap_or(" (any path)")
+                            );
                         } else {
-                            println!("[broker] grant failed: secret missing, invalid host, or grant table full");
+                            println!("[broker] grant failed: secret missing, invalid host/path, or grant table full");
                         }
                     } else {
                         println!("[broker] grant failed: host[:port] is invalid");
                     }
                 }
                 _ => {
-                    println!("usage: vault grant <key> <host[:port]>");
+                    println!("usage: vault grant <key> <host[:port]> [exact-path]");
                 }
             }
         }
