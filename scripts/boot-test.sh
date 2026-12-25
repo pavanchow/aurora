@@ -192,6 +192,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     info "[server] starting AES-128-CCM TLS 1.3 server on 127.0.0.1:${CCM_PORT}"
     CCM_PID="$(start_chain_server "$CCM_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_AES_128_CCM_SHA256)"
     info "[server] starting AES-128-CCM-8 TLS 1.3 server (GnuTLS) on 127.0.0.1:${CCM8_PORT}"
+    info "[server] GnuTLS $(gnutls-cli --version 2>/dev/null | head -1)"
     cat "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/int.crt" > "$CHAIN_DIR/ccm8-chain.pem"
     printf '%s\n' "$PAYLOAD" > "$WWW_DIR/ccm8.txt"
     gnutls-serv -p "$CCM8_PORT" --disable-client-cert --http --httpdata "$WWW_DIR/ccm8.txt" \
@@ -1486,6 +1487,10 @@ if [ "$FAIL" -eq 0 ]; then
     green "BOOT TEST PASSED"
     exit 0
 else
+    if [ -f "$WWW_DIR/gnutls-ccm8.log" ]; then
+        echo "--- GnuTLS CCM8 server log (last 30 lines) ---"
+        tail -30 "$WWW_DIR/gnutls-ccm8.log"
+    fi
     if [ -f "$WWW_DIR/ocsp-server.log" ]; then
         echo "--- OCSP test server log (last 30 lines) ---"
         tail -30 "$WWW_DIR/ocsp-server.log"
