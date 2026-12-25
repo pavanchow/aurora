@@ -27,6 +27,7 @@ use core::ptr::{addr_of, addr_of_mut};
 use core::sync::atomic::{compiler_fence, Ordering};
 
 use alloc::string::String;
+use alloc::format;
 
 use crate::proto::{self, DnsResult};
 use crate::tls::{self, TrafficKeys};
@@ -2231,30 +2232,36 @@ pub fn shell_brokered_fetch(args: &str) {
 /// `tlsinfo [-k] <https-url|host>`: run a TLS 1.3 handshake and print the
 /// negotiated group, cipher suite, certificate subject, and validation level.
 pub fn shell_tlsinfo(args: &str) {
-    if !crate::session::has_net() {
-        println!("[net] denied: session inactive or missing CAP_NET (try 'cap net')");
+    let (insecure, rest) = match args.strip_prefix("-k") {
+        Some(r) => (true, r.trim_start()),
+        None => (false, args),
+    };
+    // Accept a bare host or a full https URL.
+    let (host, port, path) = if rest.contains("://") {
+        match parse_url_scheme(rest) {
+            Some((is_tls, h, p, pa)) if is_tls => (h, p, pa),
+            _ => {
+                println!("[tlsinfo] bad url (expected https://host[:port]/path)");
+                return;
+            }
+        }
+    } else if proto::valid_http_host(rest) {
+        (rest, 443u16, "/")
+    } else {
+        println!("[tlsinfo] bad host");
+        return;
+    };
+    if !crate::session::net_allowed(host, port) {
+        println!(
+            "[net] denied: no network capability for {}:{} (try 'cap net host {})",
+            host, port, host
+        );
         return;
     }
     if !init() {
         println!("[net] device unavailable");
         return;
     }
-    let (insecure, rest) = match args.strip_prefix("-k") {
-        Some(r) => (true, r.trim_start()),
-        None => (false, args),
-    };
-    // Accept a bare host or a full https URL.
-    let (host, port, path) = if rest.starts_with("http") {
-        match parse_url_scheme(rest) {
-            Some((_, h, p, pa)) => (h, p, pa),
-            None => {
-                println!("[tlsinfo] bad url");
-                return;
-            }
-        }
-    } else {
-        (rest, 443u16, "/")
-    };
     print!("[tlsinfo] handshaking with {}:{} ... ", host, port);
     let ip = match resolve_host(host) {
         Some(ip) => {
@@ -2291,10 +2298,6 @@ pub fn shell_tlsinfo(args: &str) {
 
 /// `resolve <name> [ns-ip]`: best-effort live DNS lookup that prints the A record.
 pub fn shell_resolve(args: &str) {
-    if !crate::session::has_net() {
-        println!("[net] denied: session inactive or missing CAP_NET (try 'cap net')");
-        return;
-    }
     let mut it = args.split_whitespace();
     let name = match it.next() {
         Some(n) => n,
@@ -2303,10 +2306,27 @@ pub fn shell_resolve(args: &str) {
             return;
         }
     };
-    let ns = it.next().and_then(parse_ipv4).unwrap_or(DEFAULT_NS);
+    let ns = match it.next() {
+        Some(s) => match parse_ipv4(s) {
+            Some(ip) => ip,
+            None => {
+                println!("[dns] bad nameserver ip (must be dotted IPv4)");
+                return;
+            }
+        },
+        None => DEFAULT_NS,
+    };
     // Optional trailing nameserver port (defaults to 53). Lets a test point the
     // resolver at a local UDP server on a non-privileged port.
     let ns_port = it.next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(53);
+    let ns_host = format!("{}.{}.{}.{}", ns[0], ns[1], ns[2], ns[3]);
+    if !crate::session::net_allowed(&ns_host, ns_port) {
+        println!(
+            "[net] denied: no network capability for {}:{} (try 'cap net host {})",
+            ns_host, ns_port, ns_host
+        );
+        return;
+    }
     print!("[dns] resolving {} via ", name);
     print_ip(ns);
     print!(":{} ... ", ns_port);
@@ -2324,10 +2344,6 @@ pub fn shell_resolve(args: &str) {
 /// buffers, confirm it is present, wipe, then prove the sentinel is gone from the
 /// whole netbuf region. This extends the amnesia proof to fetched network bytes.
 pub fn shell_netamnesia(args: &str) {
-    if !crate::session::has_net() {
-        println!("[net] denied: session inactive or missing CAP_NET (try 'cap net')");
-        return;
-    }
     if !init() {
         println!("[net] device unavailable");
         return;
@@ -2344,6 +2360,13 @@ pub fn shell_netamnesia(args: &str) {
             return;
         }
     };
+    if !crate::session::net_allowed(host, port) {
+        println!(
+            "[net] denied: no network capability for {}:{} (try 'cap net host {})",
+            host, port, host
+        );
+        return;
+    }
     let ip = match resolve_host(host) {
         Some(ip) => ip,
         None => {
@@ -2421,8 +2444,12 @@ pub fn shell_netamnesia(args: &str) {
 /// Shell entry: bring the NIC up (requires CAP_NET), resolve the gateway by ARP,
 /// then round-trip `msg` as an ICMP echo payload and report the echoed result.
 pub fn shell_roundtrip(msg: &str) {
-    if !crate::session::has_net() {
-        println!("[net] denied: session inactive or missing CAP_NET (try 'cap net')");
+    let gw_host = format!("{}.{}.{}.{}", GW_IP[0], GW_IP[1], GW_IP[2], GW_IP[3]);
+    if !crate::session::net_allowed_host(&gw_host) {
+        println!(
+            "[net] denied: no host-scoped network capability for {} (try 'cap net host {})",
+            gw_host, gw_host
+        );
         return;
     }
     if !init() {

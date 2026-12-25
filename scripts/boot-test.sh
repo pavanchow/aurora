@@ -527,6 +527,10 @@ shell_script() {
     # Amnesia of network buffers: fetch the local payload, take a fingerprint of
     # the REAL fetched bytes, wipe, then prove that exact fingerprint is gone from
     # the whole network scratch region. Deterministic against the local server.
+    # Use only a host-scoped grant for this one, proving netamnesia does not need
+    # (or silently rely on) broad CAP_NET.
+    printf 'session start\n'
+    printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
     printf 'netamnesia http://10.0.2.2:%s/collatz.txt\n' "$HTTP_PORT"
     # The http netamnesia wiped and tore the session down; start a fresh one to
     # prove the same for a decrypted TLS 1.3 body (the bytes arrive encrypted on
@@ -555,12 +559,22 @@ shell_script() {
     # Host-scoped network capability: no broad CAP_NET in this fresh session.
     # Initial and wrong-port fetch are denied; one exact grant allows it; revoke
     # removes it again, and a wrong port never reaches the network.
+    printf 'net scoped-before-grant\n'
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
     printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
+    printf 'net scoped-icmp\n'
+    # A grant to the same host on another port must not authorize TLS to
+    # $AUTH_PORT; the exact host:port grant does.
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
+    printf 'cap net host 10.0.2.2:%s\n' "$AUTH_PORT"
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
     printf 'fetch http://10.0.2.2:1/scoped.txt\n'
     printf 'cap revoke net\n'
     printf 'fetch http://10.0.2.2:%s/scoped.txt\n' "$HTTP_PORT"
+    printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
+    printf 'net scoped-after-revoke\n'
     printf 'ps\n'
     printf 'uptime\n'
     printf 'mem\n'
@@ -745,6 +759,12 @@ require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 red
 # present before the wipe and gone from the whole network scratch region after.
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
 require "netamnesia PASS"          "[netamnesia] PASS:"
+if awk -v c="netamnesia http://10.0.2.2:${HTTP_PORT}/collatz.txt" 'index($0,c){f=1} f&&/\[netamnesia\] PASS:/{ok=1; exit} END{exit ok?0:1}' "$OUT"; then
+    green "  ok   deterministic netamnesia used scoped grant only"
+else
+    red "  BAD  scoped netamnesia did not reach PASS"
+    FAIL=1
+fi
 
 # TLS 1.3: the deterministic AUTHENTICATED gate. From inside Aurora, the
 # from-scratch TLS client must complete a real TLS 1.3 handshake with the local
@@ -763,9 +783,31 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     else
         green "  ok   TLS P-384 ECDHE offer removed (P-384 signatures kept)"
     fi
-    require "scoped net host grant"         "[netcap] granted fetch to 10.0.2.2:${HTTP_PORT}"
+    require "scoped net host grant"         "[netcap] granted network access to 10.0.2.2:${HTTP_PORT}"
     require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
     require "scoped net wrong port denied"  "[net] denied: no network capability for 10.0.2.2:1"
+    require "scoped net ICMP allowed"       "ICMP echo reply received: \"scoped-icmp\" (payload match: true)"
+    TLSINFO_OK=$(grep -cF -- "[tlsinfo] handshake ok, server answered HTTP 200" "$OUT" || true)
+    if [ "$TLSINFO_OK" -eq 2 ]; then
+        green "  ok   scoped tlsinfo allowed by exact host:port"
+    else
+        red "  BAD  scoped tlsinfo allowed (expected 2 successes: broad + scoped, saw ${TLSINFO_OK})"
+        FAIL=1
+    fi
+    AUTH_DENIES=$(grep -cF -- "no network capability for 10.0.2.2:${AUTH_PORT}" "$OUT" || true)
+    if [ "$AUTH_DENIES" -eq 3 ]; then
+        green "  ok   scoped tlsinfo denied before grant, wrong port, after revoke"
+    else
+        red "  BAD  scoped tlsinfo denials (expected 3, saw ${AUTH_DENIES})"
+        FAIL=1
+    fi
+    ICMP_DENIES=$(grep -cF -- "[net] denied: no host-scoped network capability for 10.0.2.2" "$OUT" || true)
+    if [ "$ICMP_DENIES" -eq 2 ]; then
+        green "  ok   scoped net command denied before grant and after revoke"
+    else
+        red "  BAD  scoped net command denials (expected 2, saw ${ICMP_DENIES})"
+        FAIL=1
+    fi
     SCOPED_DENIES=$(grep -cF -- "no network capability for 10.0.2.2:${HTTP_PORT}" "$OUT" || true)
     if [ "$SCOPED_DENIES" -eq 2 ]; then
         green "  ok   scoped net host revoked"
@@ -1163,7 +1205,8 @@ NOUT="$(mktemp)"
 NSTART=$(date +%s)
 {
     printf 'session start\n'
-    printf 'cap net\n'
+    printf 'resolve blackhole.aurora.test 10.0.2.2 %s\n' "$DNS_PORT"
+    printf 'cap net host 10.0.2.2:%s\n' "$DNS_PORT"
     printf 'resolve blackhole.aurora.test 10.0.2.2 %s\n' "$DNS_PORT"
     printf 'compute 7 + 7\n'
     printf 'exit\n'
@@ -1189,6 +1232,7 @@ require_n() { # description, pattern (fixed-string)
     fi
 }
 
+require_n "dns-gate scoped denial before grant" "[net] denied: no network capability for 10.0.2.2:${DNS_PORT}"
 require_n "dns-gate hit the receive deadline"   "[dns] no response within deadline"
 require_n "dns-gate shell alive after blackhole" "-> 14"
 require_n "dns-gate clean shutdown"             "[shutdown] powering off"

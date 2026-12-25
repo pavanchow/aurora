@@ -116,7 +116,7 @@ pub fn exec(line: &str) -> bool {
             println!("  vault grant <k> <host[:port]>  bind a secret to one HTTPS destination");
             println!("  vault revoke <k>     revoke that secret-use grant");
             println!("  cap net              grant the revocable network capability");
-            println!("  cap net host <host[:port]>  grant fetch to one exact destination only");
+            println!("  cap net host <host[:port]>  grant host-scoped network access to one destination");
             println!("  cap revoke net       revoke the network capability");
             println!("  net <msg>            round-trip a message over CAP_NET (needs CAP_NET)");
             println!("  fetch [-k] <url>     HTTP/1.1 GET over http:// or TLS 1.3 https:// (needs CAP_NET)");
@@ -222,7 +222,7 @@ pub fn exec(line: &str) -> bool {
                         (Some(spec), None) => {
                             if let Some((host, port)) = split_host_port(spec) {
                                 if session::grant_net_host(host, port) {
-                                    println!("[netcap] granted fetch to {}:{}", host, port);
+                                    println!("[netcap] granted network access to {}:{}", host, port);
                                 } else {
                                     println!("[netcap] grant failed: invalid host or table full");
                                 }

@@ -271,14 +271,9 @@ pub fn revoke_capability(cap: u32) -> bool {
     true
 }
 
-/// Whether the current session holds CAP_NET.
-pub fn has_net() -> bool {
-    has_cap(CAP_NET)
-}
-
-/// Grant the fetch path access to one exact host and port. This sets only
-/// CAP_NET_SCOPED, not the broad CAP_NET bit, so other unbound network commands
-/// remain denied. The host is matched ASCII case-insensitively (DNS names).
+/// Grant host-scoped network access to one exact host and port. This sets only
+/// CAP_NET_SCOPED, not the broad CAP_NET bit. The host is matched ASCII
+/// case-insensitively (DNS names); portless ICMP uses `net_allowed_host`.
 pub fn grant_net_host(host: &str, port: u16) -> bool {
     let mut s = SESSION.lock();
     if !s.active {
@@ -292,8 +287,8 @@ pub fn grant_net_host(host: &str, port: u16) -> bool {
     }
 }
 
-/// True when a host-named fetch is allowed: either the broad CAP_NET capability
-/// is held, or a scoped grant matches host and port exactly.
+/// True when a host/port network operation is allowed: either the broad CAP_NET
+/// capability is held, or a scoped grant matches host and port exactly.
 pub fn net_allowed(host: &str, port: u16) -> bool {
     let s = SESSION.lock();
     if !s.active {
@@ -303,6 +298,19 @@ pub fn net_allowed(host: &str, port: u16) -> bool {
         return true;
     }
     s.caps & CAP_NET_SCOPED != 0 && s.net_grants.contains(host, port)
+}
+
+/// True for a portless host operation (ICMP echo): broad CAP_NET or any scoped
+/// grant to that host, regardless of the grant's port.
+pub fn net_allowed_host(host: &str) -> bool {
+    let s = SESSION.lock();
+    if !s.active {
+        return false;
+    }
+    if s.caps & CAP_NET != 0 {
+        return true;
+    }
+    s.caps & CAP_NET_SCOPED != 0 && s.net_grants.contains_host(host)
 }
 
 /// Store a secret in the encrypted vault. Prints the ciphertext, never the value.
