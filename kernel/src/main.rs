@@ -43,6 +43,7 @@ mod persistence;
 mod proto;
 mod ptable;
 mod public_roots;
+mod ocsp;
 #[cfg(feature = "raspi4-rng200")]
 mod rng200;
 mod rsa;

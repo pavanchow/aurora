@@ -1201,6 +1201,12 @@ fn tls_tcp_send(t: &mut Tcp, data: &[u8]) {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct TlsPolicy {
+    insecure: bool,
+    require_ocsp: bool,
+}
+
 /// Drain and process every complete handshake message currently buffered in
 /// `nb().tls.hs_buf`, updating the transcript and TLS state. Returns Some(true)
 /// once the server Finished has been verified, Some(false) if it needs more
@@ -1208,9 +1214,11 @@ fn tls_tcp_send(t: &mut Tcp, data: &[u8]) {
 fn tls_process_handshake(
     hs_len: &mut usize,
     host: &str,
-    insecure: bool,
     now: Option<x509::DateTime>,
+    policy: TlsPolicy,
 ) -> Option<bool> {
+    let insecure = policy.insecure;
+    let require_ocsp = policy.require_ocsp;
     loop {
         let (mtype, msg_total) = {
             let ts = unsafe { &*nb_tls() };
@@ -1279,6 +1287,16 @@ fn tls_process_handshake(
                             Err(e) => {
                                 if !insecure {
                                     reject = Some(e.as_str());
+                                }
+                            }
+                        }
+                        if chain_ok && require_ocsp {
+                            match crate::ocsp::verify_stapled_certificate_message(msg, now) {
+                                Ok(()) => println!("[tls] OCSP staple verified: good (issuer-signed)"),
+                                Err(e) => {
+                                    if !insecure {
+                                        reject = Some(e.as_str());
+                                    }
                                 }
                             }
                         }
@@ -1513,9 +1531,10 @@ fn https_get(
     port: u16,
     host: &str,
     path: &str,
-    insecure: bool,
+    policy: TlsPolicy,
     header: Option<&[u8]>,
 ) -> Option<(u16, usize, usize)> {
+    let insecure = policy.insecure;
     // Fresh ephemeral key material, all resident in the wiped netbuf session.
     let fallback_before = entropy::fallback_count();
     let priv_key = crate::zeroize::Zeroizing::new(entropy::session_key());
@@ -1665,7 +1684,7 @@ fn https_get(
                 _ => return None,
             }
         }
-        done = tls_process_handshake(&mut hs_len, host, insecure, cert_now)?;
+        done = tls_process_handshake(&mut hs_len, host, cert_now, policy)?;
     }
     if !insecure {
         let ts = unsafe { &*nb_tls() };
@@ -1955,6 +1974,7 @@ fn scan_netbuf(needle: &[u8]) -> u64 {
 pub fn shell_fetch(args: &str) {
     let mut insecure = false;
     let mut follow = false;
+    let mut require_ocsp = false;
     let mut rest = args;
     loop {
         if let Some(r) = rest.strip_prefix("-k") {
@@ -1967,7 +1987,16 @@ pub fn shell_fetch(args: &str) {
             rest = r.trim_start();
             continue;
         }
+        if let Some(r) = rest.strip_prefix("--require-ocsp") {
+            require_ocsp = true;
+            rest = r.trim_start();
+            continue;
+        }
         break;
+    }
+    if require_ocsp && insecure {
+        println!("[fetch] --require-ocsp cannot be combined with -k");
+        return;
     }
     const MAX_REDIRECTS: u8 = 5;
     let mut redirects_left = if follow { MAX_REDIRECTS } else { 0 };
@@ -1985,6 +2014,10 @@ pub fn shell_fetch(args: &str) {
         };
         if previous_was_tls && !is_tls {
             println!("[fetch] refusing https -> http redirect downgrade");
+            return;
+        }
+        if require_ocsp && !is_tls {
+            println!("[fetch] --require-ocsp requires an https:// URL");
             return;
         }
         if insecure {
@@ -2034,7 +2067,7 @@ pub fn shell_fetch(args: &str) {
             }
         };
         let result = if is_tls {
-            https_get(ip, mac, port, host, path, insecure, None)
+            https_get(ip, mac, port, host, path, TlsPolicy { insecure, require_ocsp }, None)
         } else {
             http_get(ip, mac, port, host, path, None)
         };
@@ -2194,7 +2227,7 @@ pub fn shell_brokered_fetch(args: &str) {
             return;
         }
     };
-    let result = https_get(ip, mac, port, host, path, false, Some(&header[..total]));
+    let result = https_get(ip, mac, port, host, path, TlsPolicy::default(), Some(&header[..total]));
     zeroize::bytes(&mut header);
     match result {
         Some((status, body_off, total)) => {
@@ -2257,7 +2290,7 @@ pub fn shell_tlsinfo(args: &str) {
             return;
         }
     };
-    match https_get(ip, mac, port, host, path, insecure, None) {
+    match https_get(ip, mac, port, host, path, TlsPolicy { insecure, require_ocsp: false }, None) {
         Some((status, _off, _total)) => {
             print_tls_info();
             println!("[tlsinfo] handshake ok, server answered HTTP {}", status);
@@ -2342,7 +2375,7 @@ pub fn shell_netamnesia(args: &str) {
         }
     };
     let result = if is_tls {
-        https_get(ip, mac, port, host, path, insecure, None)
+        https_get(ip, mac, port, host, path, TlsPolicy { insecure, require_ocsp: false }, None)
     } else {
         http_get(ip, mac, port, host, path, None)
     };

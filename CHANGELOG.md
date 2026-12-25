@@ -56,6 +56,11 @@ full-table scan and arithmetic mask, and make xtime, GHASH multiply and S-box GF
 multiply branchless. Release disassembly confirms the S-box address uses only
 the public loop index. 265 host tests.
 
+Optional stapled OCSP: `fetch --require-ocsp` verifies an issuer-signed
+BasicOCSPResponse, SHA-256 CertID, good status and nextUpdate before accepting
+a TLS 1.3 chain. Missing/malformed/revoked/stale staples reject. No online
+fetch, nonce or delegated responder. 270 host tests; 162 QEMU gates.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:

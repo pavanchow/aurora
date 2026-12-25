@@ -80,7 +80,7 @@ PORTS="$(python3 - <<'PY'
 import socket
 sockets = []
 try:
-    for _ in range(14):
+    for _ in range(15):
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         sockets.append(s)
@@ -91,7 +91,8 @@ finally:
 PY
 )"
 read -r HTTP_PORT HTTPS_PORT AUTH_PORT UNTRUST_PORT BROKEN_PORT WRONG_PORT \
-    AES_PORT P384_PORT CHUNKED_PORT REDIRECT_PORT BROKER_PORT CCS_PORT DRIB_PORT DNS_PORT <<< "$PORTS"
+    AES_PORT P384_PORT CHUNKED_PORT REDIRECT_PORT BROKER_PORT CCS_PORT DRIB_PORT DNS_PORT \
+    OCSP_PORT <<< "$PORTS"
 
 REDIRECT_PID=""
 info "[server] starting local HTTP server on 127.0.0.1:${HTTP_PORT} serving collatz.txt"
@@ -140,19 +141,28 @@ fi
 # embedded root. Three sibling servers present the rejection cases: an untrusted
 # root, a tampered (broken) chain signature, and a wrong-name leaf.
 CHAIN_OK=0
+OCSP_OK=0
 CHAIN_DIR=""
-AUTH_PID=""; UNTRUST_PID=""; BROKEN_PID=""; WRONG_PID=""; AES_PID=""; P384_PID=""; BROKER_PID=""
+AUTH_PID=""; UNTRUST_PID=""; BROKEN_PID=""; WRONG_PID=""; AES_PID=""; P384_PID=""; BROKER_PID=""; OCSP_PID=""
 if [ "$HTTPS_OK" -eq 1 ]; then
     CHAIN_DIR="$(mktemp -d)"
     if bash "$ROOT/scripts/gen-testchain.sh" "$CHAIN_DIR" >/dev/null 2>&1; then
         CHAIN_OK=1
+        serial=$(openssl x509 -in "$CHAIN_DIR/leaf.crt" -noout -serial | cut -d= -f2)
+        printf 'V\t491231235959Z\t\t%s\tunknown\t/CN=aurora.local\n' "$serial" > "$CHAIN_DIR/ocsp-index.txt"
+        if openssl ocsp -index "$CHAIN_DIR/ocsp-index.txt"             -rsigner "$CHAIN_DIR/int.crt" -rkey "$CHAIN_DIR/int.key"             -CA "$CHAIN_DIR/int.crt" -issuer "$CHAIN_DIR/int.crt"             -sha256 -ndays 30 -no_nonce -resp_no_certs -cert "$CHAIN_DIR/leaf.crt"             -respout "$CHAIN_DIR/leaf-ocsp.der" >/dev/null 2>&1; then
+            OCSP_OK=1
+        else
+            red "[server] could not generate the boot-test OCSP staple"
+        fi
     else
         red "[server] test-chain generation failed; the authenticated TLS gate cannot run"
     fi
 fi
 
 # Start one TLS 1.3 s_server that serves secure.txt over an ECDSA leaf, sending
-# the given chain. $1 port, $2 leaf cert, $3 leaf key, $4 chain file.
+# the given chain. $1 port, $2 leaf cert, $3 leaf key, $4 chain file; optional
+# $5 ciphersuite, $6 group.
 start_chain_server() {
     local suite="${5:-TLS_CHACHA20_POLY1305_SHA256}"
     local group="${6:-}"
@@ -181,6 +191,14 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID"; do
         disown "$p" 2>/dev/null || true
     done
+    if [ "$OCSP_OK" -eq 1 ] && command -v go >/dev/null 2>&1; then
+        cat "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/int.crt" > "$CHAIN_DIR/ocsp-chain.crt"
+        go run "$ROOT/scripts/ocsp-test-server.go" "$OCSP_PORT" \
+            "$CHAIN_DIR/ocsp-chain.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/leaf-ocsp.der" \
+            >"$WWW_DIR/ocsp-server.log" 2>&1 &
+        OCSP_PID=$!
+        disown "$OCSP_PID" 2>/dev/null || true
+    fi
     # Local TLS 1.3 server that requires the broker-injected Authorization header
     # and returns a marker without ever echoing the token.
     cat "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/int.crt" > "$CHAIN_DIR/broker-chain.crt"
@@ -202,6 +220,7 @@ cleanup() {
         [ -n "$p" ] && kill "$p" >/dev/null 2>&1
     done
     [ -n "$BROKER_PID" ] && kill "$BROKER_PID" >/dev/null 2>&1
+    [ -n "$OCSP_PID" ] && kill "$OCSP_PID" >/dev/null 2>&1
     rm -f "$OUT"
     rm -rf "$WWW_DIR"
     [ -n "$CHAIN_DIR" ] && rm -rf "$CHAIN_DIR"
@@ -240,6 +259,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
         grep -q '^ready$' "$WWW_DIR/broker.log" 2>/dev/null && break
         sleep 0.1
     done
+    [ -n "$OCSP_PID" ] && wait_port "$OCSP_PORT"
 fi
 
 # Signed ephemeral bundle fixture: the code is the same write/yield/exit EL0
@@ -303,6 +323,9 @@ shell_script() {
     if [ "$CHAIN_OK" -eq 1 ]; then
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
+        printf 'fetch --require-ocsp https://10.0.2.2:%s/secure.txt\n' "$OCSP_PORT"
+        printf 'fetch --require-ocsp https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
+        printf 'compute 200 + 4\n'
         printf 'tlsinfo https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
         # Rejection cases: each must fail cleanly with a clear reason and leave the
         # shell alive (a distinctive compute answers after each).
@@ -724,6 +747,10 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "TLS 1.3 x25519 exchange"     "key exchange group: x25519"
     require "TLS ECDSA CertVerify scheme" "server CertificateVerify scheme: ecdsa_secp256r1_sha256"
     require "TLS leaf signature verified" "leaf signature verified: true"
+    require "TLS OCSP staple verified"     "[tls] OCSP staple verified"
+    require "TLS OCSP fetch payload"       "OCSP-OK-Zx9Q"
+    require "TLS missing OCSP rejected"    "certificate rejected: OCSP response missing"
+    require "shell alive after missing OCSP" "-> 204"
     require "TLS chain authenticated"     "validation level: authenticated"
     require "TLS cert subject parsed"     "certificate subject CN: aurora.local"
     require "authenticated fetch payload" "$PAYLOAD"
