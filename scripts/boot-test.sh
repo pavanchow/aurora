@@ -527,6 +527,10 @@ shell_script() {
     # Amnesia of network buffers: fetch the local payload, take a fingerprint of
     # the REAL fetched bytes, wipe, then prove that exact fingerprint is gone from
     # the whole network scratch region. Deterministic against the local server.
+    # Use only a host-scoped grant for this one, proving netamnesia does not need
+    # (or silently rely on) broad CAP_NET.
+    printf 'session start\n'
+    printf 'cap net host 10.0.2.2:%s\n' "$HTTP_PORT"
     printf 'netamnesia http://10.0.2.2:%s/collatz.txt\n' "$HTTP_PORT"
     # The http netamnesia wiped and tore the session down; start a fresh one to
     # prove the same for a decrypted TLS 1.3 body (the bytes arrive encrypted on
@@ -755,6 +759,12 @@ require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 red
 # present before the wipe and gone from the whole network scratch region after.
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
 require "netamnesia PASS"          "[netamnesia] PASS:"
+if awk -v c="netamnesia http://10.0.2.2:${HTTP_PORT}/collatz.txt" 'index($0,c){f=1} f&&/\[netamnesia\] PASS:/{ok=1; exit} END{exit ok?0:1}' "$OUT"; then
+    green "  ok   deterministic netamnesia used scoped grant only"
+else
+    red "  BAD  scoped netamnesia did not reach PASS"
+    FAIL=1
+fi
 
 # TLS 1.3: the deterministic AUTHENTICATED gate. From inside Aurora, the
 # from-scratch TLS client must complete a real TLS 1.3 handshake with the local
@@ -1195,7 +1205,8 @@ NOUT="$(mktemp)"
 NSTART=$(date +%s)
 {
     printf 'session start\n'
-    printf 'cap net\n'
+    printf 'resolve blackhole.aurora.test 10.0.2.2 %s\n' "$DNS_PORT"
+    printf 'cap net host 10.0.2.2:%s\n' "$DNS_PORT"
     printf 'resolve blackhole.aurora.test 10.0.2.2 %s\n' "$DNS_PORT"
     printf 'compute 7 + 7\n'
     printf 'exit\n'
@@ -1221,6 +1232,7 @@ require_n() { # description, pattern (fixed-string)
     fi
 }
 
+require_n "dns-gate scoped denial before grant" "[net] denied: no network capability for 10.0.2.2:${DNS_PORT}"
 require_n "dns-gate hit the receive deadline"   "[dns] no response within deadline"
 require_n "dns-gate shell alive after blackhole" "-> 14"
 require_n "dns-gate clean shutdown"             "[shutdown] powering off"

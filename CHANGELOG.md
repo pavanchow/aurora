@@ -64,7 +64,9 @@ nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 Host-scoped network access now covers all network operations: tlsinfo,
 netamnesia and resolve require an exact host:port grant, and the portless ICMP
 net command requires a grant to the gateway host. Bare tlsinfo hosts use the
-same validated host policy. 166 deterministic QEMU gates.
+same validated host policy. Scoped QEMU gates also drive the DNS deadline path
+and the deterministic HTTP netamnesia run with scoped-only grants. 168
+deterministic QEMU gates.
 
 Release workflow: re-check the release is still a draft immediately before the
 `--clobber` upload and while verifying the asset set; a CI text guard enforces

@@ -65,7 +65,8 @@ both a positive and a negative test.
       CAP_NET: fetch/fetch-with/tlsinfo/netamnesia/resolve require a matching
       host:port grant; ICMP roundtrip requires a grant to the gateway host
       (port-independent). Scoped QEMU gates prove tlsinfo wrong-port denial,
-      exact allowed handshake, and ICMP denial/allowed/revoked behavior.
+      exact allowed handshake, ICMP denial/allowed/revoked behavior; the DNS
+      deadline gate and deterministic HTTP netamnesia run use scoped-only grants.
 - [ ] Add per-grant method/header-operation/byte-quota policy. The request
       builder is GET-only, URL host/path caps and header parsing are bounded;
       operation-specific policy within a host grant remains.
