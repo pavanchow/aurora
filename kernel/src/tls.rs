@@ -27,6 +27,7 @@ pub const IV_LEN: usize = 12;
 // TLS constants.
 pub const TLS_CHACHA20_POLY1305_SHA256: u16 = 0x1303;
 pub const TLS_AES_128_GCM_SHA256: u16 = 0x1301;
+pub const TLS_AES_128_CCM_SHA256: u16 = 0x1304;
 pub const GROUP_X25519: u16 = 0x001d;
 pub const GROUP_SECP384R1: u16 = 0x0018;
 pub const TLS_VERSION_13: u16 = 0x0304;
@@ -341,7 +342,7 @@ impl TrafficKeys {
         let mut key = [0u8; KEY_LEN];
         let mut iv = [0u8; IV_LEN]; // CodeQL reviewed false positive: TLS 1.3 IV buffer is filled by hkdf_expand_label before use
         let key_len = match suite {
-            TLS_AES_128_GCM_SHA256 => 16,
+            TLS_AES_128_GCM_SHA256 | TLS_AES_128_CCM_SHA256 => 16,
             _ => KEY_LEN,
         };
         let key_ok = hkdf_expand_label(secret, "key", &[], &mut key[..key_len]);
@@ -458,6 +459,13 @@ pub fn seal_record(
             crate::zeroize::bytes(&mut k);
             tag?
         }
+        TLS_AES_128_CCM_SHA256 => {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&keys.key[..16]);
+            let tag = crate::aes_gcm::ccm_seal(&k, &nonce, &aad, &mut out[5..5 + inner_len]);
+            crate::zeroize::bytes(&mut k);
+            tag?
+        }
         _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len])?,
     };
     out[5 + inner_len..total].copy_from_slice(&tag);
@@ -489,6 +497,13 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
             let mut k = [0u8; 16];
             k.copy_from_slice(&keys.key[..16]);
             let ok = crate::aes_gcm::open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
+            crate::zeroize::bytes(&mut k);
+            ok
+        }
+        TLS_AES_128_CCM_SHA256 => {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&keys.key[..16]);
+            let ok = crate::aes_gcm::ccm_open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
             crate::zeroize::bytes(&mut k);
             ok
         }
@@ -571,7 +586,7 @@ impl<'a> Cursor<'a> {
 }
 
 /// Build a ClientHello handshake message (with its 4-byte handshake header) into
-/// `out`, offering TLS_CHACHA20_POLY1305_SHA256, x25519 key exchange, the given
+/// `out`, offering the supported SHA-256 TLS 1.3 suites and x25519, the given
 /// SNI host, and the signature algorithms Aurora can verify. `random` is the
 /// 32-byte client random, `x25519_pub` the client's ephemeral public key.
 /// Returns the total message length. A 32-byte legacy session id is used for
@@ -598,9 +613,10 @@ pub fn build_client_hello(
     c.u8(32); // legacy_session_id length
     c.bytes(session_id);
     // cipher_suites
-    c.u16(4);
+    c.u16(6);
     c.u16(TLS_CHACHA20_POLY1305_SHA256);
     c.u16(TLS_AES_128_GCM_SHA256);
+    c.u16(TLS_AES_128_CCM_SHA256);
     // legacy_compression_methods: [null]
     c.u8(1);
     c.u8(0);
@@ -789,7 +805,7 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
         || supported_version != TLS_VERSION_13
         || !matches!(
             cipher_suite,
-            TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256
+            TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256 | TLS_AES_128_CCM_SHA256
         )
         || !have_share
         || group != GROUP_X25519
@@ -1166,7 +1182,11 @@ mod tests {
     #[test]
     fn record_round_trip() {
         let secret = arr32("b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38");
-        for suite in [TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256] {
+        for suite in [
+            TLS_CHACHA20_POLY1305_SHA256,
+            TLS_AES_128_GCM_SHA256,
+            TLS_AES_128_CCM_SHA256,
+        ] {
             let mut wk = TrafficKeys::from_secret(&secret, suite);
             let mut rk = TrafficKeys::from_secret(&secret, suite);
             let msg = b"the decrypted response plaintext must round-trip exactly";
