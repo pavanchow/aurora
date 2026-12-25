@@ -92,6 +92,9 @@ both a positive and a negative test.
       proves a 1-byte response cap denial after an allowed request. (Per-grant
       configurable methods/arbitrary headers are not exposed; the builder is
       hardcoded GET-only.)
+- [x] Added a virtio-console control device on virtio-mmio with framed
+      HELLO/CHALLENGE, per-session fresh nonces and bounded one-response output;
+      a QEMU chardev gate verifies accept/reject/clean shutdown.
 - [x] Added remaining quota/replay evidence: QEMU verifies the 1-byte response
       cap and a separate replay run fills all 8 bundle replay slots, rejects the
       ninth as table-full, then wipes and accepts the first bundle again.

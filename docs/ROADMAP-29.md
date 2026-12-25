@@ -29,8 +29,12 @@ reproducible.
   fills all 8 bundle replay slots (8 accepted), rejects the ninth as table-full,
   wipes, then accepts the first bundle again; no unexpected already-used
   rejection and clean shutdown.
-- [ ] **29.5 Virtio-console framed control driver.** Framed HELLO/CHALLENGE,
-  per-session nonce freshness, and bounded output on a dedicated control device.
+- [x] **29.5 Virtio-console framed control driver.** A non-multiport virtio-console
+  device on virtio-mmio uses bounded frames (magic/version/kind/len), 16-byte
+  HELLO nonces and fresh device CHALLENGE nonces. Repeated host nonces are
+  rejected with a one-byte ERROR; each accepted HELLO produces exactly one
+  bounded response. QEMU gate drives two fresh HELLOs, a replayed nonce, and
+  clean shell exit.
 - [ ] **29.6 POST/other methods, request bodies, and broader request-header
   policy.** The request builder is currently GET-only.
 - [ ] **29.7 Multiple connections or nonblocking socket state,

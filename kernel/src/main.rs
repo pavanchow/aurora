@@ -34,6 +34,7 @@ mod heap;
 mod history;
 mod isolation;
 mod kindling;
+mod console;
 mod mem;
 mod mmu;
 mod native_task;
@@ -171,6 +172,9 @@ pub extern "C" fn kernel_main() -> ! {
     // Prove the EL0/EL1 hardware boundary: a user task faults on kernel RAM.
     isolation::run_el0_probe();
     isolation::run_user_runtime_demo();
+
+    #[cfg(not(feature = "raspi4"))]
+    console::init();
 
     // Hand off to the interactive shell. In headless boot tests, commands are
     // piped in over the UART and the `exit` command powers the machine off.
