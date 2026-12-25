@@ -187,12 +187,16 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Let `fetch-with` use a matching scoped network grant; clear broker grants
       on CAP_NET/CAP_VAULT revocation; zeroize the run-task scratch via the
       volatile helper.
-- [x] Add a bundle execution timeout; redact vault-put history; reject
-      nameConstraints-bearing certificates; use session entropy for DNS ports,
-      IDs and TCP ISN; validate DNS reply destination port/IP; fail closed on TLS
+- [x] Add a bundle execution timeout; redact vault-put history; enforce
+      nameConstraints-bearing certificates (DNS/IP SANs; see below); use session
+      entropy for DNS ports, IDs and TCP ISN; validate DNS reply destination
+      port/IP; fail closed on TLS
       without the hardware RNG; clear inherited registers on the one-shot EL0 probe.
-- [ ] Enforce X.509 nameConstraints; the current policy rejects any certificate
-      that asserts them, and the anchor generator skips anchors carrying them.
+- [x] Enforce X.509 nameConstraints on presented CA certificates for DNS and
+      IPv4 SANs: permitted/excluded subtrees, leading-dot DNS matching, CIDR
+      masks, min/max and unsupported name forms fail closed, self-issued
+      intermediate exception. An anchor generator still skips trust anchors
+      carrying nameConstraints. Tests and limits are in docs/NAME-CONSTRAINTS.md.
 - [x] Compare the DNS question section (name/type/class) to the query, not just
       the transaction ID.
 - [x] Add a dedicated panic wipe stack, clear CPU general registers after the

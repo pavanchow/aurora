@@ -185,6 +185,7 @@ pub struct ExtensionFacts {
     pub key_usage: Option<KeyUsage>,
     pub extended_key_usage: Option<ExtendedKeyUsage>,
     pub san_present: bool,
+    pub name_constraints: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -531,16 +532,70 @@ impl<'a> Cert<'a> {
                     validate_san(val).ok_or(ExtError::Malformed)?;
                     facts.san_present = true;
                 }
-                // We do not implement name-constraint enforcement. Reject such
-                // certificates even when the extension is non-critical rather
-                // than silently ignoring a CA's namespace restriction.
-                x if x == OID_NAME_CONSTRAINTS => return Err(ExtError::UnsupportedCriticalExtension),
+                x if x == OID_NAME_CONSTRAINTS => {
+                    parse_name_constraints(val).ok_or(ExtError::Malformed)?;
+                    facts.name_constraints = true;
+                }
                 _ if critical => return Err(ExtError::UnsupportedCriticalExtension),
                 _ => {}
             }
             rest = rest.get(consumed..).ok_or(ExtError::Malformed)?;
         }
         Ok(facts)
+    }
+
+    /// Raw nameConstraints extension value (the DER inside extnValue), if present.
+    pub fn name_constraints_value(&self) -> Option<&'a [u8]> {
+        let exts = self.extensions?;
+        let mut r = exts;
+        while let Some((tag, ext, consumed)) = read_tlv(r) {
+            if tag == TAG_SEQUENCE {
+                if let Some((t_oid, oid, oid_len)) = read_tlv(ext) {
+                    if t_oid == TAG_OID && oid == OID_NAME_CONSTRAINTS {
+                        if let Some(after) = ext.get(oid_len..) {
+                            let mut value = None;
+                            let mut q = after;
+                            if let Some((tb, _, cb)) = read_tlv(q) {
+                                if tb == TAG_BOOLEAN {
+                                    q = q.get(cb..)?;
+                                }
+                            }
+                            if let Some((t_val, val, _)) = read_tlv(q) {
+                                if t_val == TAG_OCTETSTRING {
+                                    value = Some(val);
+                                }
+                            }
+                            if value.is_some() {
+                                return value;
+                            }
+                        }
+                    }
+                }
+            }
+            r = r.get(consumed..)?;
+        }
+        None
+    }
+
+    /// True if every DNS/IP SubjectAltName satisfies a parsed nameConstraints
+    /// value. The chain validator has already checked its syntax and only calls
+    /// this for CAs whose constraints apply to this certificate.
+    pub fn satisfies_name_constraints(&self, value: &[u8]) -> bool {
+        let Some(nc) = parse_name_constraints(value) else {
+            return false;
+        };
+        let mut ok = true;
+        self.for_each_san_dns(|name| {
+            if ok && !constraint_allows(&nc, TAG_SAN_DNS, name) {
+                ok = false;
+            }
+        });
+        self.for_each_san(TAG_SAN_IP, |name| {
+            if ok && (name.len() != 4 || !constraint_allows(&nc, TAG_SAN_IP, name)) {
+                ok = false;
+            }
+        });
+        ok
     }
 
     /// The basicConstraints CA flag, derived from the strict extension view.
@@ -713,6 +768,148 @@ fn validate_san(val: &[u8]) -> Option<()> {
         g = g.get(c..)?;
     }
     Some(())
+}
+
+// ---- NameConstraints -------------------------------------------------------
+
+#[derive(Clone, Copy)]
+struct NameSubtree<'a> {
+    kind: u8,
+    base: &'a [u8],
+}
+
+struct ParsedNameConstraints<'a> {
+    permitted: [NameSubtree<'a>; 32],
+    permitted_len: usize,
+    excluded: [NameSubtree<'a>; 32],
+    excluded_len: usize,
+}
+
+fn parse_subtrees<'a>(
+    mut input: &'a [u8],
+    out: &mut [NameSubtree<'a>; 32],
+    len: &mut usize,
+) -> Option<()> {
+    while !input.is_empty() {
+        let (tag, body, used) = read_tlv(input)?;
+        if tag != TAG_SEQUENCE {
+            return None;
+        }
+        let (kind, base, base_used) = read_tlv(body)?;
+        if kind != TAG_SAN_DNS && kind != TAG_SAN_IP {
+            return None;
+        }
+        if kind == TAG_SAN_IP && base.len() != 8 {
+            return None;
+        }
+        if kind == TAG_SAN_DNS && base.is_empty() {
+            return None;
+        }
+        let mut after = body.get(base_used..)?;
+        while !after.is_empty() {
+            let (t, value, consumed) = read_tlv(after)?;
+            if t == 0x80 {
+                if value.is_empty() || value.iter().any(|&b| b != 0) {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+            after = after.get(consumed..)?;
+        }
+        if *len >= out.len() {
+            return None;
+        }
+        out[*len] = NameSubtree { kind, base };
+        *len += 1;
+        input = input.get(used..)?;
+    }
+    if *len == 0 {
+        return None;
+    }
+    Some(())
+}
+
+fn parse_name_constraints(value: &[u8]) -> Option<ParsedNameConstraints<'_>> {
+    let (tag, body, used) = read_tlv(value)?;
+    if tag != TAG_SEQUENCE || used != value.len() {
+        return None;
+    }
+    let mut nc = ParsedNameConstraints {
+        permitted: [NameSubtree { kind: 0, base: &[] }; 32],
+        permitted_len: 0,
+        excluded: [NameSubtree { kind: 0, base: &[] }; 32],
+        excluded_len: 0,
+    };
+    let mut p = 0usize;
+    while p < body.len() {
+        let (t, content, n) = read_tlv(body.get(p..)?)?;
+        p = p.checked_add(n)?;
+        match t {
+            0xA0 if nc.permitted_len == 0 => {
+                parse_subtrees(content, &mut nc.permitted, &mut nc.permitted_len)?;
+            }
+            0xA1 if nc.excluded_len == 0 => {
+                parse_subtrees(content, &mut nc.excluded, &mut nc.excluded_len)?;
+            }
+            _ => return None,
+        }
+    }
+    if nc.permitted_len == 0 && nc.excluded_len == 0 {
+        return None;
+    }
+    Some(nc)
+}
+
+fn constraint_subtree_matches(kind: u8, base: &[u8], name: &[u8]) -> bool {
+    if kind == TAG_SAN_IP {
+        if base.len() != 8 || name.len() != 4 {
+            return false;
+        }
+        let mut i = 0;
+        while i < 4 {
+            if name[i] & base[4 + i] != base[i] & base[4 + i] {
+                return false;
+            }
+            i += 1;
+        }
+        return true;
+    }
+    if kind != TAG_SAN_DNS || base.is_empty() || name.is_empty() {
+        return false;
+    }
+    let leading_dot = base[0] == b'.';
+    let suffix = if leading_dot { &base[1..] } else { base };
+    if suffix.is_empty() || name.len() < suffix.len() {
+        return false;
+    }
+    let off = name.len() - suffix.len();
+    if !name[off..].eq_ignore_ascii_case(suffix) {
+        return false;
+    }
+    if off > 0 && name[off - 1] != b'.' {
+        return false;
+    }
+    !(leading_dot && off == 0)
+}
+
+fn constraint_allows(nc: &ParsedNameConstraints<'_>, kind: u8, name: &[u8]) -> bool {
+    for subtree in nc.excluded.iter().take(nc.excluded_len) {
+        if subtree.kind == kind && constraint_subtree_matches(kind, subtree.base, name) {
+            return false;
+        }
+    }
+    let mut any_permitted = false;
+    let mut matched = false;
+    for subtree in nc.permitted.iter().take(nc.permitted_len) {
+        if subtree.kind == kind {
+            any_permitted = true;
+            if constraint_subtree_matches(kind, subtree.base, name) {
+                matched = true;
+            }
+        }
+    }
+    !any_permitted || matched
 }
 
 // ---- DER reader -----------------------------------------------------------
@@ -1049,4 +1246,18 @@ mod tests {
         let int = parse_certificate(INT).unwrap();
         assert!(!int.matches_dns("Aurora Test Intermediate CA"));
     }
+
+    #[test]
+    fn name_constraint_subtree_matching_handles_boundaries_and_masks() {
+        assert!(constraint_subtree_matches(TAG_SAN_DNS, b"example.com", b"example.com"));
+        assert!(constraint_subtree_matches(TAG_SAN_DNS, b"example.com", b"www.example.com"));
+        assert!(!constraint_subtree_matches(TAG_SAN_DNS, b"example.com", b"badexample.com"));
+        assert!(!constraint_subtree_matches(TAG_SAN_DNS, b".example.com", b"example.com"));
+        assert!(constraint_subtree_matches(TAG_SAN_DNS, b".example.com", b"www.example.com"));
+        assert!(!constraint_subtree_matches(TAG_SAN_DNS, b".example.com", b"badexample.com"));
+        let cidr = [10, 0, 2, 0, 255, 255, 255, 0];
+        assert!(constraint_subtree_matches(TAG_SAN_IP, &cidr, &[10, 0, 2, 2]));
+        assert!(!constraint_subtree_matches(TAG_SAN_IP, &cidr, &[10, 0, 3, 2]));
+    }
+
 }

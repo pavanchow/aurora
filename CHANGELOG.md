@@ -56,6 +56,11 @@ full-table scan and arithmetic mask, and make xtime, GHASH multiply and S-box GF
 multiply branchless. Release disassembly confirms the S-box address uses only
 the public loop index. 265 host tests.
 
+X.509 nameConstraints: enforce permitted/excluded DNS and IPv4 SAN subtrees
+(leading-dot semantics, CIDR masks, min/max and unsupported forms fail closed)
+on presented CA certificates; leaf nameConstraints are rejected, self-issued
+intermediates follow the RFC exception. 272 host tests.
+
 Optional stapled OCSP: `fetch --require-ocsp` verifies an issuer-signed
 BasicOCSPResponse, SHA-256 CertID, good status and nextUpdate before accepting
 a TLS 1.3 chain. Missing/malformed/revoked/stale staples reject. No online

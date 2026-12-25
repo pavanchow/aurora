@@ -61,6 +61,10 @@ pub enum ChainError {
     MissingDigitalSignature,
     /// The leaf asserts CA basicConstraints.
     LeafIsCa,
+    /// A presented CA's nameConstraints do not permit a subordinate name.
+    NameConstraintsExceeded,
+    /// A nameConstraints extension uses a form this verifier cannot process.
+    UnsupportedNameConstraints,
     /// Certificate entries in the TLS message are not in issuer order.
     BadChainOrder,
 }
@@ -89,6 +93,8 @@ impl ChainError {
                 "leaf key usage does not permit digital signatures"
             }
             ChainError::LeafIsCa => "leaf certificate asserts CA basicConstraints",
+            ChainError::NameConstraintsExceeded => "certificate name constraint exceeded",
+            ChainError::UnsupportedNameConstraints => "unsupported certificate name constraint",
             ChainError::BadChainOrder => "certificate chain entries are not in issuer order",
         }
     }
@@ -172,6 +178,9 @@ pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot], now: DateTime) -> Resu
             if f.basic_constraints.map(|b| b.ca).unwrap_or(false) {
                 return Err(ChainError::LeafIsCa);
             }
+            if f.name_constraints {
+                return Err(ChainError::LeafIsCa);
+            }
             if !f.key_usage.map(|k| k.digital_signature).unwrap_or(false) {
                 return Err(ChainError::MissingDigitalSignature);
             }
@@ -224,6 +233,29 @@ pub fn verify_ders(ders: &[&[u8]], roots: &[TrustedRoot], now: DateTime) -> Resu
             }
             if below > limit as usize {
                 return Err(ChainError::PathLenExceeded);
+            }
+        }
+    }
+
+    // Name constraints on each presented CA apply to every certificate below
+    // it. The SASL-style RFC 5280 exception: self-issued intermediates are not
+    // checked except when they are the target leaf. Trust-anchor certificates
+    // with name constraints are excluded by the anchor generator.
+    for j in 1..n {
+        if !facts[j].name_constraints {
+            continue;
+        }
+        let ca = certs[j].as_ref().ok_or(ChainError::BadEncoding)?;
+        let nc = ca
+            .name_constraints_value()
+            .ok_or(ChainError::UnsupportedNameConstraints)?;
+        for (i, child) in certs.iter().enumerate().take(j) {
+            let child = child.as_ref().ok_or(ChainError::BadEncoding)?;
+            if i > 0 && child.issuer == child.subject_raw {
+                continue;
+            }
+            if !child.satisfies_name_constraints(nc) {
+                return Err(ChainError::NameConstraintsExceeded);
             }
         }
     }
@@ -789,6 +821,44 @@ mod tests {
         assert!(split_certs(&trailing, &mut out).is_none());
         let missing_ext = cert_message(&[], &[LEAF], &[], false);
         assert!(split_certs(&missing_ext, &mut out).is_none());
+    }
+
+
+    const NC_ROOT: &[u8] = include_bytes!("../../logic/testdata/nc-root.der");
+    const NC_INT: &[u8] = include_bytes!("../../logic/testdata/nc-int.der");
+    const NC_GOOD: &[u8] = include_bytes!("../../logic/testdata/nc-good.der");
+    const NC_EXACT: &[u8] = include_bytes!("../../logic/testdata/nc-exact.der");
+    const NC_BADPREFIX: &[u8] = include_bytes!("../../logic/testdata/nc-badprefix.der");
+    const NC_EXCLUDED: &[u8] = include_bytes!("../../logic/testdata/nc-excluded.der");
+    const NC_BADIP: &[u8] = include_bytes!("../../logic/testdata/nc-badip.der");
+
+    fn nc_anchor() -> TrustedRoot {
+        let root = x509::parse_certificate(NC_ROOT).unwrap();
+        TrustedRoot {
+            subject: root.subject_raw,
+            spki_alg: root.spki_alg,
+            key: root.spki_key,
+            path_len: None,
+        }
+    }
+
+    #[test]
+    fn name_constraints_are_enforced_for_san_dns_and_ip() {
+        let anchor = [nc_anchor()];
+        assert_eq!(verify_ders(&[NC_GOOD, NC_INT], &anchor, test_now()), Ok(()));
+        assert_eq!(verify_ders(&[NC_EXACT, NC_INT], &anchor, test_now()), Ok(()));
+        assert_eq!(
+            verify_ders(&[NC_BADPREFIX, NC_INT], &anchor, test_now()),
+            Err(ChainError::NameConstraintsExceeded)
+        );
+        assert_eq!(
+            verify_ders(&[NC_EXCLUDED, NC_INT], &anchor, test_now()),
+            Err(ChainError::NameConstraintsExceeded)
+        );
+        assert_eq!(
+            verify_ders(&[NC_BADIP, NC_INT], &anchor, test_now()),
+            Err(ChainError::NameConstraintsExceeded)
+        );
     }
 
 }
