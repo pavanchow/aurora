@@ -2160,8 +2160,8 @@ pub fn shell_brokered_fetch(args: &str) {
     // zeroizing stack buffer is the only plaintext copy used to build the
     // request header.
     let mut secret = [0u8; MAX_VAL];
-    let n = match crate::session::copy_authorized_secret(key, host, port, path, &mut secret) {
-        Some(n) => n,
+    let (n, max_response) = match crate::session::copy_authorized_secret(key, host, port, path, &mut secret) {
+        Some(x) => x,
         None => {
             println!("[broker] denied: no matching secret-use grant for this host and port");
             return;
@@ -2219,6 +2219,15 @@ pub fn shell_brokered_fetch(args: &str) {
     zeroize::bytes(&mut header);
     match result {
         Some((status, body_off, total)) => {
+            let limit = if max_response == 0 {
+                BODY_MAX
+            } else {
+                core::cmp::min(max_response as usize, BODY_MAX)
+            };
+            if total > limit {
+                println!("[broker] denied: response exceeds grant byte cap of {} bytes", limit);
+                return;
+            }
             print_tls_info();
             let body_len = total.saturating_sub(body_off);
             println!("[broker] HTTP status: {}, body {} bytes", status, body_len);

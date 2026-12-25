@@ -46,14 +46,29 @@ pub(super) fn run(line: &str, parts: &mut core::str::SplitWhitespace<'_>) {
             let key = parts.next();
             let dest = parts.next();
             let path = parts.next();
+            let quota = parts.next();
             let extra = parts.next();
+            let max_response = match quota {
+                Some(v) => match v.parse::<u32>() {
+                    Ok(0) | Err(_) => {
+                        println!("[broker] grant failed: max response bytes must be a positive integer");
+                        return;
+                    }
+                    Ok(n) => Some(n),
+                },
+                None => None,
+            };
             match (key, dest, extra) {
                 (Some(key), Some(dest), None) => {
                     if let Some((host, port)) = split_host_port(dest) {
-                        if session::grant_secret_use(key, host, port, path) {
+                        if session::grant_secret_use(key, host, port, path, max_response) {
                             println!(
-                                "[broker] granted '{}' for https://{}:{}{}",
-                                key, host, port, path.unwrap_or(" (any path)")
+                                "[broker] granted '{}' for https://{}:{}{} (max response {} bytes)",
+                                key,
+                                host,
+                                port,
+                                path.unwrap_or(" (any path)"),
+                                max_response.unwrap_or(32768)
                             );
                         } else {
                             println!("[broker] grant failed: secret missing, invalid host/path, or grant table full");
@@ -63,7 +78,7 @@ pub(super) fn run(line: &str, parts: &mut core::str::SplitWhitespace<'_>) {
                     }
                 }
                 _ => {
-                    println!("usage: vault grant <key> <host[:port]> [exact-path]");
+                    println!("usage: vault grant <key> <host[:port]> [exact-path [max-response-bytes]]");
                 }
             }
         }

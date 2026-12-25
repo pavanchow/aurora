@@ -61,6 +61,15 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+29.4: added a QEMU bundle-replay boundary gate (8 accepted, ninth rejected as
+table-full, wipe clears, first accepted again) and closed the remaining policy
+test evidence. 279 host tests; 176 deterministic QEMU gates.
+
+29.3: vault secret-use grants accept an optional maximum total HTTP response byte
+cap; fetch-with refuses to return a response above the cap (QEMU-gated at 1 byte).
+The request remains hardcoded GET with one Authorization: Bearer header. 279 host
+tests.
+
 29.2 partial: shell `wipe` now switches to a 1 MiB zeroed dedicated stack,
 scrubs the old main stack completely, clears general registers and restarts the
 shell there; boot-gated. A later internal wipe now also scrubs the dedicated

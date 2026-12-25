@@ -30,7 +30,7 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 173-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 176-gate proof.
 
 ## Container
 
@@ -151,7 +151,7 @@ Start a session, do some math in the sandbox, grant the network, resolve a name,
 | `vault put <k>` | encrypt a secret (value read without echo; inline `<v>` is test-only) |
 | `vault get <k>`     | decrypt and read a secret back                       |
 | `vault list`        | list stored secret names (values stay encrypted)    |
-| `vault grant <k> <host[:port]> [path]` | bind this vault key to one HTTPS destination for `fetch-with`; optional exact URL path restriction |
+| `vault grant <k> <host[:port]> [path [max-bytes]]` | bind this vault key to one HTTPS destination for `fetch-with`; optional exact URL path and response-byte cap |
 | `vault revoke <k>`  | remove that host-bound secret-use grant              |
 | `cap net`           | grant the revocable broad network capability        |
 | `cap net host <host[:port]>` | grant host-scoped network access without broad CAP_NET: exact host/port for host:port operations, host match for ICMP |
@@ -193,7 +193,7 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-Two layers, both run in CI. Current main reports **278 host tests** and **173 deterministic boot gates** (two optional live-network checks can vary the `ok` count). The v0.4.4 release records are **256 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. Current main reports **279 host tests** and **176 deterministic boot gates** (two optional live-network checks can vary the `ok` count). The v0.4.4 release records are **256 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe. A physical Raspberry Pi 4B also booted the experimental raspi4 headless selftest and used its RNG200 on 2026-12-24; see [docs/BOARD-PORT.md](docs/BOARD-PORT.md) for the transcript and the limits.
 
