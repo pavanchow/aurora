@@ -53,6 +53,11 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
    255 SHA-256 blocks (clearing the output), and Expand-Label rejects label,
    context and output lengths that would truncate wire fields. RFC vectors and
    boundary tests pass.
+10. **Low: ChaCha20 and AES-GCM block counters could wrap.** The primitive
+    AEAD seals now return failure and leave data untouched at their block
+    ceilings: ChaCha20 checks the 32-bit counter for the entire buffer, AES-GCM
+    checks its 2^32-2 block limit and uses checked inc32. TLS and vault handle
+    failure. A 0xffffffff-counter repro and arithmetic boundary tests pass.
 
 ## Open findings
 
@@ -60,11 +65,6 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   selectable by a server. A cache/timing observer could in principle learn state
   bytes; no exploit was demonstrated. A constant-time implementation
   (AES/PMULL or bitslicing) or withdrawing AES-GCM would close it.
-- **Low: ChaCha20/AES-GCM primitive block counters remain unchecked.** The TLS
-  record length/sequence and HKDF guards are fixed above, but the lower-level
-  ChaCha20 and AES-GCM counter helpers still use wrapping arithmetic with no
-  RFC limit check. Current caller lengths are far below the limit; close these
-  by making the primitive seal APIs return failure at the block ceiling.
 - **Low: transient secret copies outside the netbuf wipe claim.** A follow-up
   pass wraps the identified HTTPS handshake copies in zeroizing guards, clears
   primitive keystream/tag-key/HMAC pad temporaries, and prevents hidden-input
@@ -90,7 +90,7 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   exponent bounds, ECDSA canonical DER and prior strict TLS length fixes hold.
 - Integration review found no transcript-binding, Finished/CertificateVerify
   ordering, downgrade, key-schedule, chain-order, expiry or name-check defect.
-- Host suite after the bounds follow-up: 261 tests. Full QEMU gate: 158 ok
+- Host suite after the bounds follow-up: 263 tests. Full QEMU gate: 158 ok
   lines, 0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
 
 ## Limits

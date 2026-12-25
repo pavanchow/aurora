@@ -447,9 +447,9 @@ pub fn seal_record(
             k.copy_from_slice(&keys.key[..16]);
             let tag = crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len]);
             crate::zeroize::bytes(&mut k);
-            tag
+            tag?
         }
-        _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len]),
+        _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len])?,
     };
     out[5 + inner_len..total].copy_from_slice(&tag);
     keys.seq = keys.seq.checked_add(1)?;

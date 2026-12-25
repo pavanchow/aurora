@@ -24,6 +24,7 @@ pub enum VaultError {
     KeyTooLong,
     ValTooLong,
     OutOfSpace,
+    CryptoFailure,
 }
 
 pub struct Vault<'a> {
@@ -77,7 +78,10 @@ impl<'a> Vault<'a> {
         buf[..val.len()].copy_from_slice(val);
         let ct = &mut buf[..val.len()];
         let nonce = Self::nonce_for(self.count);
-        let tag = crypto::aead_seal(&self.key, &nonce, kb, ct);
+        let tag = match crypto::aead_seal(&self.key, &nonce, kb, ct) {
+            Some(tag) => tag,
+            None => return Err(VaultError::CryptoFailure),
+        };
 
         let base = self.cursor;
         self.region[base] = kb.len() as u8;
