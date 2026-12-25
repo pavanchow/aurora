@@ -92,6 +92,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          # The long build window is not a publication license: a draft could
+          # have been published manually. Re-check right before any overwrite.
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          test "$draft" = "true" || {
+            echo "::error::release $TAG is no longer a draft; refusing to upload or overwrite assets"
+            exit 1
+          }
           gh release upload "$TAG" \
             dist/SHA256SUMS \
             "dist/aurora-kernel-v${VERSION}-aarch64.elf" \
@@ -106,6 +113,11 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
+          test "$draft" = "true" || {
+            echo "::error::release $TAG was published before verification completed"
+            exit 1
+          }
           actual=$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)
           expected=$(printf '%s\n' \
             SHA256SUMS \

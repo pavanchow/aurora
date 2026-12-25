@@ -61,6 +61,10 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+Release workflow: re-check the release is still a draft immediately before the
+`--clobber` upload and while verifying the asset set; a CI text guard enforces
+draft-first, attest-before-attach and no release mutation after publish.
+
 HTTP request-target policy: initial URLs now require DNS-syntax hosts (253-byte
 cap), non-zero ports, no fragment and visible-ASCII paths (256-byte cap), so a
 host or path with CR/LF or space cannot inject request-line or Host headers.

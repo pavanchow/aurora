@@ -231,8 +231,11 @@ platform controls named above. The honest boundary is the measured one.
       extensions.
 - [x] Require a strict HTTP/1.0 or HTTP/1.1 status line, a single bare `chunked` TE coding, and
       a DNS answer owner bound to the question or CNAME target.
-- [ ] Build and attest draft release assets before first publication and stop
-      `--clobber` on published assets.
+- [x] Build and attest draft release assets before first publication and stop
+      `--clobber` on published assets. The upload step re-checks isDraft after
+      the build window, and CI runs scripts/test-release-workflow.py to enforce
+      draft-first, attest-before-attach, verify-before-publish and no mutation
+      after publication from workflow text.
 - [x] Make the container smoke job run the exact pushed image digest anonymously.
 - [x] Pin the release workflow to Rust 1.101.0 and record rustc/cargo in the SBOM.
 - [x] Enforce trust-anchor `pathLenConstraint` (two Mozilla roots exercise it).

@@ -37,7 +37,11 @@ attests and uploads first and publishes last.
    ```
 
    The workflow no longer listens for `release: published`: with immutable
-   releases enabled, an already published release rejects asset uploads.
+   releases enabled, an already published release rejects asset uploads. It
+   re-checks `isDraft` immediately before the `--clobber` upload and again while
+   verifying the asset set, so a draft published during the build window cannot
+   receive unverified bytes. CI also runs
+   `python3 scripts/test-release-workflow.py` to enforce this ordering.
 6. Verify the downloaded assets with the recipe in `SUPPLY-CHAIN.md`, including
    `--source-ref "refs/tags/$version"`, before announcing the release. Wait for
    the workflow and tag CI. A draft with no assets is preferable to unattested
