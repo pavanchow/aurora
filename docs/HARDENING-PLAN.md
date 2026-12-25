@@ -315,3 +315,9 @@ platform controls named above. The honest boundary is the measured one.
       loads and an arithmetic mask, and make xtime, GHASH multiplication and the
       S-box GF multiply branchless. Release disassembly confirms the public loop
       index is the only table address; AES/GCM vectors and the QEMU AES gate pass.
+
+- [x] Follow-up independent crypto review after the stabilization changes:
+      no Critical/High; strict AlgorithmIdentifier parameters (PSS signature OIDs
+      again unsupported), TLSPlaintext post-decrypt cap, exact Certificate
+      framing, and exact OCSP serial comparison fixed. See
+      docs/CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md; 275 host tests.

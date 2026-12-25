@@ -98,13 +98,15 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   exponent bounds, ECDSA canonical DER and prior strict TLS length fixes hold.
 - Integration review found no transcript-binding, Finished/CertificateVerify
   ordering, downgrade, key-schedule, chain-order, expiry or name-check defect.
-- Host suite after the review follow-ups: 272 tests. Full QEMU gate: 162 ok
+- Host suite after the review follow-ups: 275 tests. Full QEMU gate: 162 ok
   lines, 0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
 
 ## Limits
 
 No formal verification, no remote timing exploit, no hardware fault injection.
-The AES table finding and the remaining length-bound findings above are not
-claimed fixed; the secret-lifecycle follow-up has its own fixed/residual record. This review is not a substitute for an external human audit
-and does not change the documented hardware-security limits (no secure boot,
-SMMU, hardware attestation, RTC or physical full-RAM/power-cut oracle).
+All findings except the separately documented secret-stack residual are
+addressed by the follow-up fixes; see
+[CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md](CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md). This
+review is not a substitute for an external human audit and does not change the
+documented hardware-security limits (no secure boot, SMMU, hardware attestation,
+RTC or physical full-RAM/power-cut oracle).

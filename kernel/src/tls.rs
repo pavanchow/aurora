@@ -507,7 +507,11 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
         return None;
     }
     let content_type = record[5 + end - 1];
-    Some((content_type, end - 1))
+    let plaintext_len = end - 1;
+    if plaintext_len > MAX_PLAINTEXT_LEN {
+        return None;
+    }
+    Some((content_type, plaintext_len))
 }
 
 // --- CertificateVerify signed content (RFC 8446 4.4.3) -----------------------
@@ -1174,6 +1178,27 @@ mod tests {
             assert_eq!(wk.seq, 1);
             assert_eq!(rk.seq, 1);
         }
+    }
+
+    #[test]
+    fn oversized_inner_plaintext_is_rejected_after_decryption() {
+        let secret = arr32("b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38");
+        let mut keys = TrafficKeys::from_secret(&secret, TLS_CHACHA20_POLY1305_SHA256);
+        let inner_len = (1 << 14) + 2; // max TLSPlaintext + one content-type byte
+        let cipher_len = inner_len + crypto::TAG_LEN;
+        let mut rec = [0u8; 5 + (1 << 14) + 2 + crypto::TAG_LEN];
+        rec[0] = CT_APPLICATION_DATA;
+        rec[1..3].copy_from_slice(&LEGACY_VERSION.to_be_bytes());
+        rec[3..5].copy_from_slice(&(cipher_len as u16).to_be_bytes());
+        for b in rec[5..5 + inner_len - 1].iter_mut() {
+            *b = b'A';
+        }
+        rec[5 + inner_len - 1] = CT_APPLICATION_DATA;
+        let nonce = keys.nonce();
+        let (header, rest) = rec.split_at_mut(5);
+        let tag = crypto::aead_seal(&keys.key, &nonce, header, &mut rest[..inner_len]).unwrap();
+        rest[inner_len..cipher_len].copy_from_slice(&tag);
+        assert!(open_record(&mut keys, &mut rec[..5 + cipher_len]).is_none());
     }
 
     #[test]

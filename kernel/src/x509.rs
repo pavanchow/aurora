@@ -979,22 +979,26 @@ fn parse_spki_alg(alg_body: &[u8]) -> SpkiAlg {
 }
 
 pub(crate) fn parse_alg_oid_sig(alg_body: &[u8]) -> SigAlg {
-    match read_tlv(alg_body) {
-        Some((t, oid, _)) if t == TAG_OID => {
-            if oid == OID_ED25519 {
-                SigAlg::Ed25519
-            } else if oid == OID_ECDSA_SHA256 {
-                SigAlg::EcdsaP256Sha256
-            } else if oid == OID_ECDSA_SHA384 {
-                SigAlg::EcdsaP384Sha384
-            } else if oid == OID_SHA256_RSA {
-                SigAlg::RsaPkcs1Sha256
-            } else if oid == OID_RSA_PSS {
-                SigAlg::RsaPssSha256
-            } else {
-                SigAlg::Other
-            }
-        }
+    let Some((tag, oid, used)) = read_tlv(alg_body) else {
+        return SigAlg::Other;
+    };
+    if tag != TAG_OID {
+        return SigAlg::Other;
+    }
+    let params = alg_body.get(used..).unwrap_or(&[]);
+    let null = params == [0x05, 0x00];
+    match oid {
+        // RFC 8410 / RFC 5758: Ed25519 and ECDSA signatures have no parameters.
+        x if x == OID_ED25519 && params.is_empty() => SigAlg::Ed25519,
+        x if x == OID_ECDSA_SHA256 && params.is_empty() => SigAlg::EcdsaP256Sha256,
+        x if x == OID_ECDSA_SHA384 && params.is_empty() => SigAlg::EcdsaP384Sha384,
+        // RFC 4055: RSA PKCS#1 v1.5 SHA-256 normally carries NULL; accept the
+        // common parameter-less form but no other AlgorithmIdentifier shape.
+        x if x == OID_SHA256_RSA && (params.is_empty() || null) => SigAlg::RsaPkcs1Sha256,
+        // RSA-PSS needs strict RSASSA-PSS parameter validation (hash, MGF1,
+        // salt length, trailer) before this profile should accept it. Until then
+        // it stays unsupported even though SHA-256 PSS primitives exist.
+        x if x == OID_RSA_PSS => SigAlg::Other,
         _ => SigAlg::Other,
     }
 }
@@ -1086,6 +1090,13 @@ mod tests {
 
     const LEAF: &[u8] = include_bytes!("../../logic/testdata/leaf.der");
     const INT: &[u8] = include_bytes!("../../logic/testdata/int.der");
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
 
     fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
         let mut out = vec![tag];
@@ -1245,6 +1256,31 @@ mod tests {
     fn cn_fallback_is_gone_for_a_sanless_cert() {
         let int = parse_certificate(INT).unwrap();
         assert!(!int.matches_dns("Aurora Test Intermediate CA"));
+    }
+
+    #[test]
+    fn signature_algorithm_parameters_are_strict() {
+        let ecdsa = hex("06082a8648ce3d040302");
+        assert_eq!(parse_alg_oid_sig(&ecdsa), SigAlg::EcdsaP256Sha256);
+        assert_eq!(parse_alg_oid_sig(&hex("06082a8648ce3d0403020500")), SigAlg::Other);
+        assert_eq!(
+            parse_alg_oid_sig(&hex("06082a8648ce3d0403023003020105")),
+            SigAlg::Other
+        );
+        let ed = hex("06032b6570");
+        assert_eq!(parse_alg_oid_sig(&ed), SigAlg::Ed25519);
+        assert_eq!(parse_alg_oid_sig(&hex("06032b65700500")), SigAlg::Other);
+        let rsa = hex("06092a864886f70d01010b");
+        assert_eq!(parse_alg_oid_sig(&rsa), SigAlg::RsaPkcs1Sha256);
+        assert_eq!(parse_alg_oid_sig(&hex("06092a864886f70d01010b0500")), SigAlg::RsaPkcs1Sha256);
+        assert_eq!(
+            parse_alg_oid_sig(&hex("06092a864886f70d01010b3003020105")),
+            SigAlg::Other
+        );
+        assert_eq!(
+            parse_alg_oid_sig(&hex("06092a864886f70d01010a3026020100")),
+            SigAlg::Other
+        );
     }
 
     #[test]

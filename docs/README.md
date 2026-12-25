@@ -17,6 +17,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | [v0.4.0 security review](SECURITY-REVIEW-v0.4.md) | independent PhD-level review and resolution |
 | [v0.4.1 follow-up audit](SECURITY-REVIEW-v0.4.1.md) | source-level review of the nine requested areas, fixed findings and residual risk |
 | [v0.4.4 cryptographic review](CRYPTO-REVIEW-v0.4.4.md) | three independent read-only crypto implementation reviews, fixes and residual risk |
+| [Crypto follow-up review](CRYPTO-REVIEW-FOLLOWUP-v0.4.4.md) | second pass over OCSP/nameConstraints and the crypto guards |
 | [Secret-lifecycle follow-up](SECRET-LIFECYCLE-REVIEW-v0.4.4.md) | temporary-buffer zeroization fixes and remaining stack/state limits |
 | [Code scanning triage](CODE-SCANNING.md) | 23 CodeQL findings reviewed and dismissed |
 | [Physical memory](PHYSICAL-MEMORY.md) | QEMU full-RAM canary test and its limits |
