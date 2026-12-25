@@ -51,6 +51,11 @@ inhibitAnyPolicy, EKU, missing keyCertSign or unknown critical extensions, and
 permits certificatePolicies only when it is solely anyPolicy. The pinned bundle
 still has 112 anchors with the same single EC skip.
 
+AES-GCM timing fix: replace secret-indexed S-box lookup with a volatile
+full-table scan and arithmetic mask, and make xtime, GHASH multiply and S-box GF
+multiply branchless. Release disassembly confirms the S-box address uses only
+the public loop index. 265 host tests.
+
 ## [0.4.4] - 2026-12-24
 
 Security stabilization and hardware evidence. - Enforce trust-anchor `pathLenConstraint` from the pinned Mozilla CA bundle:

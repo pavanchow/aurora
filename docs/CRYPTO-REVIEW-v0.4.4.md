@@ -70,13 +70,16 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
     policyConstraints, policyMappings, inhibitAnyPolicy, EKU, or an unknown
     critical extension. The pinned bundle still yields the same 112 anchors with
     the same one EC skip; OpenSSL-backed generator policy tests run in CI.
+13. **Low: AES-GCM used a secret-indexed S-box table and data-dependent
+    arithmetic.** The S-box now reads all 256 public entries with volatile loads
+    and selects by an arithmetic mask; `xtime`, GHASH multiplication and the
+    S-box GF multiply are branchless. The release aarch64 disassembly of the
+    scan uses only the public loop index for the table address and branches only
+    on the public loop bound. AES/GCM vectors and the AES TLS gate still pass;
+    the scan is deliberately slower but removes the data-dependent lookup.
 
 ## Open findings
 
-- **Low: AES-GCM S-box is a data-dependent table.** The AES-gcm path is
-  selectable by a server. A cache/timing observer could in principle learn state
-  bytes; no exploit was demonstrated. A constant-time implementation
-  (AES/PMULL or bitslicing) or withdrawing AES-GCM would close it.
 - **Low: transient secret copies outside the netbuf wipe claim.** A follow-up
   pass wraps the identified HTTPS handshake copies in zeroizing guards, clears
   primitive keystream/tag-key/HMAC pad temporaries, and prevents hidden-input
@@ -95,7 +98,7 @@ Low hardening findings was fixed; remaining Low and Info items are listed below.
   exponent bounds, ECDSA canonical DER and prior strict TLS length fixes hold.
 - Integration review found no transcript-binding, Finished/CertificateVerify
   ordering, downgrade, key-schedule, chain-order, expiry or name-check defect.
-- Host suite after the bounds follow-up: 264 tests. Full QEMU gate: 158 ok
+- Host suite after the review follow-ups: 265 tests. Full QEMU gate: 158 ok
   lines, 0 MISS/0 BAD. Clippy passes on host and test-anchor kernel builds.
 
 ## Limits
