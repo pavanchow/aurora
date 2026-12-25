@@ -191,11 +191,14 @@ fn run_raspi4_selftest() -> ! {
         "compute 40 + 2",
         "vault put r4-key raspi4-smoke-secret",
         "vault get r4-key",
-        "wipe",
-        "uptime",
     ] {
         shell::exec(line);
     }
+    // The interactive `wipe` command now restarts the shell on a dedicated
+    // stack (and blocks on UART). The headless selftest must stay noninteractive,
+    // so use the returning wipe entry directly for this internal step.
+    crate::wipe::wipe_and_report();
+    let _ = shell::exec("uptime");
     let _ = shell::exec("exit");
     syscall::sys_exit(0);
 }

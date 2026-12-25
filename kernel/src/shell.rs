@@ -314,12 +314,13 @@ pub fn exec(line: &str) -> bool {
                 Some(n) if n >= 4 => {
                     let r = crate::amnesia::scan_all(&needle[..n]);
                     println!(
-                        "[residue] vault={} frames={} netbuf={} heap={} stack={} estack={} task_stacks={} history={} total={}",
+                        "[residue] vault={} frames={} netbuf={} heap={} stack={} wipe_stack={} estack={} task_stacks={} history={} total={}",
                         r.vault,
                         r.frames,
                         r.netbuf,
                         r.heap,
                         r.stack,
+                        r.wipe_stack,
                         r.estack,
                         r.task_stacks,
                         r.history,
@@ -427,6 +428,24 @@ pub fn run() -> ! {
         // not be freed into the fresh allocator after that reset.
         if wipe::generation() != generation {
             core::mem::forget(line);
+            // The wipe scrubbed the free stack below its own SP. Returning to
+            // this loop exposed the now-dead caller frames; scrub that free
+            // region too before more commands allocate there.
+            let sp = crate::wipe::current_sp();
+            let (sb, st) = crate::mem::stack_region_range();
+            let (ws, wt) = crate::wipe::shell_wipe_stack_range();
+            let base = if sp > sb && sp <= st {
+                Some(sb)
+            } else if sp > ws && sp <= wt {
+                Some(ws)
+            } else {
+                None
+            };
+            if let Some(base) = base {
+                let daif = crate::exceptions::save_disable_irqs();
+                unsafe { crate::wipe::scrub_stack_range_leaf(base, sp) };
+                crate::exceptions::restore_irqs(daif);
+            }
         }
         if !keep_running {
             syscall::sys_exit(0);

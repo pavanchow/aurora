@@ -555,6 +555,15 @@ shell_script() {
     printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
     printf 'wipe\n'
     printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
+    # Dedicated-stack regression: the shell is now running on the dedicated wipe
+    # stack. Leave a distinctive DNS name in a query buffer there, then an
+    # active-session `session start` drives the internal wipe path. It must scrub
+    # the dedicated stack's free region too.
+    printf 'session start\n'
+    printf 'cap net\n'
+    printf 'resolve Zx9Q-WIPE-STACK-RESIDUE-SECRET.invalid\n'
+    printf 'session start\n'
+    printf 'residue 574950452d535441434b2d52455349445545\n'
     printf 'session start\n'
     printf 'compute 11 + 33\n'
     # Host-scoped network capability: no broad CAP_NET in this fresh session.
@@ -654,6 +663,15 @@ if awk '
     green "  ok   shell wipe residue: typed secret present before, zero everywhere after"
 else
     red "  MISS shell wipe residue: expected history present before and total=0 after"
+    FAIL=1
+fi
+if awk '
+    /^\[residue\]/ { n++; if (n == 3 && $0 ~ /total=0([^0-9]|$)/) ok=1 }
+    END { exit !ok }
+' "$OUT"; then
+    green "  ok   dedicated stack internal wipe residue zero"
+else
+    red "  MISS dedicated stack internal wipe residue not zero"
     FAIL=1
 fi
 require "shell alive after full wipe" "-> 44"

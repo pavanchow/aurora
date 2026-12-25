@@ -139,9 +139,31 @@ shell_wipe_clear_regs:
 "#
 );
 
+core::arch::global_asm!(
+    r#"
+.global scrub_stack_range_leaf
+scrub_stack_range_leaf:
+    // x0 = inclusive low, x1 = exclusive high; no stack use before ret.
+    cmp     x0, x1
+    b.hs    2f
+1:
+    stp     xzr, xzr, [x0], #16
+    cmp     x0, x1
+    b.lo    1b
+2:
+    ret
+"#
+);
+
 extern "C" {
     fn shell_wipe_switch(daif: u64) -> !;
     fn shell_wipe_clear_regs(daif: u64) -> !;
+    pub fn scrub_stack_range_leaf(start: usize, end: usize);
+}
+
+#[inline(always)]
+pub fn current_sp() -> usize {
+    sp_now()
 }
 
 pub fn shell_wipe_restart(daif: u64) -> ! {
@@ -300,19 +322,31 @@ fn wipe_inner() -> WipeReport {
     // stack use is never overwritten mid-flight. The wrapper scrubs
     // [se, caller SP) after return, closing this guard band plus the wipe frame.
     let (sb, st) = mem::stack_region_range();
+    let (ws, wt) = shell_wipe_stack_range();
     let sp = sp_now();
-    // When the wipe runs on the main kernel stack, scrub the free part below the
-    // live frames. When it runs from a fault on the dedicated exception stack, the
-    // whole main stack is free (nothing is running on it), so scrub it entirely,
-    // which also covers anything an overflow scribbled near the bottom.
-    let se = if sp > sb && sp <= st {
+    // Scrub the free part below the current live stack. The other two stacks are
+    // inactive and are scrubbed in full. After a shell wipe moves the shell to
+    // the dedicated stack, a later `session start` or `netamnesia` wipe runs
+    // there, so the dedicated stack must get the same below-SP treatment.
+    let on_main = sp > sb && sp <= st;
+    let on_wipe = sp > ws && sp <= wt;
+    let main_end = if on_main {
         (sp.saturating_sub(WIPE_STACK_GUARD)) & !0xF
     } else {
         st
     };
-    let stack_bytes = se.saturating_sub(sb);
+    let wipe_end = if on_wipe {
+        (sp.saturating_sub(WIPE_STACK_GUARD)) & !0xF
+    } else {
+        wt
+    };
+    let stack_bytes = main_end.saturating_sub(sb);
     if stack_bytes > 0 {
-        scrub(sb, se);
+        scrub(sb, main_end);
+    }
+    let wipe_stack_bytes = wipe_end.saturating_sub(ws);
+    if wipe_stack_bytes > 0 {
+        scrub(ws, wipe_end);
     }
     // Per-task kernel stacks hold saved EL0 trap frames and syscall frames.
     let task_stack_bytes = sched::scrub_task_stacks(sp);
@@ -349,7 +383,10 @@ fn wipe_inner() -> WipeReport {
     clean_invalidate(ns, ne);
     clean_invalidate(hs, he);
     if stack_bytes > 0 {
-        clean_invalidate(sb, se);
+        clean_invalidate(sb, main_end);
+    }
+    if wipe_stack_bytes > 0 {
+        clean_invalidate(ws, wipe_end);
     }
     if task_stack_bytes > 0 {
         clean_invalidate(ts, te);
@@ -384,6 +421,7 @@ fn wipe_inner() -> WipeReport {
         + (ne - ns)
         + (he - hs)
         + stack_bytes
+        + wipe_stack_bytes
         + task_stack_bytes
         + estack_bytes;
     let report = WipeReport {

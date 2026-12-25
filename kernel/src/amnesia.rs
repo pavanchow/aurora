@@ -55,6 +55,7 @@ pub struct Residue {
     pub netbuf: u64,
     pub heap: u64,
     pub stack: u64,
+    pub wipe_stack: u64,
     pub estack: u64,
     pub task_stacks: u64,
     pub history: u64,
@@ -67,6 +68,7 @@ impl Residue {
             + self.netbuf
             + self.heap
             + self.stack
+            + self.wipe_stack
             + self.estack
             + self.task_stacks
             + self.history
@@ -94,14 +96,15 @@ pub fn scan_all(needle: &[u8]) -> Residue {
             end
         }
     };
-    let stack = scan(sb, active_end(sb, st), needle)
-        + scan(ws, active_end(ws, wt), needle);
+    let stack = scan(sb, active_end(sb, st), needle);
+    let wipe_stack = scan(ws, active_end(ws, wt), needle);
     Residue {
         vault: scan(vs, ve, needle),
         frames: scan(fs, fe, needle),
         netbuf: scan(ns, ne, needle),
         heap: scan(hs, he, needle),
         stack,
+        wipe_stack,
         estack: scan(es, active_end(es, ee), needle),
         task_stacks: scan(ts, te, needle),
         history: shell::history_count(needle),
