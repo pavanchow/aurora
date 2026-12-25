@@ -975,9 +975,7 @@ fn tcp_close(t: &mut Tcp, budget: &mut proto::RecvBudget) {
 
 // --- HTTP/1.1 client ---------------------------------------------------------
 
-/// Perform an HTTP/1.1 GET. The full response (status line, headers, body) is
-/// assembled into the netbuf `body` region. Returns `(status, body_offset,
-/// total_len)` where the body is `body[body_offset..total_len]`.
+/// Perform an HTTP/1.1 GET (wrapper over `http_request`).
 fn http_get(
     dst_ip: [u8; 4],
     dst_mac: [u8; 6],
@@ -985,6 +983,23 @@ fn http_get(
     host: &str,
     path: &str,
     header: Option<&[u8]>,
+) -> Option<(u16, usize, usize)> {
+    http_request(dst_ip, dst_mac, port, host, path, header, "GET", None)
+}
+
+/// Perform an HTTP/1.1 request with a fixed method and optional bounded body.
+/// The full response (status line, headers, body) is assembled into the netbuf
+/// `body` region. Returns `(status, body_offset, total_len)`.
+#[allow(clippy::too_many_arguments)]
+fn http_request(
+    dst_ip: [u8; 4],
+    dst_mac: [u8; 6],
+    port: u16,
+    host: &str,
+    path: &str,
+    header: Option<&[u8]>,
+    method: &str,
+    body: Option<&[u8]>,
 ) -> Option<(u16, usize, usize)> {
     // One absolute budget covers the whole operation: connect, receive, close.
     let mut budget = new_recv_budget();
@@ -994,7 +1009,8 @@ fn http_get(
     // whole body then FINs, which is our clean end-of-body signal.
     let mut req = [0u8; 512];
     let mut w = http::ReqWriter::new(&mut req);
-    w.put(b"GET ");
+    w.put(method.as_bytes());
+    w.put(b" ");
     w.put(path.as_bytes());
     w.put(b" HTTP/1.1\r\nHost: ");
     w.put(host.as_bytes());
@@ -1005,7 +1021,15 @@ fn http_get(
             w.put(b"\r\n");
         }
     }
+    if let Some(b) = body {
+        w.put(b"Content-Type: text/plain; charset=utf-8\r\nContent-Length: ");
+        put_decimal(&mut w, b.len());
+        w.put(b"\r\n");
+    }
     w.put(b"\r\n");
+    if let Some(b) = body {
+        w.put(b);
+    }
     if w.overflowed() {
         return None;
     }
@@ -1535,6 +1559,21 @@ fn https_get(
     policy: TlsPolicy,
     header: Option<&[u8]>,
 ) -> Option<(u16, usize, usize)> {
+    https_request(dst_ip, dst_mac, port, host, path, policy, header, "GET", None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn https_request(
+    dst_ip: [u8; 4],
+    dst_mac: [u8; 6],
+    port: u16,
+    host: &str,
+    path: &str,
+    policy: TlsPolicy,
+    header: Option<&[u8]>,
+    method: &str,
+    body: Option<&[u8]>,
+) -> Option<(u16, usize, usize)> {
     let insecure = policy.insecure;
     // Fresh ephemeral key material, all resident in the wiped netbuf session.
     let fallback_before = entropy::fallback_count();
@@ -1733,7 +1772,8 @@ fn https_get(
     }
     let mut req = [0u8; 512];
     let mut w = http::ReqWriter::new(&mut req);
-    w.put(b"GET ");
+    w.put(method.as_bytes());
+    w.put(b" ");
     w.put(path.as_bytes());
     w.put(b" HTTP/1.1\r\nHost: ");
     w.put(host.as_bytes());
@@ -1744,7 +1784,15 @@ fn https_get(
             w.put(b"\r\n");
         }
     }
+    if let Some(b) = body {
+        w.put(b"Content-Type: text/plain; charset=utf-8\r\nContent-Length: ");
+        put_decimal(&mut w, b.len());
+        w.put(b"\r\n");
+    }
     w.put(b"\r\n");
+    if let Some(b) = body {
+        w.put(b);
+    }
     if w.overflowed() {
         return None;
     }
@@ -1954,6 +2002,102 @@ fn scan_netbuf(needle: &[u8]) -> u64 {
         p += 1;
     }
     count
+}
+
+fn put_decimal(w: &mut http::ReqWriter<'_>, n: usize) {
+    let mut digits = [0u8; 20];
+    let mut v = n;
+    let mut i = digits.len();
+    if v == 0 {
+        i -= 1;
+        digits[i] = b'0';
+    } else {
+        while v > 0 {
+            i -= 1;
+            digits[i] = b'0' + (v % 10) as u8;
+            v /= 10;
+        }
+    }
+    w.put(&digits[i..]);
+}
+
+const MAX_POST_BODY: usize = 128;
+
+/// `post <url> <body>`: one HTTP/1.1 POST with a bounded plain-text body.
+pub fn shell_post(args: &str) {
+    let args = args.trim();
+    let (url, body) = match args.split_once(char::is_whitespace) {
+        Some((u, b)) => (u, b.trim_start()),
+        None => {
+            println!("usage: post <http(s)-url> <body>");
+            return;
+        }
+    };
+    if body.is_empty() {
+        println!("[post] empty body (usage: post <url> <body>)");
+        return;
+    }
+    if body.len() > MAX_POST_BODY {
+        println!("[post] body too large (max {} bytes)", MAX_POST_BODY);
+        return;
+    }
+    let (is_tls, host, port, path) = match parse_url_scheme(url) {
+        Some(x) => x,
+        None => {
+            println!("[post] bad url (expected http(s)://host[:port]/path)");
+            return;
+        }
+    };
+    if !crate::session::net_allowed(host, port) {
+        println!("[net] denied: no network capability for {}:{} (try 'cap net host {})", host, port, host);
+        return;
+    }
+    if !init() {
+        println!("[net] device unavailable");
+        return;
+    }
+    let scheme = if is_tls { "https" } else { "http" };
+    print!("[post] POST {}://{}:{}{} -> resolving {} ... ", scheme, host, port, path, host);
+    let ip = match resolve_host(host) {
+        Some(ip) => {
+            print_ip(ip);
+            println!();
+            ip
+        }
+        None => {
+            println!("FAILED (dns)");
+            return;
+        }
+    };
+    let mac = match next_hop_mac(ip) {
+        Some(m) => m,
+        None => {
+            println!("[post] ARP failed for next hop");
+            return;
+        }
+    };
+    let result = if is_tls {
+        https_request(
+            ip, mac, port, host, path, TlsPolicy::default(), None, "POST", Some(body.as_bytes()),
+        )
+    } else {
+        http_request(ip, mac, port, host, path, None, "POST", Some(body.as_bytes()))
+    };
+    match result {
+        Some((status, body_off, total)) => {
+            if is_tls {
+                print_tls_info();
+            }
+            let body_len = total.saturating_sub(body_off);
+            println!("[post] HTTP status: {}, body {} bytes", status, body_len);
+            let show = core::cmp::min(body_len, 1024);
+            let response = unsafe { &(&(*nb()).body)[body_off..body_off + show] };
+            print!("[post] body: ");
+            print_untrusted(response);
+            println!();
+        }
+        None => println!("[post] request failed (no response / TLS or HTTP error)"),
+    }
 }
 
 /// `fetch [-k] <url>`: resolve, connect, GET, and print the status and body. An

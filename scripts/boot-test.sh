@@ -355,6 +355,8 @@ shell_script() {
     printf 'fetch http://10.0.2.2:%s/collatz.txt\n' "$HTTP_PORT"
     # HTTP/1.1 response encoded with Transfer-Encoding: chunked and a trailer.
     printf 'fetch http://10.0.2.2:%s/chunked\n' "$CHUNKED_PORT"
+    # One bounded POST; the echo server checks method, Content-Type and length.
+    printf 'post http://10.0.2.2:%s/post AURORA-POST-BODY-Zx9Q\n' "$CHUNKED_PORT"
     printf 'fetch -L http://10.0.2.2:%s/start\n' "$REDIRECT_PORT"
     printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
     printf 'fetch -L http://10.0.2.2:%s/loop\n' "$REDIRECT_PORT"
@@ -790,6 +792,7 @@ require "ICMP echo round trip"     "round trip complete: sent a task and receive
 require "HTTP GET status 200"      "HTTP status: 200"
 require "fetch returned payload"   "$PAYLOAD"
 require "HTTP/1.1 chunked body decoded" "CHUNKED-OK-Zx9Q"
+require "HTTP/1.1 POST bounded body" "POST-OK-Zx9Q"
 require "fetch -L relative redirects"       "REDIRECT-OK-Zx9Q"
 require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 redirects)"
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is

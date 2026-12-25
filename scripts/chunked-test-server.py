@@ -18,6 +18,39 @@ for _ in range(8):
             if not chunk:
                 break
             data += chunk
+        if data.startswith(b"POST "):
+            head, sep, body = data.partition(b"\r\n\r\n")
+            if not sep:
+                c.close()
+                continue
+            content_len = 0
+            ctype = b""
+            for h in head.split(b"\r\n")[1:]:
+                k, _, v = h.partition(b":")
+                if k.lower() == b"content-length":
+                    content_len = int(v.strip())
+                elif k.lower() == b"content-type":
+                    ctype = v.strip()
+            while len(body) < content_len:
+                chunk = c.recv(4096)
+                if not chunk:
+                    break
+                body += chunk
+            first = data.split(b"\r\n", 1)[0]
+            ok = (
+                first == b"POST /post HTTP/1.1"
+                and body == b"AURORA-POST-BODY-Zx9Q"
+                and ctype == b"text/plain; charset=utf-8"
+                and content_len == len(body)
+            )
+            marker = b"POST-OK-Zx9Q\n" if ok else b"POST-BAD-Zx9Q\n"
+            wire = (
+                b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s"
+                % (len(marker), marker)
+            )
+            c.sendall(wire)
+            c.close()
+            continue
         body = b"CHUNKED-OK-Zx9Q\n"
         # Deliberately split the data across several chunks including an extension.
         chunks = [body[:6], body[6:12], body[12:]]

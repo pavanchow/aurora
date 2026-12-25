@@ -61,6 +61,11 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+29.6 partial: `post <url> <body>` adds an HTTP/1.1 POST path with a bounded
+128-byte plain-text body and fixed Content-Type/Content-Length; QEMU echo server
+verifies method, headers and body. Other methods and header policy remain.
+180 deterministic QEMU gates.
+
 29.5: virtio-console control device with framed HELLO/CHALLENGE, replay
 rejection and bounded responses; separate QEMU chardev gate passes. 179
 deterministic QEMU gates.
@@ -71,7 +76,7 @@ objects. Host tests cover both. 280 host tests.
 
 29.4: added a QEMU bundle-replay boundary gate (8 accepted, ninth rejected as
 table-full, wipe clears, first accepted again) and closed the remaining policy
-test evidence. 279 host tests; 179 deterministic QEMU gates.
+test evidence. 279 host tests; 180 deterministic QEMU gates.
 
 29.3: vault secret-use grants accept an optional maximum total HTTP response byte
 cap; fetch-with refuses to return a response above the cap (QEMU-gated at 1 byte).
