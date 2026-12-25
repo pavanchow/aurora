@@ -1,0 +1,49 @@
+# Follow-up queue 29.1–29.19
+
+These are the remaining unchecked items from the hardening plan after round 30,
+numbered in execution order. Each is closed only when its own verification is
+reproducible.
+
+- [x] **29.1 Complete declared-RAM assertion.** The external QMP oracle
+  `scripts/physical-memory-test.py` dumps the whole declared 512 MiB QEMU RAM
+  range with `pmemsave` and asserts a fresh runtime canary is present before the
+  wipe and absent afterwards. It runs in CI. Fresh check:
+  `pre-wipe occurrences: 3`, `post-wipe occurrences: 0`, `PASS`. This is a
+  QEMU-only oracle; the in-kernel `residue` scan remains region-based by design.
+- [ ] **29.2 Remaining live stack, dedicated wipe stack, CPU registers/caches on
+  real hardware. Partial:** shell `wipe` switches to a clean 1 MiB dedicated
+  stack, zeroes it, scrubs the old main stack completely, clears general
+  registers and restarts `shell::run` there; boot-gated. Later internal wipes
+  scrub the dedicated stack's free region, and the shell loop scrubs the now-dead
+  caller stack below SP after a wipe returns; a residue gate covers this.
+  Non-shell wipe callers, FP/SIMD state and hardware caches remain.
+- [ ] **29.3 Per-grant method/header-operation/byte-quota policy.** Host-scoped
+  network grants and exact-path vault secret-use grants exist; operation-level
+  method, header, and response-byte limits need to be designed and enforced.
+- [ ] **29.4 Remaining method/header/byte-quota and replay cases.** Add the
+  missing unit/QEMU evidence for the request policy and replay boundaries.
+- [ ] **29.5 Virtio-console framed control driver.** Framed HELLO/CHALLENGE,
+  per-session nonce freshness, and bounded output on a dedicated control device.
+- [ ] **29.6 POST/other methods, request bodies, and broader request-header
+  policy.** The request builder is currently GET-only.
+- [ ] **29.7 Multiple connections or nonblocking socket state,
+  retransmission/RTO, receive-window handling and congestion control.**
+- [ ] **29.8 P-384 ECDHE key exchange.** Withdrawn after the variable-time
+  scalar review; requires a reviewed constant-time replacement.
+- [ ] **29.9 Further cipher suites and key-exchange groups.**
+- [ ] **29.10 Post-quantum hybrid KEX (e.g. X25519MLKEM768).**
+- [ ] **29.11 Secure boot chain on a named board.**
+- [ ] **29.12 Disable or IOMMU-confine DMA for every device before secrets.**
+- [ ] **29.13 Memory encryption/confidential-compute boundary (e.g. Arm CCA).**
+- [ ] **29.14 Hardware-root attestation.** Emit only with a real hardware root
+  of trust.
+- [ ] **29.15 Real-board bring-up:** RTC/time, network, and real-board selftest
+  on a named platform.
+- [ ] **29.16 SMP:** secondary cores, per-CPU locks, TLB shootdown, and claims
+  only after real-board verification.
+- [ ] **29.17 Optional zeroizing GC:** zero Kindling values at drop with owner
+  tracking.
+- [ ] **29.18 Extend real-board acceptance** to RTC, network, SMP and independent
+  verification.
+- [ ] **29.19 Immediate post-wipe physical oracle and physical power-cut
+  acceptance test.**

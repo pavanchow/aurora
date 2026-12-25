@@ -61,6 +61,18 @@ verification against the fixed issuer/leaf fixtures, TLS Certificate message
 staple handling, and the OCSP extension. The x509 target now also drives
 nameConstraints value/matching. 60 s OCSP and 30 s x509 local runs passed.
 
+29.2 partial: shell `wipe` now switches to a 1 MiB zeroed dedicated stack,
+scrubs the old main stack completely, clears general registers and restarts the
+shell there; boot-gated. A later internal wipe now also scrubs the dedicated
+stack's free region, and after the shell loop resumes it scrubs the now-dead
+caller stack below SP; a residue gate covers a session-start wipe after a shell
+wipe. The raspi4 selftest uses the returning internal wipe path. Other non-shell
+wipe callers, FP/SIMD register state and hardware caches remain.
+
+Follow-up 29.1: the full declared-RAM assertion is closed on the existing QMP
+oracle (fresh 512 MiB dump, pre=3 post=0, CI-gated); the numbered queue
+29.1–29.19 is in docs/ROADMAP-29.md.
+
 Vault secret-use grants can be restricted to an exact URL path with
 `vault grant <key> <host[:port]> [path]`; wrong-path `fetch-with` is denied
 before any connection, while omitted path keeps any-path behavior.

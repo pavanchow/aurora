@@ -254,6 +254,7 @@ pub fn sys_gettime() -> u64 {
     ret
 }
 
+#[allow(dead_code)]
 pub fn sys_wipe() -> usize {
     let ret: usize;
     unsafe {

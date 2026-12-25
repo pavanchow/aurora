@@ -37,6 +37,160 @@ static WIPE_SAVED_DAIF: AtomicU64 = AtomicU64::new(0);
 
 const WIPE_STACK_GUARD: usize = 256;
 
+/// Shell-initiated wipes switch to this stack, zero it, wipe the old main
+/// stack completely, and restart the shell here. It lives in .bss, outside all
+/// wipe-managed regions, and is never used by the normal return path.
+const SHELL_WIPE_STACK_SIZE: usize = 1_048_576;
+
+extern "C" {
+    static __wipe_stack_bottom: u8;
+    static __wipe_stack_top: u8;
+    static __wipe_guard_start: u8;
+}
+
+pub fn shell_wipe_stack_range() -> (usize, usize) {
+    (
+        core::ptr::addr_of!(__wipe_stack_bottom) as usize,
+        core::ptr::addr_of!(__wipe_stack_top) as usize,
+    )
+}
+
+pub fn shell_wipe_guard_page() -> usize {
+    core::ptr::addr_of!(__wipe_guard_start) as usize
+}
+
+core::arch::global_asm!(
+    r#"
+.global shell_wipe_switch
+shell_wipe_switch:
+    // x0 = saved DAIF (IRQs are already masked).
+    ldr     x9, =__wipe_stack_bottom
+    ldr     x10, =__wipe_stack_top
+    mov     sp, x10
+    mov     x11, x9
+1:
+    stp     xzr, xzr, [x11], #16
+    cmp     x11, x10
+    b.lo    1b
+    // The old stack is abandoned. Clear all general registers except x0 (DAIF).
+    mov     x1, xzr
+    mov     x2, xzr
+    mov     x3, xzr
+    mov     x4, xzr
+    mov     x5, xzr
+    mov     x6, xzr
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    mov     x10, xzr
+    mov     x11, xzr
+    mov     x12, xzr
+    mov     x13, xzr
+    mov     x14, xzr
+    mov     x15, xzr
+    mov     x16, xzr
+    mov     x17, xzr
+    mov     x18, xzr
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+    mov     x29, xzr
+    mov     x30, xzr
+    bl      shell_wipe_entry
+    b       .
+
+.global shell_wipe_clear_regs
+shell_wipe_clear_regs:
+    // x0 = DAIF to restore after the register clear.
+    mov     x1, xzr
+    mov     x2, xzr
+    mov     x3, xzr
+    mov     x4, xzr
+    mov     x5, xzr
+    mov     x6, xzr
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    mov     x10, xzr
+    mov     x11, xzr
+    mov     x12, xzr
+    mov     x13, xzr
+    mov     x14, xzr
+    mov     x15, xzr
+    mov     x16, xzr
+    mov     x17, xzr
+    mov     x18, xzr
+    mov     x19, xzr
+    mov     x20, xzr
+    mov     x21, xzr
+    mov     x22, xzr
+    mov     x23, xzr
+    mov     x24, xzr
+    mov     x25, xzr
+    mov     x26, xzr
+    mov     x27, xzr
+    mov     x28, xzr
+    mov     x29, xzr
+    mov     x30, xzr
+    bl      shell_wipe_finish
+    b       .
+"#
+);
+
+core::arch::global_asm!(
+    r#"
+.global scrub_stack_range_leaf
+scrub_stack_range_leaf:
+    // x0 = inclusive low, x1 = exclusive high; no stack use before ret.
+    cmp     x0, x1
+    b.hs    2f
+1:
+    stp     xzr, xzr, [x0], #16
+    cmp     x0, x1
+    b.lo    1b
+2:
+    ret
+"#
+);
+
+extern "C" {
+    fn shell_wipe_switch(daif: u64) -> !;
+    fn shell_wipe_clear_regs(daif: u64) -> !;
+    pub fn scrub_stack_range_leaf(start: usize, end: usize);
+}
+
+#[inline(always)]
+pub fn current_sp() -> usize {
+    sp_now()
+}
+
+pub fn shell_wipe_restart(daif: u64) -> ! {
+    unsafe { shell_wipe_switch(daif) }
+}
+
+#[no_mangle]
+extern "C" fn shell_wipe_entry(daif: u64) -> ! {
+    let _ = wipe_and_report();
+    unsafe { shell_wipe_clear_regs(daif) }
+}
+
+#[no_mangle]
+extern "C" fn shell_wipe_finish(daif: u64) -> ! {
+    crate::exceptions::restore_irqs(daif);
+    println!(
+        "[wipe] shell restarted on dedicated wipe stack ({} bytes)",
+        SHELL_WIPE_STACK_SIZE
+    );
+    crate::shell::run()
+}
+
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::SeqCst)
 }
@@ -173,19 +327,31 @@ fn wipe_inner() -> WipeReport {
     // stack use is never overwritten mid-flight. The wrapper scrubs
     // [se, caller SP) after return, closing this guard band plus the wipe frame.
     let (sb, st) = mem::stack_region_range();
+    let (ws, wt) = shell_wipe_stack_range();
     let sp = sp_now();
-    // When the wipe runs on the main kernel stack, scrub the free part below the
-    // live frames. When it runs from a fault on the dedicated exception stack, the
-    // whole main stack is free (nothing is running on it), so scrub it entirely,
-    // which also covers anything an overflow scribbled near the bottom.
-    let se = if sp > sb && sp <= st {
+    // Scrub the free part below the current live stack. The other two stacks are
+    // inactive and are scrubbed in full. After a shell wipe moves the shell to
+    // the dedicated stack, a later `session start` or `netamnesia` wipe runs
+    // there, so the dedicated stack must get the same below-SP treatment.
+    let on_main = sp > sb && sp <= st;
+    let on_wipe = sp > ws && sp <= wt;
+    let main_end = if on_main {
         (sp.saturating_sub(WIPE_STACK_GUARD)) & !0xF
     } else {
         st
     };
-    let stack_bytes = se.saturating_sub(sb);
+    let wipe_end = if on_wipe {
+        (sp.saturating_sub(WIPE_STACK_GUARD)) & !0xF
+    } else {
+        wt
+    };
+    let stack_bytes = main_end.saturating_sub(sb);
     if stack_bytes > 0 {
-        scrub(sb, se);
+        scrub(sb, main_end);
+    }
+    let wipe_stack_bytes = wipe_end.saturating_sub(ws);
+    if wipe_stack_bytes > 0 {
+        scrub(ws, wipe_end);
     }
     // Per-task kernel stacks hold saved EL0 trap frames and syscall frames.
     let task_stack_bytes = sched::scrub_task_stacks(sp);
@@ -222,7 +388,10 @@ fn wipe_inner() -> WipeReport {
     clean_invalidate(ns, ne);
     clean_invalidate(hs, he);
     if stack_bytes > 0 {
-        clean_invalidate(sb, se);
+        clean_invalidate(sb, main_end);
+    }
+    if wipe_stack_bytes > 0 {
+        clean_invalidate(ws, wipe_end);
     }
     if task_stack_bytes > 0 {
         clean_invalidate(ts, te);
@@ -257,6 +426,7 @@ fn wipe_inner() -> WipeReport {
         + (ne - ns)
         + (he - hs)
         + stack_bytes
+        + wipe_stack_bytes
         + task_stack_bytes
         + estack_bytes;
     let report = WipeReport {
@@ -420,10 +590,12 @@ pub fn wipe() -> WipeReport {
     let to = sp_now();
     let (sb, st) = mem::stack_region_range();
     let (es, ee) = mem::estack_region_range();
+    let (ws, wt) = shell_wipe_stack_range();
     let in_main = from >= sb && from < to && to <= st;
     let in_estack = from >= es && from < to && to <= ee;
-    if in_main || in_estack {
-        let base = if in_main { sb } else { es };
+    let in_wipe_stack = from >= ws && from < to && to <= wt;
+    if in_main || in_estack || in_wipe_stack {
+        let base = if in_main { sb } else if in_estack { es } else { ws };
         let low = core::cmp::max(base, from.saturating_sub(WIPE_STACK_GUARD) & !0xF);
         #[cfg(feature = "test-anchors")]
         let before = probe_count(from, to, b"AURORA_WIPE_FRAME_PROBE_7f3a9c");

@@ -24,8 +24,17 @@ both a positive and a negative test.
       true`). This does not cover the small wrapper frame or active callers.
 - [ ] Extend the residue proof to the remaining live stack (a dedicated wipe stack)
       and to CPU registers/caches on real hardware (architecture-specific scrub).
-- [ ] Assert the complete RAM range, not a list of known regions, once page-table
-      ownership is per task and all kernel RAM has a single allocator owner.
+      Software progress: the shell `wipe` command switches to a clean 1 MiB
+      dedicated stack, zeroes it, lets wipe scrub the old main stack completely,
+      clears general registers, and restarts `shell::run` there; boot-gated.
+      Internal wipes scrub the dedicated stack's free region, and the shell loop
+      scrubs the now-dead caller stack below SP after any wipe returns; a residue
+      gate covers a session-start wipe following a shell wipe. Other non-shell
+      wipe callers, FP/SIMD state and hardware caches remain.
+- [x] Assert the complete declared RAM range with the external QMP canary
+      oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
+      runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the
+      in-kernel `residue` scan remains list-based. See docs/ROADMAP-29.md item 29.1.
 
 ## 2. Trust the public web without trusting the test key
 

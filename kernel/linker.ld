@@ -90,6 +90,18 @@ SECTIONS
     . = . + 0x00020000;        /* 128 KiB exception stack */
     __estack_top = .;
 
+    /* Dedicated shell wipe/restart stack, outside .bss and all wiped ranges.
+       The page below it is left unmapped so an overflow faults into the wipe
+       path rather than corrupting adjacent globals. */
+    . = ALIGN(4096);
+    __wipe_guard_start = .;
+    . = . + 0x00001000;        /* 4 KiB dedicated wipe-stack guard (unmapped) */
+    __wipe_guard_end = .;
+    . = ALIGN(4096);
+    __wipe_stack_bottom = .;
+    . = . + 0x00100000;        /* 1 MiB dedicated shell wipe stack */
+    __wipe_stack_top = .;
+
     /* Dedicated EL0 user region, 2 MiB aligned and 2 MiB in size so exactly one
        level-2 entry can be refined into a page table without touching any kernel
        mapping. Page 0 is the user code page, page 1 the user stack. */

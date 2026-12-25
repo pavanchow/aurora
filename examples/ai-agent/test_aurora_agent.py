@@ -57,7 +57,7 @@ WIPE_SAMPLE = (
 )
 
 RESIDUE_SAMPLE = (
-    "[residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 estack=0 "
+    "[residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 wipe_stack=0 estack=0 "
     "task_stacks=0 history=0 total=0\r\n"
 )
 
@@ -98,7 +98,7 @@ class ParserTests(unittest.TestCase):
         self.assertIsNotNone(residue)
         self.assertEqual(residue.total, 0)
         self.assertEqual(sum(residue.regions.values()), 0)
-        self.assertEqual(len(residue.regions), 8)
+        self.assertEqual(len(residue.regions), 9)
         self.assertEqual(aurora.parse_durable_writes(MEM_SAMPLE), 0)
 
     def test_vault_markers(self):

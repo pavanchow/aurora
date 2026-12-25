@@ -555,6 +555,15 @@ shell_script() {
     printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
     printf 'wipe\n'
     printf 'residue 5a7839512d5345435245542d574950452d376633613963\n'
+    # Dedicated-stack regression: the shell is now running on the dedicated wipe
+    # stack. Leave a distinctive DNS name in a query buffer there, then an
+    # active-session `session start` drives the internal wipe path. It must scrub
+    # the dedicated stack's free region too.
+    printf 'session start\n'
+    printf 'cap net\n'
+    printf 'resolve Zx9Q-WIPE-STACK-RESIDUE-SECRET.invalid\n'
+    printf 'session start\n'
+    printf 'residue 574950452d535441434b2d52455349445545\n'
     printf 'session start\n'
     printf 'compute 11 + 33\n'
     # Host-scoped network capability: no broad CAP_NET in this fresh session.
@@ -619,6 +628,7 @@ refute() { # description, pattern
 
 require "boot banner"            "Aurora aarch64 kernel"
 require "MMU enabled"            "MMU enabled"
+require "dedicated wipe guard unmapped" "dedicated wipe guard page is unmapped"
 require "kernel heap allocator"  "[heap]"
 require "physical frame alloc"   "[frames]"
 require "timer IRQ fired"        "[timer]"
@@ -654,6 +664,15 @@ if awk '
     green "  ok   shell wipe residue: typed secret present before, zero everywhere after"
 else
     red "  MISS shell wipe residue: expected history present before and total=0 after"
+    FAIL=1
+fi
+if awk '
+    /^\[residue\]/ { n++; if (n == 3 && $0 ~ /total=0([^0-9]|$)/) ok=1 }
+    END { exit !ok }
+' "$OUT"; then
+    green "  ok   dedicated stack internal wipe residue zero"
+else
+    red "  MISS dedicated stack internal wipe residue not zero"
     FAIL=1
 fi
 require "shell alive after full wipe" "-> 44"
@@ -760,6 +779,7 @@ require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 red
 # Amnesia of fetched network bytes: a fingerprint of the REAL fetched bytes is
 # present before the wipe and gone from the whole network scratch region after.
     require "returned wipe-frame probe scrubbed" "returned wipe-frame scrub: probe before 1 after 0 in-range true"
+    require "dedicated wipe stack shell restart" "shell restarted on dedicated wipe stack (1048576 bytes)"
     require "wipe guard-band probe scrubbed" "gap before 1 after 0 in-range true"
 require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
 require "netamnesia PASS"          "[netamnesia] PASS:"
