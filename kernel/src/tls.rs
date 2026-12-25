@@ -28,6 +28,7 @@ pub const IV_LEN: usize = 12;
 pub const TLS_CHACHA20_POLY1305_SHA256: u16 = 0x1303;
 pub const TLS_AES_128_GCM_SHA256: u16 = 0x1301;
 pub const TLS_AES_128_CCM_SHA256: u16 = 0x1304;
+pub const TLS_AES_128_CCM_8_SHA256: u16 = 0x1305;
 pub const GROUP_X25519: u16 = 0x001d;
 pub const GROUP_SECP384R1: u16 = 0x0018;
 pub const TLS_VERSION_13: u16 = 0x0304;
@@ -342,7 +343,7 @@ impl TrafficKeys {
         let mut key = [0u8; KEY_LEN];
         let mut iv = [0u8; IV_LEN]; // CodeQL reviewed false positive: TLS 1.3 IV buffer is filled by hkdf_expand_label before use
         let key_len = match suite {
-            TLS_AES_128_GCM_SHA256 | TLS_AES_128_CCM_SHA256 => 16,
+            TLS_AES_128_GCM_SHA256 | TLS_AES_128_CCM_SHA256 | TLS_AES_128_CCM_8_SHA256 => 16,
             _ => KEY_LEN,
         };
         let key_ok = hkdf_expand_label(secret, "key", &[], &mut key[..key_len]);
@@ -419,6 +420,14 @@ pub const MAX_PLAINTEXT_LEN: usize = 1 << 14;
 /// RFC 8446 TLSCiphertext.length limit (plaintext + type/padding + tag).
 pub const MAX_CIPHERTEXT_LEN: usize = (1 << 14) + 256;
 
+fn record_tag_len(suite: u16) -> usize {
+    if suite == TLS_AES_128_CCM_8_SHA256 {
+        8
+    } else {
+        crypto::TAG_LEN
+    }
+}
+
 /// Encrypt one TLS 1.3 record. `plaintext` is the inner content (a handshake
 /// message or application data), `content_type` its real type. The full record
 /// (5-byte header + ciphertext + 16-byte tag) is written to `out`; returns its
@@ -433,7 +442,8 @@ pub fn seal_record(
         return None;
     }
     let inner_len = plaintext.len() + 1; // content || content_type (no padding)
-    let cipher_len = inner_len + crypto::TAG_LEN;
+    let tag_len = record_tag_len(keys.suite);
+    let cipher_len = inner_len + tag_len;
     if cipher_len > MAX_CIPHERTEXT_LEN {
         return None;
     }
@@ -451,24 +461,30 @@ pub fn seal_record(
     out[5..5 + plaintext.len()].copy_from_slice(plaintext);
     out[5 + plaintext.len()] = content_type;
     let nonce = keys.nonce();
-    let tag = match keys.suite {
+    let mut tag = [0u8; 16];
+    match keys.suite {
         TLS_AES_128_GCM_SHA256 => {
             let mut k = [0u8; 16];
             k.copy_from_slice(&keys.key[..16]);
-            let tag = crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len]);
+            tag = crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len])?;
             crate::zeroize::bytes(&mut k);
-            tag?
         }
         TLS_AES_128_CCM_SHA256 => {
             let mut k = [0u8; 16];
             k.copy_from_slice(&keys.key[..16]);
-            let tag = crate::aes_gcm::ccm_seal(&k, &nonce, &aad, &mut out[5..5 + inner_len]);
+            tag = crate::aes_gcm::ccm_seal(&k, &nonce, &aad, &mut out[5..5 + inner_len])?;
             crate::zeroize::bytes(&mut k);
-            tag?
         }
-        _ => crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len])?,
-    };
-    out[5 + inner_len..total].copy_from_slice(&tag);
+        TLS_AES_128_CCM_8_SHA256 => {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&keys.key[..16]);
+            let t = crate::aes_gcm::ccm_seal8(&k, &nonce, &aad, &mut out[5..5 + inner_len])?;
+            tag[..8].copy_from_slice(&t);
+            crate::zeroize::bytes(&mut k);
+        }
+        _ => tag = crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len])?,
+    }
+    out[5 + inner_len..total].copy_from_slice(&tag[..tag_len]);
     keys.seq = keys.seq.checked_add(1)?;
     Some(total)
 }
@@ -477,21 +493,22 @@ pub fn seal_record(
 /// the 5-byte header. On success returns `(content_type, plaintext_len)` where
 /// the recovered inner content is `record[5..5+plaintext_len]`. Increments seq.
 pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usize)> {
-    if record.len() < 5 + crypto::TAG_LEN + 1 {
+    let tag_len = record_tag_len(keys.suite);
+    if record.len() < 5 + tag_len + 1 {
         return None;
     }
     let cipher_len = u16::from_be_bytes([record[3], record[4]]) as usize;
     if keys.seq == u64::MAX || cipher_len > MAX_CIPHERTEXT_LEN
-        || 5 + cipher_len > record.len() || cipher_len < crypto::TAG_LEN + 1
+        || 5 + cipher_len > record.len() || cipher_len < tag_len + 1
     {
         return None;
     }
     let mut aad = [0u8; 5];
     aad.copy_from_slice(&record[..5]);
-    let inner_len = cipher_len - crypto::TAG_LEN;
+    let inner_len = cipher_len - tag_len;
     let nonce = keys.nonce();
-    let mut tag = [0u8; crypto::TAG_LEN];
-    tag.copy_from_slice(&record[5 + inner_len..5 + cipher_len]);
+    let mut tag = [0u8; 16];
+    tag[..tag_len].copy_from_slice(&record[5 + inner_len..5 + cipher_len]);
     let ok = match keys.suite {
         TLS_AES_128_GCM_SHA256 => {
             let mut k = [0u8; 16];
@@ -504,6 +521,15 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
             let mut k = [0u8; 16];
             k.copy_from_slice(&keys.key[..16]);
             let ok = crate::aes_gcm::ccm_open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
+            crate::zeroize::bytes(&mut k);
+            ok
+        }
+        TLS_AES_128_CCM_8_SHA256 => {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&keys.key[..16]);
+            let mut t8 = [0u8; 8];
+            t8.copy_from_slice(&tag[..8]);
+            let ok = crate::aes_gcm::ccm_open8(&k, &nonce, &aad, &mut record[5..5 + inner_len], &t8);
             crate::zeroize::bytes(&mut k);
             ok
         }
@@ -613,10 +639,11 @@ pub fn build_client_hello(
     c.u8(32); // legacy_session_id length
     c.bytes(session_id);
     // cipher_suites
-    c.u16(6);
+    c.u16(8);
     c.u16(TLS_CHACHA20_POLY1305_SHA256);
     c.u16(TLS_AES_128_GCM_SHA256);
     c.u16(TLS_AES_128_CCM_SHA256);
+    c.u16(TLS_AES_128_CCM_8_SHA256);
     // legacy_compression_methods: [null]
     c.u8(1);
     c.u8(0);
@@ -805,7 +832,10 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
         || supported_version != TLS_VERSION_13
         || !matches!(
             cipher_suite,
-            TLS_CHACHA20_POLY1305_SHA256 | TLS_AES_128_GCM_SHA256 | TLS_AES_128_CCM_SHA256
+            TLS_CHACHA20_POLY1305_SHA256
+                | TLS_AES_128_GCM_SHA256
+                | TLS_AES_128_CCM_SHA256
+                | TLS_AES_128_CCM_8_SHA256
         )
         || !have_share
         || group != GROUP_X25519
@@ -1186,6 +1216,7 @@ mod tests {
             TLS_CHACHA20_POLY1305_SHA256,
             TLS_AES_128_GCM_SHA256,
             TLS_AES_128_CCM_SHA256,
+            TLS_AES_128_CCM_8_SHA256,
         ] {
             let mut wk = TrafficKeys::from_secret(&secret, suite);
             let mut rk = TrafficKeys::from_secret(&secret, suite);

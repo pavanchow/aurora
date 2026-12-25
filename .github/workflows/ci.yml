@@ -67,7 +67,7 @@ jobs:
       - name: Install QEMU
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-arm
+          sudo apt-get install -y qemu-system-arm gnutls-bin
       - name: Build the kernel (aarch64-unknown-none-softfloat, release)
         run: cd kernel && cargo build --release --features test-anchors
       - name: Clippy (aarch64 kernel)

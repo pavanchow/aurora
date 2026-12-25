@@ -83,7 +83,7 @@ PORTS="$(python3 - <<'PY'
 import socket
 sockets = []
 try:
-    for _ in range(16):
+    for _ in range(17):
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         sockets.append(s)
@@ -95,7 +95,7 @@ PY
 )"
 read -r HTTP_PORT HTTPS_PORT AUTH_PORT UNTRUST_PORT BROKEN_PORT WRONG_PORT \
     AES_PORT P384_PORT CHUNKED_PORT REDIRECT_PORT BROKER_PORT CCS_PORT DRIB_PORT DNS_PORT \
-    OCSP_PORT CCM_PORT <<< "$PORTS"
+    OCSP_PORT CCM_PORT CCM8_PORT <<< "$PORTS"
 
 REDIRECT_PID=""
 info "[server] starting local HTTP server on 127.0.0.1:${HTTP_PORT} serving collatz.txt"
@@ -146,7 +146,7 @@ fi
 CHAIN_OK=0
 OCSP_OK=0
 CHAIN_DIR=""
-AUTH_PID=""; UNTRUST_PID=""; BROKEN_PID=""; WRONG_PID=""; AES_PID=""; P384_PID=""; CCM_PID=""; BROKER_PID=""; OCSP_PID=""
+AUTH_PID=""; UNTRUST_PID=""; BROKEN_PID=""; WRONG_PID=""; AES_PID=""; P384_PID=""; CCM_PID=""; CCM8_PID=""; BROKER_PID=""; OCSP_PID=""
 if [ "$HTTPS_OK" -eq 1 ]; then
     CHAIN_DIR="$(mktemp -d)"
     if bash "$ROOT/scripts/gen-testchain.sh" "$CHAIN_DIR" >/dev/null 2>&1; then
@@ -191,9 +191,18 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     AES_PID="$(start_chain_server "$AES_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_AES_128_GCM_SHA256)"
     info "[server] starting AES-128-CCM TLS 1.3 server on 127.0.0.1:${CCM_PORT}"
     CCM_PID="$(start_chain_server "$CCM_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_AES_128_CCM_SHA256)"
+    info "[server] starting AES-128-CCM-8 TLS 1.3 server (GnuTLS) on 127.0.0.1:${CCM8_PORT}"
+    info "[server] GnuTLS $(gnutls-cli --version 2>/dev/null | head -1)"
+    cat "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/int.crt" > "$CHAIN_DIR/ccm8-chain.pem"
+    printf '%s\n' "$PAYLOAD" > "$WWW_DIR/ccm8.txt"
+    gnutls-serv -p "$CCM8_PORT" --disable-client-cert --http --httpdata "$WWW_DIR/ccm8.txt" \
+        --x509certfile "$CHAIN_DIR/ccm8-chain.pem" --x509keyfile "$CHAIN_DIR/leaf.key" \
+        --priority 'NORMAL:-VERS-ALL:+VERS-TLS1.3:-CIPHER-ALL:+AES-128-CCM-8:-GROUP-ALL:+GROUP-X25519' \
+        >"$WWW_DIR/gnutls-ccm8.log" 2>&1 &
+    CCM8_PID=$!
     info "[server] starting P-384 ECDHE TLS 1.3 server on 127.0.0.1:${P384_PORT}"
     P384_PID="$(start_chain_server "$P384_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_CHACHA20_POLY1305_SHA256 P-384)"
-    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID" "$CCM_PID"; do
+    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID" "$CCM_PID" "$CCM8_PID"; do
         disown "$p" 2>/dev/null || true
     done
     if [ "$OCSP_OK" -eq 1 ] && command -v go >/dev/null 2>&1; then
@@ -228,7 +237,7 @@ cleanup() {
     [ -n "$CHUNKED_PID" ] && kill "$CHUNKED_PID" >/dev/null 2>&1
     [ -n "$REDIRECT_PID" ] && kill "$REDIRECT_PID" >/dev/null 2>&1
     [ -n "$HTTPS_PID" ] && kill "$HTTPS_PID" >/dev/null 2>&1
-    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID" "$CCM_PID"; do
+    for p in "$AUTH_PID" "$UNTRUST_PID" "$BROKEN_PID" "$WRONG_PID" "$AES_PID" "$P384_PID" "$CCM_PID" "$CCM8_PID"; do
         [ -n "$p" ] && kill "$p" >/dev/null 2>&1
     done
     [ -n "$BROKER_PID" ] && kill "$BROKER_PID" >/dev/null 2>&1
@@ -285,6 +294,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     wait_port "$AES_PORT"
     wait_port "$P384_PORT"
     wait_port "$CCM_PORT"
+    wait_port "$CCM8_PORT"
     # Avoid wait_port here: a plain TCP probe would spend a server connection
     # before the actual request. The server appends ready when it is listening.
     for _ in $(seq 1 50); do
@@ -378,6 +388,7 @@ shell_script() {
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$CCM_PORT"
+        printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$CCM8_PORT"
         printf 'fetch --require-ocsp https://10.0.2.2:%s/secure.txt\n' "$OCSP_PORT"
         printf 'fetch --require-ocsp https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
         printf 'compute 200 + 4\n'
@@ -835,6 +846,7 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "TLS 1.3 cipher suite"        "cipher suite: TLS_CHACHA20_POLY1305_SHA256"
     require "TLS AES-128-GCM cipher suite" "cipher suite: TLS_AES_128_GCM_SHA256"
     require "TLS AES-128-CCM cipher suite" "cipher suite: TLS_AES_128_CCM_SHA256"
+    require "TLS AES-128-CCM-8 cipher suite" "cipher suite: TLS_AES_128_CCM_8_SHA256"
     if grep -qF "key exchange group: secp384r1" "$OUT"; then
         red "  BAD  TLS P-384 ECDHE must not be offered or negotiated"
         FAIL=1
@@ -1475,6 +1487,10 @@ if [ "$FAIL" -eq 0 ]; then
     green "BOOT TEST PASSED"
     exit 0
 else
+    if [ -f "$WWW_DIR/gnutls-ccm8.log" ]; then
+        echo "--- GnuTLS CCM8 server log (last 30 lines) ---"
+        tail -30 "$WWW_DIR/gnutls-ccm8.log"
+    fi
     if [ -f "$WWW_DIR/ocsp-server.log" ]; then
         echo "--- OCSP test server log (last 30 lines) ---"
         tail -30 "$WWW_DIR/ocsp-server.log"

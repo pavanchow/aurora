@@ -1888,6 +1888,7 @@ fn print_tls_info() {
         tls::TLS_CHACHA20_POLY1305_SHA256 => "TLS_CHACHA20_POLY1305_SHA256",
         tls::TLS_AES_128_GCM_SHA256 => "TLS_AES_128_GCM_SHA256",
         tls::TLS_AES_128_CCM_SHA256 => "TLS_AES_128_CCM_SHA256",
+        tls::TLS_AES_128_CCM_8_SHA256 => "TLS_AES_128_CCM_8_SHA256",
         _ => "unknown",
     };
     let group = match s.group {
