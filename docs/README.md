@@ -29,6 +29,7 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | [Fuzzing](FUZZING.md) | five continuous host fuzz targets and triage |
 | [Fuzz/coverage evidence](COVERAGE.md) | 300 s per-target fuzz matrix and measured host coverage |
 | [Optional stapled OCSP](OCSP.md) | explicit opt-in policy, checked fields and its limits |
+| [nameConstraints enforcement](NAME-CONSTRAINTS.md) | DNS/IP constraints, tests and limits |
 | [Release reproducibility](REPRODUCIBILITY.md) | deterministic packaging, two-worktree check and cross-host limits |
 | [Supply chain](SUPPLY-CHAIN.md) | SBOM, GitHub attestations and verification |
 | [OpenSSF Scorecard](SCORECARD.md) | Scorecard workflow, results and limits |
