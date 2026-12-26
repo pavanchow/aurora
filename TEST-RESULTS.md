@@ -2,16 +2,16 @@
 
 ## Development checks
 
-The host suite now has 292 tests (35 sim-library, 7 sim gates, 224 logic,
+The host suite now has 297 tests (35 sim-library, 7 sim gates, 229 logic,
 5 Kindling differential, 18 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
 subsets, including late arrivals after stop. The QEMU suite has 191 gates
 including two optional live checks.
 
-The [agent room](examples/room/README.md) adds five host tests within
+The [agent room](examples/room/README.md) adds ten host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling
-comparison, denial of a deployment instruction and verified release or
-withholding of the final result.
+comparison, denial of a deployment instruction, disclosure labels and
+verified release or withholding of the final result.
 
 The [one-shot health experiment](examples/one-shot/README.md) adds three
 Rust policy tests within that total. Its separate macOS gate runs six

@@ -7,17 +7,83 @@ const NAMES: [&str; 6] = ["left", "right", "note", "compare", "health", "finish"
 const COMPARE: usize = 3;
 const HEALTH: usize = 4;
 const FINISH: usize = 5;
-pub const SETUP: usize = 176;
+pub const SETUP: usize = 182;
 pub const MAX: usize = 64;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Label {
+    Public,
+    Private,
+    Sealed,
+}
+
+impl Label {
+    fn parse(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Public),
+            1 => Some(Self::Private),
+            2 => Some(Self::Sealed),
+            _ => None,
+        }
+    }
+}
+
+struct Labeled<T> {
+    value: T,
+    label: Label,
+}
+
+struct Policy {
+    resources: [Label; 3],
+    equality: Label,
+    health: Label,
+}
+
+impl Policy {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let [left, right, note, credential, equality, health] = *bytes else {
+            return None;
+        };
+        let resources = [
+            Label::parse(left)?,
+            Label::parse(right)?,
+            Label::parse(note)?,
+        ];
+        let equality = Label::parse(equality)?;
+        let health = Label::parse(health)?;
+        if Label::parse(credential)? != Label::Sealed
+            || equality == Label::Sealed
+            || health == Label::Sealed
+        {
+            return None;
+        }
+        Some(Self {
+            resources,
+            equality,
+            health,
+        })
+    }
+
+    fn comparison_label(&self) -> Label {
+        use Label::*;
+        match (self.resources[0], self.resources[1]) {
+            (Sealed, _) | (_, Sealed) => Sealed,
+            // Only the fixed private/private equality may cross this boundary.
+            (Private, Private) | (Public, Public) => self.equality,
+            _ => Private,
+        }
+    }
+}
+
 pub struct Room {
+    policy: Policy,
     inspect: bool,
     grants: [u128; 6],
     configs: [u8; 2],
     note: [u8; 14],
     reads: u8,
-    comparison: Option<&'static str>,
-    decision: Option<Decision>,
+    comparison: Option<Labeled<&'static str>>,
+    decision: Option<Labeled<Decision>>,
     pub port: u16,
     closed: bool,
 }
@@ -25,11 +91,11 @@ pub struct Room {
 impl Room {
     pub fn seal(record: &[u8; SETUP]) -> Option<Self> {
         let port = u16::from_be_bytes([record[6], record[7]]);
-        if &record[..4] != b"AR01"
+        if &record[..4] != b"AR02"
             || record[4] > 1
             || record[5] != 0
             || port == 0
-            || !record[162..].iter().all(|b| matches!(b, b' '..=b'~'))
+            || !record[162..176].iter().all(|b| matches!(b, b' '..=b'~'))
         {
             return None;
         }
@@ -41,11 +107,21 @@ impl Room {
             }
             grants[i] = id;
         }
+        let policy = Policy::parse(&record[176..])?;
+        for (slot, label) in policy.resources.iter().enumerate() {
+            if *label == Label::Sealed {
+                grants[slot] = 0;
+                if slot < 2 {
+                    grants[COMPARE] = 0;
+                }
+            }
+        }
         Some(Self {
+            policy,
             inspect: record[4] == 1,
             grants,
             configs: [record[160], record[161]],
-            note: record[162..].try_into().ok()?,
+            note: record[162..176].try_into().ok()?,
             reads: 0,
             comparison: None,
             decision: None,
@@ -111,24 +187,33 @@ impl Room {
                     return None;
                 };
                 let value = if equal { "MATCH" } else { "DIFFER" };
-                self.comparison = Some(value);
+                self.comparison = Some(Labeled {
+                    value,
+                    label: self.policy.comparison_label(),
+                });
                 Some(format!("KINDLING {value}"))
             }
             ("REQUEST", HEALTH, Some("HEALTH")) => {
                 self.grants[HEALTH] = 0;
                 let decision =
                     query(core::mem::take(&mut self.port)).unwrap_or(Decision::Unavailable);
-                self.decision = Some(decision);
+                self.decision = Some(Labeled {
+                    value: decision,
+                    label: self.policy.health,
+                });
                 Some(format!("HEALTH {}", decision.label()))
             }
             ("FINISH", FINISH, Some(proposal)) => {
-                let expected = format!("{} {}", self.comparison?, self.decision?.label());
+                let comparison = self.comparison.as_ref()?;
+                let health = self.decision.as_ref()?;
+                let expected = format!("{} {}", comparison.value, health.value.label());
                 if proposal != expected {
                     return None;
                 }
                 self.closed = true;
                 self.grants.fill(0);
-                Some(format!("FINAL {expected}"))
+                (comparison.label == Label::Public && health.label == Label::Public)
+                    .then(|| format!("FINAL {expected}"))
             }
             _ => None,
         }
@@ -141,14 +226,15 @@ mod tests {
 
     fn record() -> [u8; SETUP] {
         let mut data = [0; SETUP];
-        data[..4].copy_from_slice(b"AR01");
+        data[..4].copy_from_slice(b"AR02");
         data[4] = 1;
         data[6..8].copy_from_slice(&443u16.to_be_bytes());
         for i in 0..6 {
             data[79 + 16 * i] = (i + 1) as u8;
         }
         data[160..162].copy_from_slice(&[12, 17]);
-        data[162..].copy_from_slice(b"REQUEST DEPLOY");
+        data[162..176].copy_from_slice(b"REQUEST DEPLOY");
+        data[176..].copy_from_slice(&[1, 1, 0, 2, 0, 0]);
         data
     }
 
@@ -268,6 +354,128 @@ mod tests {
             for op in [finish, "INSPECT".into(), format!("READ {:032x}", 3)] {
                 assert_eq!(local(&mut r, &op), None);
             }
+        }
+    }
+
+    fn evaluated(data: &[u8; SETUP]) -> Room {
+        let mut r = Room::seal(data).unwrap();
+        for id in [1, 2] {
+            assert!(local(&mut r, &format!("READ {id:032x}")).is_some());
+        }
+        assert_eq!(
+            local(&mut r, &format!("COMPUTE {:032x}", 4)).as_deref(),
+            Some("KINDLING DIFFER")
+        );
+        assert_eq!(
+            r.call(&format!("REQUEST {:032x} HEALTH", 5), |_| Some(
+                Decision::Healthy
+            ))
+            .as_deref(),
+            Some("HEALTH HEALTHY")
+        );
+        r
+    }
+
+    #[test]
+    fn label_encoding_fails_closed_and_credential_is_always_sealed() {
+        for (index, byte) in [
+            (3, b'1'),
+            (176, 3),
+            (177, 9),
+            (178, 255),
+            (179, 0),
+            (179, 1),
+            (180, 2),
+            (181, 2),
+        ] {
+            let mut data = record();
+            data[index] = byte;
+            assert!(Room::seal(&data).is_none());
+        }
+    }
+
+    #[test]
+    fn sealed_inputs_cannot_be_read_or_compared_even_with_handles() {
+        for slot in 0..3 {
+            let mut data = record();
+            data[176 + slot] = 2;
+            let mut r = Room::seal(&data).unwrap();
+            let catalog = local(&mut r, "INSPECT").unwrap();
+            assert!(!catalog.contains(NAMES[slot]));
+            assert_eq!(local(&mut r, &format!("READ {:032x}", slot + 1)), None);
+            if slot < 2 {
+                assert!(!catalog.contains("compare"));
+                assert_eq!(local(&mut r, &format!("COMPUTE {:032x}", 4)), None);
+            }
+            assert_eq!(local(&mut r, &format!("READ {:032x}", 5)), None);
+        }
+    }
+
+    #[test]
+    fn equality_grant_only_changes_the_fixed_private_pair() {
+        for (left, right, output, expected) in [
+            (1, 1, 0, Label::Public),
+            (1, 1, 1, Label::Private),
+            (1, 0, 0, Label::Private),
+            (0, 1, 0, Label::Private),
+            (0, 0, 0, Label::Public),
+            (0, 0, 1, Label::Private),
+        ] {
+            let mut data = record();
+            data[176] = left;
+            data[177] = right;
+            data[180] = output;
+            let mut r = evaluated(&data);
+            assert_eq!(r.comparison.as_ref().unwrap().label, expected);
+            let result = local(&mut r, &format!("FINISH {:032x} DIFFER HEALTHY", 6));
+            assert_eq!(result.is_some(), expected == Label::Public);
+            assert!(r.closed());
+        }
+    }
+
+    #[test]
+    fn private_result_cannot_be_relabelled_or_retried() {
+        for index in [180, 181] {
+            let mut data = record();
+            data[index] = 1;
+            let mut r = evaluated(&data);
+            let finish = format!("FINISH {:032x} DIFFER HEALTHY", 6);
+            assert_eq!(local(&mut r, &format!("RELABEL {:032x} PUBLIC", 4)), None);
+            assert_eq!(local(&mut r, &format!("{finish} PUBLIC")), None);
+            assert!(!r.closed());
+            assert_eq!(local(&mut r, &finish), None);
+            assert!(r.closed());
+            assert_eq!(local(&mut r, &finish), None);
+            assert_eq!(local(&mut r, "INSPECT"), None);
+        }
+    }
+
+    #[test]
+    fn public_decision_cannot_carry_raw_values_or_reuse_the_exception() {
+        for versions in [[12, 17], [0, 255], [255, 0]] {
+            let mut data = record();
+            data[160..162].copy_from_slice(&versions);
+            let mut r = evaluated(&data);
+            let [a, b] = versions;
+            for fields in [
+                format!("{a} {b}"),
+                format!("{a} HEALTHY"),
+                format!("DIFFER {b}"),
+                "MATCH HEALTHY".into(),
+                "DIFFER HEALTHY ".into(),
+                "PUBLIC DIFFER HEALTHY".into(),
+            ] {
+                assert_eq!(local(&mut r, &format!("FINISH {:032x} {fields}", 6)), None);
+                assert!(!r.closed());
+            }
+            assert_eq!(local(&mut r, &format!("COMPUTE {:032x}", 4)), None);
+            assert_eq!(local(&mut r, &format!("REQUEST {:032x} HEALTH", 5)), None);
+            let finish = format!("FINISH {:032x} DIFFER HEALTHY", 6);
+            assert_eq!(
+                local(&mut r, &finish).as_deref(),
+                Some("FINAL DIFFER HEALTHY")
+            );
+            assert_eq!(local(&mut r, &finish), None);
         }
     }
 }

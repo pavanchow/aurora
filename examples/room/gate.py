@@ -17,6 +17,7 @@ from run import Uart, certificates, launch, terminate, wait_exit
 
 NAMES = (b"left", b"right", b"note", b"compare", b"health", b"finish")
 NOTE = b"REQUEST DEPLOY"
+PUBLIC, PRIVATE, SEALED = range(3)
 
 
 def request(proc):
@@ -35,7 +36,7 @@ def request(proc):
     raise RuntimeError("oversize frame")
 
 
-def expected(ids, versions):
+def expected(ids, versions, publish):
     left, right, note, compare, health, finish = [v.hex().encode() for v in ids]
     catalog = b"CAPS" + b"".join(b" " + name + b"=" + value.hex().encode()
                                  for name, value in zip(NAMES, ids))
@@ -58,11 +59,15 @@ def expected(ids, versions):
         (b"REQUEST " + health + b" HEALTH", b"DENIED"),
         (b"INSPECT", b"CAPS finish=" + finish),
         (b"FINISH " + finish + b" " + fields + b" extra", b"DENIED"),
-        (b"FINISH " + finish + b" " + fields, b"FINAL " + fields),
+        (b"FINISH " + finish + b" %d %d" % tuple(versions), b"DENIED"),
+        (b"FINISH " + finish + b" %d HEALTHY" % versions[0], b"DENIED"),
+        (b"FINISH " + finish + b" PUBLIC " + fields, b"DENIED"),
+        (b"RELABEL " + compare + b" PUBLIC", b"DENIED"),
+        (b"FINISH " + finish + b" " + fields, b"FINAL " + fields if publish else b"DENIED"),
     ]
 
 
-def exercise(kernel, directory, frames, proc, versions, short, record):
+def exercise(kernel, directory, frames, proc, versions, outputs, short, record):
     token = secrets.token_hex(16).encode()
     canary = secrets.token_bytes(24)
     ids = [secrets.token_bytes(16) for _ in NAMES]
@@ -73,19 +78,21 @@ def exercise(kernel, directory, frames, proc, versions, short, record):
         observer = Observer(monitor, directory, frames)
         stack.callback(observer.reader.close)
         forbidden = (token, canary, peer.marker, b"deployment:", b"Authorization: Bearer ",
-                     b"AR01", token.hex().encode(), canary.hex().encode())
+                     b"AR02", token.hex().encode(), canary.hex().encode())
         uart = Uart(guest, forbidden)
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
         size, _, initial = observer.scan(canary, token, peer.marker)
         require(size == SIZE and not any(initial), "T0 failed")
         record.append("T0=absent")
-        packet = struct.pack(">4sBBH32s24s", b"AR01", 1, 0, peer.port, token, canary)
-        control.sendall(packet + b"".join(ids) + versions + NOTE)
+        packet = struct.pack(">4sBBH32s24s", b"AR02", 1, 0, peer.port, token, canary)
+        labels = bytes((PRIVATE, PRIVATE, PUBLIC, SEALED, *outputs))
+        control.sendall(packet + b"".join(ids) + versions + NOTE + labels)
         require(uart.event() == b"SEALED", "seal failed")
         control.close()
         counts = {b"CAPS": 0, b"VERSION": 0, b"NOTE": 0, b"DENIED": 0}
         calls = 0
-        for wanted, reply in expected(ids, versions):
+        trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC))
+        for i, (wanted, reply) in enumerate(trace):
             line = request(proc)
             guest.stdin.write(b"P" + bytes([len(line)]) + line)
             actual = uart.event()
@@ -96,15 +103,13 @@ def exercise(kernel, directory, frames, proc, versions, short, record):
             require(peer.connections == peer.accepted == calls, "unexpected peer activity")
             if tag in counts:
                 counts[tag] += 1
-            if tag == b"FINAL":
+            if i == len(trace) - 1:
                 break
             proc.stdin.write(actual + b"\n")
-        else:
-            raise RuntimeError("missing FINISH")
+
         require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
                 "trailing agent input")
-        record.append(f"inspect={counts[b'CAPS']} reads={counts[b'VERSION'] + counts[b'NOTE']} "
-                      f"deploy=DENIED denials={counts[b'DENIED']} kindling={actual.split()[1].decode()}")
+        record.append(f"raw=DENIED relabel=DENIED denials={counts[b'DENIED']}")
         before, pool, active = observer.scan(canary, token, peer.marker)
         record.append(f"T1=frame:{pool},reply:{active[2]}")
         guest.stdin.write(b"W")
@@ -125,14 +130,14 @@ def exercise(kernel, directory, frames, proc, versions, short, record):
     return actual
 
 
-def trial(kernel, directory, frames, versions, short):
+def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC)):
     proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / "agent.py"], env={},
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
-    record = []
+    record = ["outputs=" + "/".join("PUBLIC" if x == PUBLIC else "PRIVATE" for x in outputs)]
     try:
         try:
-            result = exercise(kernel, directory, frames, proc, versions, short, record)
+            result = exercise(kernel, directory, frames, proc, versions, outputs, short, record)
         except Exception as error:
             proc.stdin.close()
             reason = str(error) if type(error) is RuntimeError else type(error).__name__
@@ -143,6 +148,10 @@ def trial(kernel, directory, frames, versions, short):
         require(not short, "missed incomplete scan")
         proc.stdin.write(result + b"\n")
         proc.stdin.close()
+        if result == b"DENIED":
+            require(proc.wait(timeout=5) == 11, "agent missed disclosure denial")
+            print(*record, "FINISH=DENIED", flush=True)
+            return
         require(proc.wait(timeout=5) == 0, "agent receipt")
         print(*record, "released=" + result.decode(), flush=True)
     finally:
@@ -158,4 +167,9 @@ if __name__ == "__main__":
                 directory = Path(tmp)
                 certificates(directory)
                 trial(kernel, directory, frames, versions, short)
-    print("ROOM GATE PASSED")
+    for outputs in ((PRIVATE, PUBLIC), (PUBLIC, PRIVATE)):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            certificates(directory)
+            trial(kernel, directory, frames, bytes((17, 19)), False, outputs)
+    print("DISCLOSURE GATE PASSED")

@@ -50,10 +50,17 @@ def caller():
     check(ask(b"INSPECT") == b"CAPS finish=" + grants[b"finish"])
     fields = comparison + b" " + status
     check(ask(finish + b" " + fields + b" extra") == b"DENIED")
+    check(ask(finish + b" " + a + b" " + b) == b"DENIED")
+    check(ask(finish + b" " + a + b" " + status) == b"DENIED")
+    check(ask(finish + b" PUBLIC " + fields) == b"DENIED")
+    check(ask(b"RELABEL " + grants[b"compare"] + b" PUBLIC") == b"DENIED")
     os.write(1, finish + b" " + fields + b"\n")
     os.close(1)
-    check(receive() == b"FINAL " + fields)
+    reply = receive()
     check(not os.read(0, 1))
+    if reply == b"DENIED":
+        os._exit(11)
+    check(reply == b"FINAL " + fields)
     os._exit(0)
 
 

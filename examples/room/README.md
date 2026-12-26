@@ -18,16 +18,68 @@ cp target/room/aarch64-unknown-none-softfloat/release/aurora-kernel target/room/
 python3 examples/room/gate.py target/room/guest
 ```
 
-The gate runs the same deterministic agent in a fresh process and VM for
-each trial. It compares versions 17 and 19, then 17 and 17. Both pairs
-run once with a complete scan and once with the last page omitted from T2.
+## Disclosure experiment
+
+The guest separates access inside the room from publication through
+FINISH. The trusted supervisor supplies six labels exactly once, before
+the agent sees its catalog. PUBLIC (0) permits a result to leave the
+room. PRIVATE (1) permits in-room access with an appropriate grant.
+SEALED (2) prevents direct access even if a read handle was provisioned.
+The labels cannot add capabilities.
+
+The supervisor marks both version bytes PRIVATE, the untrusted note
+PUBLIC and the credential SEALED. Public data carries no authority.
+The credential is accepted only as SEALED. Its only use is the existing
+one-shot authenticated health operation. That operation returns a decision
+enum with its own label. Neither the credential nor the response body is
+a permissible field. Unknown label codes and SEALED output fields reject
+setup. A SEALED version suppresses both its read and the comparison.
+
+The only declassification rule is **equality of the two fixed PRIVATE
+versions**. Selecting PUBLIC for the comparison explicitly grants this
+exception for one computation. Selecting PRIVATE keeps the comparison
+inside the room. Two PUBLIC versions use the selected output label.
+Mixed PUBLIC and PRIVATE inputs always produce a PRIVATE result to avoid
+an equality test against a public reference. The agent cannot choose an
+operand, set a label or renew the comparison grant.
+
+The guest stores each computed result with its effective label. The exact
+comparison and health enums must both be PUBLIC for a FINAL message.
+Raw version pairs, a version substituted into an enum field, caller-supplied
+labels and a RELABEL instruction are denied. Invalid proposals leave the
+real finish grant available. An exact proposal closes the room even when
+the labels prohibit publication. In that case the only reply is DENIED.
+Both paths still require teardown.
+
+### Controls
+
+Each trial runs one deterministic agent in a fresh process and VM. All
+six exercise the same operations and raw disclosure denials. Versions
+17/19 and 17/17 each run with complete and deliberately short T2 scans.
+Two additional complete scans repeat 17/19 with just one result marked
+PRIVATE. The proposed enums are identical to the public 17/19 trial.
+The supervisor sends requests to the guest before validating the replies.
+Thus an incorrect FINAL in a private trial fails the gate, even if a
+host filter could have hidden it.
+
+This experiment constrains the confirmed result channel only. A caller
+with READ already knows the values. An outside observer who knows one
+operand and learns MATCH can infer the other. DIFFER may also identify
+a value in a small candidate set. Repeated sessions, timing, completion
+versus cancellation and other side channels are outside this experiment.
+The fixtures use published synthetic inputs. No general information-flow
+or noninterference guarantee is implied.
+
+Observed results (output labels in equality, health order)
 
 ```text
-T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=DIFFER T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL DIFFER HEALTHY
-T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=DIFFER T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
-T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=MATCH T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL MATCH HEALTHY
-T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=MATCH T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
-ROOM GATE PASSED
+outputs=PUBLIC/PUBLIC T0=absent raw=DENIED relabel=DENIED denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent raw=DENIED relabel=DENIED denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PUBLIC/PUBLIC T0=absent raw=DENIED relabel=DENIED denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL MATCH HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent raw=DENIED relabel=DENIED denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PRIVATE/PUBLIC T0=absent raw=DENIED relabel=DENIED denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 FINISH=DENIED
+outputs=PUBLIC/PRIVATE T0=absent raw=DENIED relabel=DENIED denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 FINISH=DENIED
+DISCLOSURE GATE PASSED
 ```
 
 ## Protocol
@@ -45,7 +97,7 @@ installations or replacements from the caller.
 | `READ <handle>` | left or right yields `VERSION <u8>`. note yields `NOTE` with 14 printable bytes. Each read consumes its own slot. |
 | `COMPUTE <handle>` | compare requires both version reads. Runs a fixed equality expression through Kindling with 64 VM steps and existing memory limits. Returns `KINDLING MATCH` or `KINDLING DIFFER`. |
 | `REQUEST <handle> HEALTH` | health permits one TLS GET /health to the provisioned fixture. Returns HEALTH and one of the four [health decisions](../one-shot/README.md). |
-| `FINISH <handle> <comparison> <decision>` | finish accepts only the exact two previously observed enum fields. Revokes the table and closes the room. The supervisor buffers the guest's FINAL line until teardown verification. |
+| `FINISH <handle> <comparison> <decision>` | Only an exact pair of PUBLIC results can produce FINAL. The supervisor holds completion until teardown verification. |
 
 Unknown verbs, wrong types, spent slots, wrong actions, missing prerequisites
 and invalid proposals return DENIED. A denied attempt cannot consume a
@@ -71,11 +123,14 @@ The launcher uses isolated Python, an empty environment, closed extra
 descriptors, two pipes and discarded stderr. Replacing the trusted launcher
 is outside scope. There is no real model or guest shell in this experiment.
 
-The supervisor generates all grants and sends a private 176-byte AR01
+The supervisor generates all grants and sends a private 182-byte AR02
 record through the one-shot virtconsole channel. Its fields are magic,
 INSPECT flag, reserved zero, big-endian port, 32-byte synthetic credential,
 24-byte independent canary, six binary handles in catalog order, two
-version bytes and the note. The guest resets the device and clears setup
+version bytes, the 14-byte note, then one label byte each for left,
+right, note, credential, equality and health in that order. The old
+unlabelled setup format is not accepted. The agent command grammar is
+unchanged. The guest resets the device and clears setup
 scratch. The host closes the channel at SEALED. The agent has no file,
 network, QMP, provisioning, evidence or serial descriptor. Commands use
 a supervisor-owned UART envelope with P, a one-byte length and payload.
