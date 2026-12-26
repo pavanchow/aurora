@@ -69,7 +69,8 @@ reproducible.
 - [ ] **29.16 SMP. Partial:** a first stage brings up 3 secondary cores on
   QEMU virt with PSCI CPU_ON, gives each a boot stack and banked GIC CPU
   interface, and proves SGI IPI plus TLB-shootdown acknowledgement. The Pi 4
-  spin-table release-address path is implemented but not yet hardware-tested.
+  spin-table release-address path is hardware-tested (all 3 secondaries online,
+  IPI/TLB acknowledged, parked; selftest completes).
   Secondary cores are parked after the bring-up test; the task scheduler and
   address spaces are still BSP-only. Per-CPU run queues/tasks, shared-layer
   locking and real-board verification remain.

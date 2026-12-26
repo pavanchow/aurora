@@ -82,6 +82,9 @@ tests; 188 deterministic QEMU gates.
 reference-vector/round-trip host tests and a CCM-only OpenSSL QEMU gate. 281 host
 tests; 188 deterministic QEMU gates.
 
+29.16 follow-up: the Pi 4 spin-table path is hardware-tested on a real Pi
+4B (secondaries online, IPI/TLB ack, parked, selftest exit 0).
+
 29.16 partial: first-stage SMP brings up 3 secondary cores on QEMU `virt`
 (PSCI CPU_ON), per-CPU boot stacks and GIC CPU interfaces, SGI IPI and
 TLB-shootdown acknowledgement via a new `-smp 4` gate. Pi spin-table path
