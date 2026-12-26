@@ -15,6 +15,7 @@ on:
       - "scripts/fixtures/smmu.rs"
       - "scripts/measured_launch.py"
       - "scripts/test_measured_launch.py"
+      - "scripts/winattest/**"
       - "scripts/smp_observer.py"
       - "scripts/test_smp_restart.py"
       - "scripts/check-parallel-bundle.py"
@@ -77,6 +78,11 @@ jobs:
           version=$(python3 -c 'import json; print(json.load(open("scripts/experiments.json"))["rust"])')
           target=$(python3 -c 'import json; print(json.load(open("scripts/experiments.json"))["target"])')
           rustup toolchain install "$version" --profile minimal --target "$target" --no-self-update
+      - name: Test supervised sessions and cross-build the Windows collector
+        if: runner.os == 'macOS'
+        env:
+          GOTOOLCHAIN: go1.27.3
+        run: ./scripts/winattest/check.sh "$RUNNER_TEMP/winattest"
       - name: Run native sandbox, portable tests and QEMU gates
         env:
           PAIRED: ${{ github.event_name == 'schedule' || inputs.paired == true }}
