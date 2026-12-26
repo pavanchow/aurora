@@ -25,6 +25,8 @@ room-experiment = ["health-experiment"]
 raspi4 = []
 # Real BCM2711 RNG200. QEMU raspi4b does not map this device.
 raspi4-rng200 = ["raspi4"]
+# Dedicated GPIO2/3 bus with an externally provisioned UTC clock.
+raspi4-ds3231 = ["raspi4"]
 # Mirror the UART output into the DT-reserved 0x50000000 window for headless boot logs.
 raspi4-bootlog = ["raspi4"]
 # Run the raspi4 smoke command sequence without UART input, then reset.

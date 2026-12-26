@@ -60,8 +60,17 @@ fn nonzero_words() -> usize {
 }
 
 pub fn check_devices() {
-    assert!(rtc::now_unix().is_none() && !net::init());
-    println!("[pi] no wall clock, virtio-net disabled");
+    assert!(!net::init());
+    #[cfg(not(feature = "raspi4-ds3231"))]
+    {
+        assert!(rtc::now_unix().is_none());
+        println!("[pi] no wall clock, virtio-net disabled");
+    }
+    #[cfg(feature = "raspi4-ds3231")]
+    {
+        assert!(rtc::now_unix().is_some());
+        println!("[pi] external DS3231 calendar read, virtio-net disabled");
+    }
     #[cfg(feature = "raspi4-hw-selftest")]
     {
         // BCM2711 GENET SYS_REV_CTRL is read-only. No PHY or DMA setup.

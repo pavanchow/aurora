@@ -1221,7 +1221,7 @@ fn tls_process_handshake(
                             }
                         }
                     } else if !insecure {
-                        reject = Some("system clock unavailable: PL031 RTC missing or invalid");
+                        reject = Some("system clock unavailable: RTC missing or invalid");
                     }
                     // The leaf is the first presented certificate; parse it for the
                     // name check, subject display, and the CertificateVerify key.

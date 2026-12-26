@@ -167,3 +167,7 @@ pub fn eval_reference(src: &str) -> Result<(Outcome, String), String> {
 #[cfg(test)]
 #[path = "../../kernel/src/smp/routes.rs"]
 mod routes;
+
+#[cfg(test)]
+#[path = "../../kernel/src/rtc/ds3231.rs"]
+mod ds3231;

@@ -116,13 +116,10 @@ pub extern "C" fn kernel_main() -> ! {
     // Virtual memory (raspi4 already enabled it before its first SpinLock).
     #[cfg(not(feature = "raspi4"))]
     mmu::init();
-    if rtc::init() {
-        println!(
-            "[rtc] PL031 online, unix time {}",
-            rtc::now_unix().unwrap_or(0)
-        );
+    if let Some(now) = rtc::init().then(rtc::now_unix).flatten() {
+        println!("[rtc] {} online, unix time {}", rtc::NAME, now);
     } else {
-        println!("[rtc] PL031 absent: secure HTTPS will reject (no wall-clock date checks)");
+        println!("[rtc] {} absent: secure HTTPS will reject (no wall-clock date checks)", rtc::NAME);
     }
     if mmu::is_enabled() {
         println!("[boot] MMU enabled (identity map, 1 GiB blocks, caches on)");
