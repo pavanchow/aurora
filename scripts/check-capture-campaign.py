@@ -40,10 +40,10 @@ def check_plan(plan, image):
             and plan["skew_ns"] < plan["read_ns"], "timing bounds")
     ranges = plan["ranges"]
     require(isinstance(ranges, list) and 1 <= len(ranges) <= 128, "range count")
-    last = 0
+    last = -1
     for bounds in ranges:
         start, end = ev.interval(bounds)
-        require(start >= last, "ranges must be sorted and disjoint")
+        require(start > last, "ranges must be sorted and separated, merge adjacent ranges")
         last = end
 
 

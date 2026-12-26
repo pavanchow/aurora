@@ -92,6 +92,12 @@ class Campaign(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "image mismatch"):
             self.verify()
 
+    def test_contiguous_memory_has_one_scanner(self):
+        with self.assertRaisesRegex(ValueError, "merge adjacent"):
+            campaign.prepare(self.image, dict(self.layout, ranges=[[0, 4096], [4096, 12288]]))
+        merged = campaign.prepare(self.image, dict(self.layout, ranges=[[0, 12288]]))
+        self.assertEqual(merged["ranges"], [[0, 12288]])
+
     def test_missing_or_wrong_trial(self):
         key = "cut-before"
         original = self.records[key]

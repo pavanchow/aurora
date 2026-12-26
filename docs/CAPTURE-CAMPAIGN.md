@@ -24,7 +24,11 @@ Create a layout JSON file with exactly these fields.
 | `read_ns` | Maximum delay from measured power loss to read for each cut trial |
 | `skew_ns` | Maximum spread among the three cut read delays, strictly below `read_ns` |
 
-All bounds are nonnegative integer nanoseconds. Only the skew may be zero.
+Merge adjacent ranges before generating the plan. Each range has its own
+scanner, so every contiguous span must be in one file to detect markers
+crossing page or buffer boundaries. Unlisted gaps have no coverage.
+
+All timing bounds are nonnegative integer nanoseconds. Only the skew may be zero.
 Run the following with a fresh destination and protect the resulting plan
 independently of the guest and the capture directory.
 
