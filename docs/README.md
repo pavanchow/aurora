@@ -4,6 +4,8 @@ This index points to the unpublished v0.5.0 candidate architecture, design, secu
 
 | Document | Read it for |
 | --- | --- |
+| [Session restart review](SESSION-RESTART-REVIEW.md) | Current candidate evidence, review findings and remaining scope |
+| [Pi restart attempt](PI-RESTART.md) | Rejected physical observation and restored setup |
 | [Session jobs](SMP-WORK.md) | Per-CPU execution, grants and restart tests |
 | [EL0 relay](SMP-RELAY.md) | Cooperative checkpoints between private roots |
 | [Two TCP streams](TCP-STREAMS.md) | Congestion control and packet tests |
@@ -20,7 +22,7 @@ This index points to the unpublished v0.5.0 candidate architecture, design, secu
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, first physical Pi 4B boot and limits |
 | [Test results](../TEST-RESULTS.md) | v0.5.0 candidate checks and historical records |
-| [Boot transcript](boot-test.log) | v0.5.0 candidate QEMU gate output |
+| [Boot transcript](boot-test.log) | Earlier candidate QEMU output before session restart |
 | [Physical Pi 4B boot log](raspi4-real-boot.log) | headless real-hardware selftest transcript |
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |

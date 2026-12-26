@@ -1,5 +1,9 @@
 # v0.5.0 candidate work and review record
 
+This is the historical candidate record through 530f31a. The
+[session restart review](SESSION-RESTART-REVIEW.md) supersedes its status
+and counts for the subsequent software work.
+
 Base d5187e0. The lead integrated and committed on dev-2 as the existing
 author. No release, publication or tag change was performed. Implementers
 worked in separate domains in the shared checkout. Only the lead committed.

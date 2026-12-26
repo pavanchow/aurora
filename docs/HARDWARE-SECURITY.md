@@ -224,8 +224,10 @@ each peer until wipe. The gate checks the stop mask, bound peer slots,
 a volatile guest readback of all 12 or 36 reserved pages after scrubbing,
 session closure, subsequent EL0 reuse and shell exit. These are guest
 checks. They establish neither simultaneous hardware execution nor an
-independent scan of physical RAM. The probe does not exercise peer restart
-or a user-selected workload loader. The forced-stop check below is separate.
+independent scan of physical RAM. This EL0 boot gate does not assert peer restart or load
+a user-selected workload. See the separate session and signed-worker
+gates above. The [physical restart trial](PI-RESTART.md) had no readable
+Aurora markers and provides no evidence of successful re-entry.
 
 ## Post-quantum transport
 

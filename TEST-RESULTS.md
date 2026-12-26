@@ -2,7 +2,7 @@
 
 ## v0.5.0 candidate checks
 
-The host suite now has 313 tests (35 sim-library, 7 sim gates, 237 logic,
+The host suite now has 314 tests (35 sim-library, 7 sim gates, 238 logic,
 5 Kindling differential, 26 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
 subsets, including late arrivals after stop. The QEMU suite has 191 deterministic gates.
@@ -19,6 +19,8 @@ covers panic, fatal fault and failed re-entry. Additional gates exercise
 [signed workers](docs/SMP-WORK.md), [cooperative handoff](docs/SMP-RELAY.md),
 [concurrent HTTP](docs/TCP-STREAMS.md) and [CCM8](docs/CCM8-INTEROP.md).
 These results are separate from the 191 checks.
+The [review record](docs/SESSION-RESTART-REVIEW.md) lists exact commands
+and dispositions, including the inconclusive physical restart trial.
 
 The [agent room](examples/room/README.md) adds thirteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling

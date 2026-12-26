@@ -54,7 +54,7 @@ Secrets live encrypted in RAM. The session key exists in registers and memory an
 
 - **Runs entirely in RAM.** No disk, no swap, no persistent log. A single guard sits in front of any storage path and refuses every durable write, and the kernel will tell you the count is zero.
 - **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's ARMv8.5 RNDR when present; the `raspi4-rng200` build also uses the BCM2711 RNG200. Timer jitter is used only when the hardware source is absent or fails, and the source is reported. TLS fails closed if any ephemeral key uses that fallback.
-- **Wipes in well under a second.** On command, on a syscall, on panic, and on shutdown. It scrubs the key first, then the vault, the frame pool, the network buffers, the whole kernel heap, static command history, the per-task kernel stacks, the exception stack (except any live frame), and the free part of the main stack, and times itself in CPU cycles. The ordinary wipe rebuilds the heap so the shell can keep running; the fault path is lock-free. It even wipes on a crash: any fatal fault scrubs the session before it halts, and a dedicated exception stack keeps the trap frame off the heap so an exhausted stack cannot leak.
+- **Measures a session wipe.** On command, panic or shutdown, the kernel waits for every admitted peer to park before scrubbing the key and session regions. A missing stop acknowledgement blocks completion. A device that fails to acknowledge reset leaves its buffers unverified and stops the session without a wipe report. The ordinary path rebuilds the heap. The forced scrub takes no locks. The reported “cycles” are generic timer ticks.
 - **Runs untrusted code safely.** It embeds Kindling, a small language written from scratch (lexer, parser, compiler, stack VM, garbage collector), sandboxed so a program can only compute and print, gated by a capability. Resource limits stop a runaway or hostile program cold with a clean error instead of taking the kernel down, and the shell keeps answering.
 - **Isolates at the hardware level.** EL0 tasks run in private TTBR0 address spaces with a high user VA, RX code, RW data/stack and their own page tables; two spaces mapping the same VA resolve to distinct physical pages. CPU 0 tasks have per-task mailboxes and capability masks. Serial bundles receive time authority. Parallel bundles receive no task grants. The scheduler switches roots, supports preemptive timer context switches and voluntary yield, reuses exited slots, and kills only a faulting user task. EL0 FP/SIMD traps rather than leaking unsaved vector state, and a default syscall allowlist blocks session and capability operations. A user task cannot read or write the vault, the key, or kernel memory. Kernel text is mapped EL1 read-only + executable, `.rodata` (including trust anchors) is EL1 read-only + execute-never, and other kernel RAM is RW + NX with SCTLR_EL1.WXN set.
 - **Talks to the internet, when you let it.** A from-scratch virtio-net driver and a full stack up through Ethernet, ARP, IPv4, ICMP, UDP, DNS, TCP, and HTTP/1.1 give an agent a real path to pull bytes off the wire, behind a capability that is off by default and revocable. Every network buffer, including the fetched body, lives in the region the wipe scrubs.
@@ -134,7 +134,7 @@ vault get api-key
 wipe
 ```
 
-Start a session, do some math in the sandbox, grant the network, resolve a name, stash and read back a secret, then wipe it all. Watch the wipe report zero durable writes and a scrub timed in cycles.
+Start a session, do some math in the sandbox, grant the network, resolve a name, stash and read back a secret, then wipe it all. Watch the wipe report zero durable writes and a scrub timed in generic timer ticks.
 
 ### Shell commands
 
@@ -170,7 +170,7 @@ The `residue` diagnostic requires parked peers to avoid racing live stacks.
 | `bundle <not-before> <not-after> <sig> <code> [data]` | verify the signature and RTC validity window, then run a signed ephemeral EL0 workload |
 | `tlsinfo [-k] <host>` | TLS 1.3 handshake, print group, cipher suite, cert subject, and validation level (needs CAP_NET or a matching `cap net host` grant) |
 | `resolve <name> [ns [port]]` | live DNS A-record lookup (needs CAP_NET or a grant to the nameserver ip:port) |
-| `netamnesia [-k] <url>` | fetch a URL, fingerprint the real bytes, wipe, and prove that fingerprint (incl. decrypted TLS plaintext) is gone (needs CAP_NET or a matching scoped grant) |
+| `netamnesia [-k] <url>` | for a nonzero response sample, verify its presence before wiping and scan the entire network region for zeros afterward (CAP_NET or matching scoped grant) |
 | `el0test`           | run an EL0 user task that must fault on kernel RAM   |
 | `residue <hex>`     | scan all wipe-managed memory for raw bytes (end-to-end wipe verification) |
 | `wipe`              | scrub the key, vault, frames, net buffers, heap, history, and free stack; rebuild the heap and continue |
@@ -203,7 +203,7 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 Two layers, both run in CI. The v0.4.5 release records are **282 host tests passed, 0 failed** and **190 boot-gate `ok` lines** (188 deterministic plus two optional live-network checks), 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
-**v0.5.0 candidate verification.** The host suite has 313 tests (237 logic).
+**v0.5.0 candidate verification.** The host suite has 314 tests (238 logic).
 The boot suite has 191 deterministic checks, with live observations separate. The four-CPU
 run requires one pinned kernel worker per CPU to be timer-preempted, resume,
 yield and exit. A wipe parks peers until a new session resets their idle contexts. The separate SMP gate checks a

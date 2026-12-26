@@ -162,11 +162,11 @@ of each check from the kernel up.
 
 ## Candidate verification snapshot
 
-The v0.5.0 candidate has 313 passing Rust host tests and 191 deterministic
+The v0.5.0 candidate has 314 passing Rust host tests and 191 deterministic
 QEMU boot checks. The separate disclosure gate has six trials, including two
 incomplete-scan controls. The current multi-room experiment uses eight fresh
 VMs, seven stale-handle probes and three terminal budget stops. Neither count
-is a measure of security completeness. The [round record](ROUND-v0.5.0-REVIEW.md)
+is a measure of security completeness. The [follow-up review](SESSION-RESTART-REVIEW.md)
 gives exact commands, reviewer corrections and hardware dependencies.
 The original AH01 and AR03 measurements above retain their original revisions.
 

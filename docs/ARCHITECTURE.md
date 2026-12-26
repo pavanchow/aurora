@@ -89,7 +89,7 @@ boundary instead of importing the platform's global:
   hardware source is unavailable.
 - **Frames** -- allocate/free and owners; the wipe gets ranges from the same
   owner table, not from a hand-written list of symbols.
-- **Transport** -- connect/read/write/close for one TCP connection.
+- **Transport** -- one serial connection or [two polled HTTP streams](TCP-STREAMS.md).
 - **Trust** -- verify a certificate chain at a supplied time; input is DER bytes
   plus a hostname, output is a typed result.
 - **Secrets** -- broker authorization is checked before a secret is copied and

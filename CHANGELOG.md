@@ -5,8 +5,8 @@
 Research candidate. No tag or release has been published for this candidate.
 
 - Four pinned EL1 queues, per-core timers and address-space state, active
-  stop acknowledgements and late-start admission closure. A missing CPU
-  cannot hold a wipe hostage. Only boot-qualified peers re-enter a
+  stop acknowledgements and late-start admission closure. CPUs that never
+  join cannot block a wipe. Every admitted peer must acknowledge stop. Only boot-qualified peers re-enter a
   new session. Session jobs support pinned EL0 work, mask-bound signed
   images and a fixed-program cooperative handoff. The QMP observer checks
   peer registers, stack retirement and a fault during partial restart.
@@ -34,11 +34,12 @@ Research candidate. No tag or release has been published for this candidate.
   frame pool at EL2 and reads the NIC revision without enabling DMA.
 - Two independently polled HTTP streams with congestion control and
   timeout recovery. A separate Mbed TLS test covers authenticated CCM8.
-- Nonreturning teardown paths abandon session frames. A four-trial
+- Nonreturning teardown paths abandon session frames. Both virtio drivers
+  wait for reset confirmation before recycling queues. A four-trial
   campaign verifier checks physical capture records against retention
   controls. Physical power-loss evidence is still outstanding.
 - Dispatch and checkout checks, draft asset digest verification, native ARM64
-  container smoke and cross-host package checks. The candidate has 313 Rust
+  container smoke and cross-host package checks. The candidate has 314 Rust
   tests and 191 deterministic QEMU checks. Optional live results are separate.
 
 ## [0.4.5] - 2026-12-25

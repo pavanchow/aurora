@@ -22,7 +22,7 @@ checks.
 - Encrypted session vault in RAM. Secrets are stored as authenticated ciphertext,
   never as plaintext at rest in the vault region.
 - A measured scrub. A wipe zeros the session key first, then the vault, then the
-  frame pool, and then flushes the cache. The duration is measured in CPU cycles.
+  frame pool, and then flushes the cache. The duration is measured in generic timer ticks.
 - A proof. The boot test plants a sentinel, wipes, and asserts the sentinel is
   gone from all managed session RAM.
 
@@ -418,27 +418,24 @@ The layers are:
 Every network buffer, the virtio DMA rings, the per-frame receive scratch, and the
 fetched HTTP body, lives in a dedicated reserved region (`__netbuf_start` to
 `__netbuf_end`, see the linker script and `mem::netbuf_region_range`). The wipe
-scrubs that whole region and marks the NIC down, so fetched bytes never survive a
-teardown and a later network use re-initializes the device cleanly. The
-`netamnesia <url>` command proves this for any real URL: it fetches the page, takes
-a fingerprint of the actual fetched bytes (a contiguous slice of the real response
-body), confirms that exact fingerprint is present in the network region, wipes,
-then confirms the fingerprint is gone. Because the marker is the real fetched
-content rather than a planted string, the proof holds against a real site like
-`http://example.com/` driven interactively, not only the deterministic local
-server. The boot test runs it against the local server and, best-effort, against
-`example.com` over the live internet.
+resets the device and checks status before scrubbing its memory.
+For a successful fetch with a nonzero body sample, `netamnesia` finds that
+sample in network memory and abandons its caller stack. After the wipe it
+checks every byte of the network region for zero. Empty responses and
+failed fetches return without a wipe. An all-zero body triggers a wipe
+without claiming a positive control. The boot gate requires the controls
+and zero scan in the same command for local HTTP and, when available, TLS.
 
-Honest limits: one TCP connection at a time, HTTP/1.1, polling rather than
-interrupts, no congestion control, and only minimal retransmit. It is enough to
-fetch bytes over a real handshake, not a general socket layer.
+[Paired HTTP](docs/TCP-STREAMS.md) polls two connections with bounded
+congestion windows and retransmission. Name resolution and TLS stay serial.
 
 Network access is gated by CAP_NET, which is grantable and revocable rather than a
 hard no. It is off by default, so the trace-free posture holds unless a session
 runs `cap net`, and `cap revoke net` turns it off again. A narrower grant is
 `cap net host <host[:port]>` (CAP_NET_SCOPED plus a bounded exact host/port
-allowlist, matched ASCII-case-insensitively). It permits only `fetch` to that
-destination; DNS/net/tlsinfo stay behind broad CAP_NET. Revocation clears broad
+allowlist, matched ASCII-case-insensitively). The scoped check applies to each
+endpoint, including both URLs of a paired fetch. Explicit DNS server
+selection checks the resolver address and port. Revocation clears broad
 and scoped grants together, and the QEMU gate proves deny, grant, allow, wrong-
 port deny, revoke, deny.
 
@@ -568,9 +565,9 @@ arriving does NOT reset it, unlike an idle timer, so a dribble that never
 completes anything still trips it. A second bound caps the total wire bytes
 received in one fetch (4 MiB), charging every byte pulled off the wire, including
 bytes accumulating inside an as-yet-incomplete record, so even a fast flood that
-completes nothing is bounded. Both bounds are checked at the single lowest-level
-receive point every path funnels through (`tcp_poll`), so they cover the TLS
-handshake, TLS application-data, and the plain HTTP receive alike; the plain HTTP
+completes nothing is bounded. For serial fetches, `tcp_poll` checks both bounds
+during the handshake, TLS application reads and plain HTTP. The paired
+driver has separate per-stream budgets and a noise bound. The plain HTTP
 loop also drops out-of-order segments so it cannot spin. When either bound trips
 the fetch aborts with a clean `receive deadline exceeded (connection too slow)`
 or `receive byte cap exceeded` error that propagates up, so `fetch` and `tlsinfo`
@@ -611,11 +608,16 @@ scope described above.
 ## The wipe
 
 `kernel/src/wipe.rs` is the kill switch and the headline feature. A `wipe()` runs
-in a fixed order. It zeros the session key first, so even an interrupted wipe
-loses the ability to decrypt anything. Then it overwrites the vault region with
-zeros. Then it overwrites the physical frame pool with zeros. Then it resets the
-NIC and overwrites the network scratch region, the virtio rings and all receive
-buffers and the fetched HTTP body, so no byte pulled off the network survives.
+in a fixed order. Every admitted peer must acknowledge its stop first.
+A missing acknowledgement blocks the wipe. The kernel then zeros the key,
+vault and frame pool. A loss of power before the key overwrite completes
+has no erasure guarantee. Network and console queues require a reset,
+a zero device status read and a barrier before scrub or reuse. A failed
+reset after 65,536 polls leaves that device's memory unverified. The
+kernel clears the other regions and powers off without a completion report.
+This assumes compliant virtio devices and responsive MMIO. See the
+[reset contract](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html).
+
 It overwrites the free part of the main stack, the per-task kernel stacks, the
 exception stack, static history, bundle replay state and the whole heap. The
 wrapper scrubs the just-completed `wipe_inner` stack frame after return. The small
@@ -625,9 +627,9 @@ network tables; the lock-free forced path clears those statics through forced
 access without taking their locks.
 Then it cleans and invalidates the data cache, so the zeros reach memory and no
 stale ciphertext lingers in a cache line. The wipe reads the generic timer counter
-before and after and prints the duration in CPU cycles.
+before and after and prints the duration in generic timer ticks.
 
-Shell wipe, active session replacement, experiment teardown and shutdown
+Shell wipe, network proof, active session replacement, experiment teardown and shutdown
 move to a clean stack and discard prior caller frames. Internal returning
 wipes retain their live callers. Fatal paths halt after a lock-free scrub.
 Every path stops admitted peers before reusing their memory.
@@ -666,10 +668,13 @@ filled in on the first switch away from it.
 A task ID is 16 times the CPU number plus the local slot. Slot zero is
 the CPU's boot or idle context. Counts describe the local queue, as do
 shell listings. Foreign IDs cannot be killed or reclaimed locally. There
-is no migration. Only the owner allocates slots, with local IRQs masked,
+is no live kernel stack migration. Only the owner allocates slots with IRQs masked,
 so dropping the queue lock before the assembly restore cannot expose a
 still-live outgoing stack to reuse on another CPU. A normal wipe discards
-the other queues only after [permanent stop](docs/HARDWARE-SECURITY.md#smp).
+the other queues only after [acknowledged stop](docs/HARDWARE-SECURITY.md#smp).
+Only boot-qualified peers may restart in a fresh session. The
+[cooperative relay](docs/SMP-RELAY.md) moves a fixed user continuation
+between new tasks after retiring the old one.
 
 A context switch is a stack-pointer swap. On a timer IRQ the handler saves the
 outgoing task's context onto its stack, calls the run-queue to pick the next

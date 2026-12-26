@@ -109,6 +109,7 @@ generates fresh keys, markers and certificates, and timings depend on the
 host. Reproduce the protocol and decisions without expecting identical
 measurements or image digests. The original pilot remains separate.
 
-All experiment kernels include the public test PKI. Never ship them or use
-real credentials. These checks are separate from the standard boot and
+Builds with `test-anchors` include the public test PKI. The restart,
+relay and default-denial checks also run kernels without it. Keep the
+test builds out of releases and use only synthetic credentials. These checks are separate from the standard boot and
 release gates.

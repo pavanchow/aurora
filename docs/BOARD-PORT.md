@@ -7,6 +7,9 @@ procedure, verifier and external power-interruption requirements.
 ## v0.5.0 candidate on silicon
 
 On 2026-12-26 a Pi 4 Model B Rev 1.5 ran two headless candidates.
+A later [restart attempt](PI-RESTART.md) produced no readable guest
+markers. The two earlier results below do not cover that image.
+Linux returned and the original files were restored.
 
 **Packaged image.** The [second run](raspi4-v0.5.0-packaged.log) used the
 440,028-byte selftest image packaged from `b7a5ad7`. An independent local
@@ -177,7 +180,7 @@ panic or fatal EL1 exception. The image calls the early PM watchdog routine,
 but the log does not identify the reset source. Fatal-path parking, wipe and
 watchdog recovery on physical hardware remain unverified.
 
-**Silicon rerun (2026-12-25).** The current `raspi4-hw-selftest` build passed
+**Silicon rerun (2026-12-25).** That day’s `raspi4-hw-selftest` build passed
 on the same Pi 4B: `RNG200` was selected, startup amnesia/cache-pressure and
 EL0 isolation gates passed, the smoke session wiped and exited with
 `[shutdown] powering off (exit code 0)`. The transcript is

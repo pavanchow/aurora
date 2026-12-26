@@ -103,7 +103,8 @@ has working components and an unmet acceptance test. The
   to restricted EL0 on four CPUs, stop mask `0xe` and a readback of 36
   cleared peer pages. An independent run still needs the RTC and network
   cases from 29.15, forced-path parking and a reset cause and transcript
-  captured outside the guest.
+  captured outside the guest. The later [restart trial](PI-RESTART.md)
+  returned a window without an Aurora header. No restart credit was given.
 - [ ] **29.19 Immediate observation and power loss · open.** The [Linux scan](raspi4-fullram-scan.log)
   ran **after warm reset** and reported 8,442,081,280 bytes scanned, zero
   matches and three in a separate positive control. Linux startup can

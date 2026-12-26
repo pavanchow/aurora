@@ -79,8 +79,9 @@ acknowledgement before reclaiming shared memory.
 The staging frame is zeroed and freed after all returns. Reserved peer
 pages stay allocated within the session and are cleared on reclamation.
 Trap-frame bytes on an exited task's kernel stack can remain until its next
-reuse or wipe. Work cannot migrate between CPUs. Device, vault and shell
-services remain with CPU 0.
+reuse or wipe. Sum and signed jobs stay pinned. The [EL0 relay](SMP-RELAY.md)
+uses a separate fixed program and transfers user state only at explicit
+checkpoints. Device, vault and shell services remain with CPU 0.
 
 ## Reproduction
 

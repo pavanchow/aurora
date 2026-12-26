@@ -1,0 +1,30 @@
+Source 51ff1a5fe2e3b932a508dc8cd3899b4ec27a578e, clean git archive, default release build
+cargo +1.101.0 build --release --locked, scripts/smp_observer.py with virtio-net instead of -nic none
+QEMU virt max -smp 4 -m 512 -no-shutdown, virtio-net on user backend, serial + QMP
+Both received session start / parallel sum 100 / vault put cycle test-value-1 / cap net / net RESET-CONTROL / wipe / session start / parallel sum 101 / exit
+Unmodified ELF sha256 77de18d16d0740d4b67f7dfcd3c86ce972bb5a98e6455c00d58d8388fa805158
+[net] ICMP echo reply received: "RESET-CONTROL" (payload match: true)
+QMP pre stop=0x0 vault nonzero net marker matches=2
+Serial from wipe:
+wipe
+[wipe] scrubbed 45743936 bytes (key+vault+frames+net+heap+stack) in 47464000 cycles (47464 us at 1000000000 Hz), caches flushed
+[wipe] shell restarted on dedicated wipe stack (1048576 bytes)
+aurora> session start
+[smp] session peers ready (mask 0xf)
+[session] started id=2 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+aurora> parallel sum 101
+[parallel] n=101 sum=5151 mask=0xf
+aurora> exit
+[shutdown] powering off (exit code 0)
+[wipe] scrubbed 45743936 bytes (key+vault+frames+net+heap+stack) in 35684000 cycles (35684 us at 1000000000 Hz), caches flushed
+QMP shutdown stop=0xe 3 peer register checks, vault+frames+SMP/task stacks zero, net marker matches=0
+Simulated busy ELF sha256 ec5b9266ebe2b5189fc9a28a8a61c3caa181b8beb937c6b9b7050712e7ff19ab
+[net] ICMP echo reply received: "RESET-CONTROL" (payload match: true)
+QMP pre stop=0x0 vault nonzero net marker matches=2
+Serial from wipe:
+wipe
+QMP shutdown stop=0xe 3 peer register checks, vault+frames+SMP/task stacks zero, net marker matches=2
+Busy build changed only net::on_wipe to invoke virtio_reset::reset(|| wr(base, R_STATUS, 0), mb, || 1) when base != 0. Initialization and reset write unchanged.
+Synthetic unacknowledged status only. QEMU still performed the real device reset. No faulting MMIO, active late DMA, hardware or console fault tested.
+RESET CONTROL PASSED

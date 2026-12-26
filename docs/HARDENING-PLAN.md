@@ -183,7 +183,8 @@ named platform and a reproducible acceptance test.
 - [ ] 29.18 The [Pi SMP log](raspi4-v0.5.0-candidate.log) covers pinned
       kernel workers, restricted EL0 tasks and parking on the candidate
       image. Obtain independent board evidence including RTC, network,
-      SMP and recovery checks.
+      SMP and recovery checks. The [restart capture](PI-RESTART.md)
+      lacked guest markers and was rejected.
 - [ ] 29.19 Capture pre-reset physical RAM independently and conduct a
       controlled [four-trial power-cut experiment](CAPTURE-CAMPAIGN.md). The [post-reset scan](raspi4-fullram-scan.log)
       and the [frame-pool observer](../kernel/src/pi_observer.rs) have
