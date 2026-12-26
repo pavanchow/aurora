@@ -31,6 +31,14 @@ mod exceptions;
 mod frame_alloc;
 mod gic;
 mod heap;
+#[cfg(feature = "health-experiment")]
+mod health;
+#[cfg(feature = "health-experiment")]
+mod one_shot;
+#[cfg(feature = "room-experiment")]
+mod room;
+#[cfg(feature = "room-experiment")]
+mod room_io;
 mod history;
 mod isolation;
 mod kindling;
@@ -136,6 +144,15 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Scheduler: register the boot context as task 0, then spawn workers.
     sched::init_boot_task();
+    #[cfg(feature = "health-experiment")]
+    if cfg!(feature = "health-experiment") {
+        exceptions::enable_irqs();
+        #[cfg(feature = "room-experiment")]
+        if cfg!(feature = "room-experiment") {
+            room_io::run();
+        }
+        one_shot::run();
+    }
     sched::spawn(worker, 0);
     sched::spawn(worker, 1);
     println!("[boot] scheduler ready with {} tasks", sched::task_count());
@@ -150,12 +167,6 @@ pub extern "C" fn kernel_main() -> ! {
     }
     println!("[timer] first IRQ received at tick {}", timer::ticks());
 
-    // SMP bring-up self-test.  A single-vCPU QEMU boot simply has no secondaries
-    // to start.  The secondary cores are parked after the IPI/TLB checks; the
-    // task scheduler is still single-core in this stage.
-    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
-    let _ = exceptions::without_irqs(crate::smp::start_and_test);
-
     // Let the two worker tasks run to completion, yielding the CPU to them. Their
     // interleaved output demonstrates the scheduler switching contexts.
     println!("[demo] letting worker tasks run:");
@@ -166,6 +177,12 @@ pub extern "C" fn kernel_main() -> ! {
         "[demo] both workers finished after {} ticks",
         timer::ticks()
     );
+
+    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
+    if !smp::start_and_test() {
+        smp::stop_others();
+        println!("[smp] continuing on CPU 0 (stop mask {:#x})", smp::parked_mask());
+    }
 
     // Demonstrate a syscall round-trip from the running task.
     let t = syscall::sys_gettime();
@@ -336,6 +353,9 @@ core::arch::global_asm!(
 
 .global panic_wipe_entry
 panic_wipe_entry:
+    mrs     x9, mpidr_el1
+    tst     x9, #0xff
+    b.ne    secondary_fatal
     ldr     x9, =PANIC_WIPE_STACK
     add     x9, x9, #32768
     mov     sp, x9

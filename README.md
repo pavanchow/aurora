@@ -197,7 +197,22 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 Two layers, both run in CI. The v0.4.5 release records are **282 host tests passed, 0 failed** and **190 boot-gate `ok` lines** (188 deterministic plus two optional live-network checks), 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
-Verification totals: 282 host tests = 35 sim-library + 7 sim gates + 214 logic + 5 Kindling differential + 18 network protocol + 3 X.509 mutation. Boot gate: 190 ok = 188 deterministic + 2 optional, with 0 MISS and 0 BAD (2026-12-25). Repro: 5 files in 2 clean worktrees, Rust 1.101.0. Kernel: 29,601 lines across 66 Rust files; largest: net 2717, TLS 1559, X.509 1299, protocol 997, certificate chain 892, Kindling VM 889, wipe 699, SHA-2 666, session 644, bigint 626, Ed25519 602. SMP: 4 CPUs, 3 secondaries, 2 SGI checks, scheduler 1-core. From v0.4.4 to v0.4.5: 256 to 282 host tests (+26), 158 to 190 gates (+32). Roadmap 29.1–29.19: 6 closed, 3 partial, 10 open of 19.
+**Development verification.** The host suite has 297 tests (229 logic).
+The boot suite has 191 checks (189 deterministic and 2 optional). The four-CPU
+run requires one pinned kernel worker per CPU to be timer-preempted, resume,
+yield and exit. Secondary CPUs park permanently on the first wipe. EL0 and
+the shell remain on CPU 0. See [SMP limits](docs/HARDWARE-SECURITY.md#smp).
+
+The [agent room](examples/room/README.md) adds ten host tests within
+that total. Its separate QEMU gate checks scoped handles, a Kindling
+comparison, denial of a deployment instruction, disclosure labels and
+verified release or withholding of the final result.
+
+The [one-shot health experiment](examples/one-shot/README.md) adds three
+Rust policy tests within that total. Its separate macOS gate runs six
+single-CPU sessions and an incomplete-scan control outside the 191 checks.
+
+**v0.4.5 release snapshot.** 282 host tests = 35 sim-library + 7 sim gates + 214 logic + 5 Kindling differential + 18 network protocol + 3 X.509 mutation. Boot gate: 190 ok = 188 deterministic + 2 optional, with 0 MISS and 0 BAD (2026-12-25). Repro: 5 files in 2 clean worktrees, Rust 1.101.0. Kernel: 29,601 lines across 66 Rust files; largest: net 2717, TLS 1559, X.509 1299, protocol 997, certificate chain 892, Kindling VM 889, wipe 699, SHA-2 666, session 644, bigint 626, Ed25519 602. SMP: 4 CPUs, 3 secondaries, 2 SGI checks, scheduler 1-core. From v0.4.4 to v0.4.5: 256 to 282 host tests (+26), 158 to 190 gates (+32). Roadmap 29.1–29.19: 6 closed, 3 partial, 10 open of 19.
 
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe. A physical Raspberry Pi 4B also booted the experimental raspi4 headless selftest, used its RNG200 and brought up the three secondary cores on 2026-12-25; see [docs/BOARD-PORT.md](docs/BOARD-PORT.md) for the transcripts and the limits.
 
@@ -255,6 +270,10 @@ Aurora enforces RAM-only operation, in-RAM authenticated encryption of vault sec
 Some edges worth naming plainly. The scheduler-bound EL0 runtime executes built-in test images, not a general ELF loader or host workload. Uaccess now range-checks each pointer and walks the active task's page tables for read/write permission before forming a slice, so writes to RX code and reads from unmapped pages fail with EFAULT; EL0 now carries a per-task capability mask (built-in tasks get message/time, bundles get time only), while the kernel-side shell still trusts the session-level capability mask. The original one-shot probe remains as a fault-boundary test. Kindling values live on the kernel heap during a run, which the wipe covers but which is not zeroed the instant a value drops. The network stack is polled and drives one connection at a time, with no congestion control and minimal retransmit, enough to fetch bytes over a real handshake rather than a general socket layer.
 
 The TLS 1.3 client is real but deliberately scoped. It authenticates a server by verifying its chain to a public Mozilla root (filtered to the signature algorithms Aurora can verify) or the test root only in a `test-anchors` build, matching the host name against SANs only, checking the PL031 RTC validity window, and enforcing basicConstraints/pathLenConstraint, nameConstraints for DNS and IPv4 SANs, keyUsage, server-auth EKU, critical-extension and duplicate-extension policy. The test CA's private key is public in this repo, so it is never trusted by a default release build. It supports ECDSA P-256/SHA-256, ECDSA P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chain signatures, with both P-256 and P-384 public anchors, and offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256 over x25519; P-384 remains for signature verification, but its ECDHE offer was withdrawn after an independent review found a variable-time scalar path; the default fetch has no revocation check; `fetch --require-ocsp` is an opt-in stapled-OCSP policy (issuer-signed SHA-256 good response with a valid nextUpdate; no online fetch or delegated responder). There is no TLS 1.2 fallback. Sites whose chains use P-521, PSS/SHA-512, or another unsupported key type, or that require AES-256 or another key-exchange group, are rejected. The PL031 counter is 32-bit and wraps in 2106. DESIGN.md and the public [hardening plan](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) spell this out; the hardware-gated designs and acceptance criteria are in [HARDWARE-SECURITY.md](https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md).
+
+## Support Aurora
+
+[GitHub sponsorships](https://github.com/sponsors/pavanchow) help me test Aurora on physical hardware, maintain reproducible builds, and document what the kernel does and where its limits are.
 
 ## License
 

@@ -1,0 +1,35 @@
+AURORA-BOOTLOG-v1
+[smp] 4 CPUs online (mask 0xf)
+[smp] IPI acknowledged by all secondary cores
+[smp] TLB shootdown acknowledged by all secondary cores
+[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf
+[amnesia] === proving trace-free teardown ===
+[entropy] source: RNG200 (BCM2711 hardware RNG)
+[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
+[smp] secondary cores parked (stop mask 0xe)
+[wipe] scrubbed 45743488 bytes (key+vault+frames+net+heap+stack) in 1109495 cycles (20546 us at 54000000 Hz), caches flushed
+[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
+[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1047008 bytes
+[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
+[amnesia] === cache-pressure wipe probe ===
+[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
+[wipe] scrubbed 45743456 bytes (key+vault+frames+net+heap+stack) in 1099441 cycles (20360 us at 54000000 Hz), caches flushed
+[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
+[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
+[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000000a5c000
+[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000000a5c000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000000a5c000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
+[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
+[runtime] PASS: EL0 session_start was denied by the syscall allowlist
+[entropy] source: RNG200 (BCM2711 hardware RNG)
+[wipe] scrubbed 45743776 bytes (key+vault+frames+net+heap+stack) in 1109423 cycles (20544 us at 54000000 Hz), caches flushed
+  up 720 ms  (72 timer ticks at 100 Hz)
+[shutdown] powering off (exit code 0)
+[wipe] scrubbed 45743360 bytes (key+vault+frames+net+heap+stack) in 1105733 cycles (20476 us at 54000000 Hz), caches flushed

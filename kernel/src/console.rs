@@ -347,9 +347,10 @@ fn handle_hello(nonce: &[u8; HELLO_LEN]) -> bool {
 /// Bring up a virtio-console device if present and run two HELLO/CHALLENGE
 /// exchanges, rejecting a repeated host nonce in between.
 pub fn init() -> bool {
-    if unsafe { STATE.up } {
-        return true;
-    }
+    (unsafe { STATE.up }) || (open() && handshake())
+}
+
+fn open() -> bool {
     let base = match find_device() {
         Some(b) => b,
         None => return false,
@@ -396,6 +397,39 @@ pub fn init() -> bool {
     for i in 0..QSIZE {
         post_rx(i);
     }
+    true
+}
+
+#[cfg(feature = "health-experiment")]
+pub fn receive_setup<const N: usize>(record: &mut [u8; N]) -> bool {
+    if !open() {
+        return false;
+    }
+    println!("[health] UNPROVISIONED");
+    let start = crate::timer::ticks();
+    let mut offset = 0;
+    let mut chunk = crate::zeroize::Zeroizing::new([0u8; FRAME_CAP]);
+    while offset < N && crate::timer::ticks().wrapping_sub(start) < 12000 {
+        if let Some(n) = try_recv(&mut chunk) {
+            if n > N - offset {
+                break;
+            }
+            record[offset..offset + n].copy_from_slice(&chunk[..n]);
+            offset += n;
+        }
+    }
+    let base = unsafe { STATE.base };
+    on_wipe();
+    mb();
+    if rd(base, R_STATUS) != 0 {
+        return false;
+    }
+    let (begin, end) = scratch_range();
+    crate::zeroize::bytes(unsafe { core::slice::from_raw_parts_mut(begin as *mut u8, end - begin) });
+    offset == N
+}
+
+fn handshake() -> bool {
     let mut buf = [0u8; FRAME_CAP];
     let deadline = crate::timer::ticks().wrapping_add(400);
     let mut accepted = 0usize;

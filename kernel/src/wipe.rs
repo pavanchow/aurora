@@ -320,6 +320,8 @@ fn wipe_inner() -> WipeReport {
         Ordering::SeqCst,
     );
 
+    crate::smp::stop_others();
+
     // A boot-only marker lives in this function's own frame. The wrapper below
     // finds it after return, then proves that the returned frame scrub removed it.
     let mut wipe_frame_probe = [0u8; 32];
@@ -399,7 +401,9 @@ fn wipe_inner() -> WipeReport {
     // Per-task kernel stacks hold saved EL0 trap frames and syscall frames.
     let task_stack_bytes = sched::scrub_task_stacks(sp);
     let (ts, te) = sched::task_stack_region();
-    crate::smp::on_wipe();
+    let (ss, smp_end) = crate::smp::stack_region();
+    scrub(ss, smp_end);
+    clean_invalidate(ss, smp_end);
     // The exception stack holds a trap frame after a fatal fault. Scrub all of
     // it when the wipe is not executing from that stack; from the stack itself,
     // use the same below-SP policy as the main stack.
@@ -471,6 +475,7 @@ fn wipe_inner() -> WipeReport {
         + (he - hs)
         + stack_bytes
         + wipe_stack_bytes
+        + (smp_end - ss)
         + task_stack_bytes
         + estack_bytes;
     let report = WipeReport {
@@ -496,6 +501,7 @@ fn wipe_inner() -> WipeReport {
 #[no_mangle]
 pub extern "C" fn wipe_forced() -> usize {
     let saved_irqs = crate::exceptions::save_disable_irqs();
+    crate::smp::stop_others();
     // 1. Key material dies first, without taking the VAULT lock.
     let key_bytes = unsafe { session::zero_key_forced() };
     // Lock-free but mandatory: never scrub frame-backed user memory while an
@@ -551,7 +557,9 @@ pub extern "C" fn wipe_forced() -> usize {
     }
     let task_stack_bytes = sched::scrub_task_stacks(sp);
     let (ts, te) = sched::task_stack_region();
-    crate::smp::on_wipe();
+    let (ss, smp_end) = crate::smp::stack_region();
+    scrub(ss, smp_end);
+    clean_invalidate(ss, smp_end);
     let (es, ee) = mem::estack_region_range();
     let ee = if sp > es && sp <= ee {
         (sp.saturating_sub(256)) & !0xF
@@ -593,6 +601,7 @@ pub extern "C" fn wipe_forced() -> usize {
         + (he - hs)
         + stack_bytes
         + wipe_stack_bytes
+        + (smp_end - ss)
         + task_stack_bytes
         + estack_bytes;
     crate::exceptions::restore_irqs(saved_irqs);
@@ -688,6 +697,9 @@ pub fn wipe() -> WipeReport {
 /// Wipe and print a one-line report. Shared by the shell, syscall, and shutdown.
 pub fn wipe_and_report() -> WipeReport {
     let r = wipe();
+    if generation() == 1 && crate::smp::online_count() > 1 {
+        println!("[smp] secondary cores parked (stop mask {:#x})", crate::smp::parked_mask());
+    }
     println!(
         "[wipe] scrubbed {} bytes (key+vault+frames+net+heap+stack) in {} cycles ({} us at {} Hz), caches flushed",
         r.bytes,

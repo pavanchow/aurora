@@ -1,10 +1,8 @@
-//! A minimal spinlock. Aurora is single-core and takes locks only with IRQs
-//! masked (inside exception handlers, or in early boot), so contention is a
-//! safety net rather than a hot path.
+//! IRQ-masking spinlock with per-CPU guard accounting.
 //!
 //! **Invariant: never yield, block, or context-switch while holding a
 //! `SpinGuard`.** `lock()` masks IRQs and the guard restores the saved DAIF on
-//! drop; if a task switched away with that guard held, the only CPU would spin
+//! drop; if a task switched away with that guard held, the interrupted CPU would spin
 //! with IRQs masked on a lock owned by a suspended task. The scheduler's
 //! `switch` and `exit_current` assert the guard count is zero before switching.
 
@@ -51,10 +49,10 @@ impl<T> SpinLock<T> {
     }
 
     pub fn lock(&self) -> SpinGuard<'_, T> {
-        // Single-core kernel: a lock may be taken from a task and then needed by
+        // A lock may be taken from a task and then needed by
         // the timer IRQ or an EL0 syscall trap. Mask IRQs while the guard is held
         // and restore the previous DAIF state when it is dropped, so a timer tick
-        // cannot preempt a lock holder and spin the only CPU forever on the same
+        // cannot preempt a lock holder and spin the interrupted CPU forever on the same
         // lock. Nested guards restore back to the outer masked state.
         let daif = crate::exceptions::save_disable_irqs();
         while self

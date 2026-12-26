@@ -66,14 +66,14 @@ reproducible.
   of trust.
 - [ ] **29.15 Real-board bring-up:** RTC/time, network, and real-board selftest
   on a named platform.
-- [ ] **29.16 SMP. Partial:** a first stage brings up 3 secondary cores on
-  QEMU virt with PSCI CPU_ON, gives each a boot stack and banked GIC CPU
-  interface, and proves SGI IPI plus TLB-shootdown acknowledgement. The Pi 4
-  spin-table release-address path is hardware-tested (all 3 secondaries online,
-  IPI/TLB acknowledged, parked; selftest completes).
-  Secondary cores are parked after the bring-up test; the task scheduler and
-  address spaces are still BSP-only. Per-CPU run queues/tasks, shared-layer
-  locking and real-board verification remain.
+- [ ] **29.16 SMP. Partial.** Four QEMU CPUs run pinned kernel tasks on
+  private queues. Each worker must enter once, be timer-preempted, yield,
+  exit and be reclaimed. The first wipe permanently parks the secondaries
+  after a stack-free acknowledgement. The shared kernel mappings are fixed.
+  EL0, session operations and the shell stay on CPU 0. Migration, concurrent
+  user spaces, general shared-service locking and restart after wipe remain
+  open. See [the SMP contract](HARDWARE-SECURITY.md#smp) and
+  [board evidence](BOARD-PORT.md#headless-selftest-and-real-board-reset-path).
 - [x] **29.17 Optional zeroizing GC:** Kindling GC sweep now zeroes string
   payload bytes and closure upvalue storage before dropping; `Heap`'s `Drop`
   zeroes all remaining heap objects, including when a compute run is discarded.

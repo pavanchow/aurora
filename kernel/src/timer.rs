@@ -31,7 +31,9 @@ fn write_ctl(v: u64) {
 pub fn init() {
     let freq = read_cntfrq();
     let interval = freq / TICK_HZ;
-    INTERVAL.store(interval, Ordering::Relaxed);
+    if crate::smp::cpu_id() == 0 {
+        INTERVAL.store(interval, Ordering::Relaxed);
+    }
     write_tval(interval);
     write_ctl(1); // enable, IMASK=0
     gic::enable(TIMER_INTID);
@@ -41,7 +43,7 @@ pub fn init() {
 pub fn on_tick() {
     let interval = INTERVAL.load(Ordering::Relaxed);
     write_tval(interval);
-    TICKS.fetch_add(1, Ordering::Relaxed);
+    if crate::smp::cpu_id() == 0 { TICKS.fetch_add(1, Ordering::Relaxed); }
 }
 
 pub fn ticks() -> u64 {

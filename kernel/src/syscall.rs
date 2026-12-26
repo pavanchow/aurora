@@ -70,6 +70,10 @@ fn el0_range_ok(num: u64, ptr: usize, len: usize) -> bool {
 pub fn dispatch(sp: usize, from_el0: bool) -> usize {
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
+    if crate::smp::cpu_id() != 0 && !matches!(num, SYS_YIELD | SYS_GETTIME | SYS_EXIT) {
+        frame.x[0] = EPERM;
+        return sp;
+    }
     if from_el0 && !el0_allowed(num) {
         EL0_DENIED.fetch_add(1, Ordering::Relaxed);
         println!(
