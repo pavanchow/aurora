@@ -33,6 +33,14 @@ group. Signing and certificate verification remain classical.
   suites, duplicate extensions, unsolicited server extensions, wrong
   session IDs, malformed lengths and HelloRetryRequest. There is no
   TLS 1.2 retry, PSK, early data or SHA-384 key schedule.
+- Literal IPv4 identities omit SNI and continue to use IP SAN checks.
+  Only the one-byte unprotected compatibility record is accepted before
+  peer Finished. Protected or misplaced compatibility records abort.
+  Record bounds include the content type and padding.
+- Wrong hybrid lengths and invalid ECDHE shares send `illegal_parameter`.
+  A failed local decapsulation-key check sends `internal_error`.
+  Valid-length ciphertext rejection remains implicit. Protocol errors
+  after ServerHello use protected alerts.
 - A maximum-length 255-byte SNI produces 1768 handshake bytes in a
   2048-byte buffer. TCP segments the record. ServerHello must fit a
   single plaintext record and retain the exact share length. Later
@@ -72,6 +80,10 @@ generated separately with Python HMAC-SHA256 and the SHA-256 of the ASCII
 string `aurora hybrid schedule`. The [peer check](../scripts/check-tls-groups.py)
 requires both Finished messages, a verified leaf signature and an exact
 HTTP 200 body from each single-group server. It repeats each with a
-wrong-name certificate and tries a P-256-only peer. Each trial permits
-one ClientHello. The [boot gate](../scripts/boot-test.sh) also forces
+wrong-name certificate and tries a P-256-only peer. Each accepted connection
+has one ClientHello. Five additional local peer cases verify fatal alerts
+for a short hybrid share, an all-zero ECDHE share, an invalid compatibility
+byte and compatibility records after ServerHello and after Finished.
+These peers also check that no response is released and no second
+connection is queued after the guest exits. The [boot gate](../scripts/boot-test.sh) also forces
 X25519 and P-384. The [CCM8 peer](CCM8-INTEROP.md) remains separate.
