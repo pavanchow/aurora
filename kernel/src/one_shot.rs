@@ -37,15 +37,11 @@ pub(crate) fn command() -> u8 {
 
 pub fn run() -> ! {
     let Some(mut job) = provision() else {
-        wipe::wipe();
-        println!("[health] ABORT");
-        syscall::shutdown();
+        wipe::handoff(wipe::Next::Abort);
     };
     println!("[health] SEALED");
     if command() != b'P' {
-        wipe::wipe();
-        println!("[health] ABORT");
-        syscall::shutdown();
+        wipe::handoff(wipe::Next::Abort);
     }
     let decision = job.perform(net::health::query);
     println!("[health] RESULT {}", decision.label());
@@ -58,15 +54,19 @@ pub fn run() -> ! {
         next = command();
     }
     assert!(job.advance(Stage::Quiescing));
-    wipe::wipe();
-    if next != b'W' {
-        println!("[health] ABORT");
-        syscall::shutdown();
-    }
-    assert!(job.advance(Stage::Scrubbed));
+    wipe::handoff(if next == b'W' {
+        wipe::Next::Scrubbed
+    } else {
+        wipe::Next::Abort
+    })
+}
+
+pub fn finish() -> ! {
+    let mut stage = Stage::Quiescing;
+    assert!(stage.advance(Stage::Scrubbed));
     println!("[health] SCRUBBED");
     if command() == b'X' {
-        assert!(job.advance(Stage::Terminated));
+        assert!(stage.advance(Stage::Terminated));
         println!("[health] TERMINATED");
     } else {
         println!("[health] ABORT");

@@ -1,5 +1,5 @@
 use crate::{
-    console, entropy, mem, net, one_shot::command, println, room, session, syscall, wipe,
+    console, entropy, mem, net, one_shot::command, println, room, session, wipe,
     zeroize::Zeroizing,
 };
 
@@ -49,15 +49,9 @@ fn serve() -> Option<()> {
 }
 
 pub fn run() -> ! {
-    let finished = serve().is_some();
-    wipe::wipe();
-    if finished {
-        println!("[health] SCRUBBED");
-        if command() == b'X' {
-            println!("[health] TERMINATED");
-            syscall::shutdown();
-        }
-    }
-    println!("[health] ABORT");
-    syscall::shutdown()
+    wipe::handoff(if serve().is_some() {
+        wipe::Next::Scrubbed
+    } else {
+        wipe::Next::Abort
+    })
 }

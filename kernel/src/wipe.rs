@@ -16,7 +16,7 @@
 //! decrypted secrets or fetched bytes that transited a now-returned frame would
 //! otherwise linger. After `wipe_inner` returns, the wrapper also scrubs that
 //! just-completed frame. The wrapper and its caller frames remain live and are
-//! outside this proof; the code and in-use heap are also not live-stat scrubbed.
+//! outside the returning proof. Terminal paths discard the old execution stack.
 //! A physical attacker with cold-boot or DMA access is out of scope.
 
 use core::sync::atomic::AtomicU64;
@@ -37,9 +37,7 @@ static WIPE_SAVED_DAIF: AtomicU64 = AtomicU64::new(0);
 
 const WIPE_STACK_GUARD: usize = 256;
 
-/// Shell-initiated wipes switch to this stack, zero it, wipe the old main
-/// stack completely, and restart the shell here. It lives in .bss, outside all
-/// wipe-managed regions, and is never used by the normal return path.
+/// Nonreturning wipes abandon the old frames before entering Rust on this stack.
 const SHELL_WIPE_STACK_SIZE: usize = 1_048_576;
 
 extern "C" {
@@ -100,7 +98,15 @@ core::arch::global_asm!(
 
 .global shell_wipe_switch
 shell_wipe_switch:
-    // x0 = saved DAIF (IRQs are already masked).
+    // Only DAIF and the closed continuation tag cross the stack boundary.
+    msr     tpidr_el0, xzr
+    msr     tpidr_el1, xzr
+    msr     sp_el0, xzr
+    msr     far_el1, xzr
+    msr     elr_el1, xzr
+    msr     spsr_el1, xzr
+    msr     esr_el1, xzr
+    clrex
     ldr     x9, =__wipe_stack_bottom
     ldr     x10, =__wipe_stack_top
     mov     sp, x10
@@ -109,8 +115,6 @@ shell_wipe_switch:
     stp     xzr, xzr, [x11], #16
     cmp     x11, x10
     b.lo    1b
-    // The old stack is abandoned. Clear all general registers except x0 (DAIF).
-    mov     x1, xzr
     mov     x2, xzr
     mov     x3, xzr
     mov     x4, xzr
@@ -146,8 +150,6 @@ shell_wipe_switch:
 
 .global shell_wipe_clear_regs
 shell_wipe_clear_regs:
-    // x0 = DAIF to restore after the register clear.
-    mov     x1, xzr
     mov     x2, xzr
     mov     x3, xzr
     mov     x4, xzr
@@ -200,8 +202,8 @@ scrub_stack_range_leaf:
 );
 
 extern "C" {
-    fn shell_wipe_switch(daif: u64) -> !;
-    fn shell_wipe_clear_regs(daif: u64) -> !;
+    fn shell_wipe_switch(daif: u64, next: Next) -> !;
+    fn shell_wipe_clear_regs(daif: u64, next: Next) -> !;
     pub fn scrub_stack_range_leaf(start: usize, end: usize);
 }
 
@@ -210,23 +212,64 @@ pub fn current_sp() -> usize {
     sp_now()
 }
 
-pub fn shell_wipe_restart(daif: u64) -> ! {
-    unsafe { shell_wipe_switch(daif) }
+#[derive(Clone, Copy)]
+#[repr(u64)]
+pub enum Next {
+    Shell,
+    Replace,
+    Shutdown,
+    #[cfg(feature = "health-experiment")]
+    Scrubbed,
+    #[cfg(feature = "health-experiment")]
+    Abort,
+}
+
+pub fn handoff(next: Next) -> ! {
+    let daif = crate::exceptions::save_disable_irqs();
+    unsafe { shell_wipe_switch(daif, next) }
 }
 
 #[no_mangle]
-extern "C" fn shell_wipe_entry(daif: u64) -> ! {
-    let _ = wipe_and_report();
-    unsafe { shell_wipe_clear_regs(daif) }
+extern "C" fn shell_wipe_entry(daif: u64, next: Next) -> ! {
+    match next {
+        Next::Replace => {
+            let r = wipe();
+            println!(
+                "[wipe] prior session scrubbed before restart: {} bytes in {} cycles",
+                r.bytes, r.cycles
+            );
+        }
+        #[cfg(feature = "health-experiment")]
+        Next::Scrubbed | Next::Abort => {
+            wipe();
+        }
+        Next::Shell | Next::Shutdown => {
+            wipe_and_report();
+        }
+    }
+    unsafe { shell_wipe_clear_regs(daif, next) }
 }
 
 #[no_mangle]
-extern "C" fn shell_wipe_finish(daif: u64) -> ! {
+extern "C" fn shell_wipe_finish(daif: u64, next: Next) -> ! {
     crate::exceptions::restore_irqs(daif);
-    println!(
-        "[wipe] shell restarted on dedicated wipe stack ({} bytes)",
-        SHELL_WIPE_STACK_SIZE
-    );
+    match next {
+        Next::Shell => println!(
+            "[wipe] shell restarted on dedicated wipe stack ({} bytes)",
+            SHELL_WIPE_STACK_SIZE
+        ),
+        Next::Replace => {
+            crate::syscall::sys_session_start();
+        }
+        Next::Shutdown => crate::syscall::shutdown(),
+        #[cfg(feature = "health-experiment")]
+        Next::Scrubbed => crate::one_shot::finish(),
+        #[cfg(feature = "health-experiment")]
+        Next::Abort => {
+            println!("[health] ABORT");
+            crate::syscall::shutdown()
+        }
+    }
     crate::shell::run()
 }
 

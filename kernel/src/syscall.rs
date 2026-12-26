@@ -149,8 +149,7 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
                 // The boot/shell task exiting means the demo is done. Leave no
                 // trace: wipe the session RAM before powering off.
                 println!("[shutdown] powering off (exit code {})", frame.x[0]);
-                wipe::wipe_and_report();
-                shutdown();
+                wipe::handoff(wipe::Next::Shutdown);
             }
             next_sp
         }

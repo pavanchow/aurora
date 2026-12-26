@@ -210,6 +210,7 @@ pub fn exec(line: &str) -> bool {
             _ => println!("[parallel] denied"),
         },
         "session" => match parts.next() {
+            Some("start") if session::is_active() => wipe::handoff(wipe::Next::Replace),
             Some("start") => {
                 syscall::sys_session_start();
             }
@@ -370,10 +371,7 @@ pub fn exec(line: &str) -> bool {
                 _ => println!("usage: residue <hex-bytes, at least 4 bytes>"),
             }
         }
-        "wipe" => {
-            let daif = crate::exceptions::save_disable_irqs();
-            crate::wipe::shell_wipe_restart(daif);
-        }
+        "wipe" => wipe::handoff(wipe::Next::Shell),
         "panic" => {
             panic!("wipe kill switch: operator requested panic from shell");
         }
