@@ -403,7 +403,7 @@ QEMU exit code: 0
 
 <span class="cm"># host suite summary</span>
 $ cargo test --workspace
-total <span class="g">385 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
+total <span class="g">387 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
                               <span class="cm"># schedule, x25519, HKDF, Ed25519, HMAC,</span>
                               <span class="cm"># SHA-256/512, ECDSA P-256, RSA, X.509,</span>
                               <span class="cm"># allocators, page tables, scheduler</span></pre>
@@ -477,7 +477,7 @@ vault put api-key s3cr3t
 vault get api-key
 wipe
 
-<span class="cm"># the proof: 191 deterministic boot checks and 385 host tests in the v0.7.0 candidate</span>
+<span class="cm"># the proof: 191 deterministic boot checks and 387 host tests in the v0.7.0 candidate</span>
 ./scripts/boot-test.sh
 cargo test --workspace
 

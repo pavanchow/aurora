@@ -209,8 +209,8 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-**v0.7.0 candidate.** The host suite has **385 tests** across the simulator
-(35 library and 7 gates), logic (309), Kindling differential tests (5),
+**v0.7.0 candidate.** The host suite has **387 tests** across the simulator
+(35 library and 7 gates), logic (311), Kindling differential tests (5),
 network protocols (26) and X.509 mutations (3). The boot gate has
 **191 deterministic checks**. Optional live observations and the following
 experiments are separate.
@@ -219,6 +219,7 @@ experiments are separate.
 - [TLS fixtures](docs/TLS-GROUPS.md) check all three key exchange groups and reject negotiation and certificate errors.
 - The [one-shot gate](examples/one-shot/README.md) uses six cases and a deliberately incomplete scan. [Seven concurrent pairs](docs/ROOM-CONCURRENCY.md) exercise independent room teardown. In a separate seven-VM gate, a supervisor can pass one approved public equality bit to the next room once.
 - [Terminal teardown](docs/WIPE-BOUNDARY.md), [signed prelaunch checks](docs/SUPERVISED-LAUNCH.md) and an isolated [SMMUv3 DMA fixture](docs/SMMU.md) use QEMU. Their evidence does not establish board-level protections.
+- [Windows TPM and Mac verifier](docs/WINDOWS-ATTESTATION.md) check measured host boot and an Aurora guest’s possession of a synthetic token. The host still controls the guest and its memory.
 
 Run `python3 scripts/check-experiments.py` for the [baseline experiments](docs/EXPERIMENTS.md).
 The linked guides provide the additional commands and prerequisites.

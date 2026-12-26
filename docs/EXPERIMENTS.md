@@ -116,6 +116,9 @@ external prerequisites.
 The default [launch check](SUPERVISED-LAUNCH.md) uses a disposable issuer.
 The external-issuer and native Linux TPM modes have explicit extra
 prerequisites and commands in that guide. They are separate checks.
+The Mac job also runs [portable session tests](../scripts/winattest/check.sh)
+and builds the Windows collector. The [physical TPM trial](WINDOWS-ATTESTATION.md)
+requires a separately provisioned host outside CI.
 The [SMMUv3 gate](SMMU.md) selects the versioned `virt-8.2` machine and
 one emulated PCI stream. The [Pi MAC loopback](PI-GENET.md#unplugged-mac-loopback)
 requires its own unplugged physical setup and independent recovery.

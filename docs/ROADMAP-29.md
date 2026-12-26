@@ -73,13 +73,13 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   completes X25519MLKEM768 with OpenSSL. [Storage and work limits](TLS-GROUPS.md)
   remain bounded. Authentication is classical. The review is source and
   build-specific evidence, without independent certification.
-- [ ] **29.11 Secure boot · partial.** The [supervised launch](SUPERVISED-LAUNCH.md)
-  validates a signed configuration, sequence floor and exact QMP-read
-  PT_LOAD contents before allowing a vCPU to run. Modified read-only
-  bytes are rejected. The supervisor is trusted and owns the sequence
-  floor. A board-rooted immutable verifier, protected rollback counter
-  and verified loader/firmware chain remain missing. No Pi secure boot
-  is inferred from this fixture.
+- [ ] **29.11 Secure boot · partial.** The [paused launch](SUPERVISED-LAUNCH.md)
+  checks signed inputs and all PT_LOAD bytes. On [Windows](WINDOWS-ATTESTATION.md)
+  the Mac also checks measured Secure Boot policy and a signed EFI
+  application before issuing a fresh resume grant. A retired plan was
+  [refused](windows-attestation.log). The Mac owns the software sequence
+  floor. An immutable board verifier, validated firmware chain through
+  Aurora and hardware-protected rollback state remain missing.
 - [ ] **29.12 DMA confinement · partial.** The [SMMUv3 fixture](SMMU.md)
   exercises an emulated PCI stream with two bounded mappings, permission
   and translation faults, acknowledged invalidation, revocation, scrub
@@ -92,14 +92,15 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   with documented RAM encryption, verifiable hardware-key destruction
   and the required physical observation. The Pi 4B provides neither CCA
   nor RAM encryption. Software wipe cannot substitute for these controls.
-- [ ] **29.14 Hardware attestation · partial.** The
-  [Linux TPM 2.0 experiment](SUPERVISED-LAUNCH.md#optional-tpm-20-check)
-  verifies a fresh host-PCR quote bound to a supervisor launch digest,
-  policy and challenge, with stale and modified evidence rejected.
-  The key lacks enrolled device provenance and PCRs are compared with
-  a concurrent snapshot, without a trusted boot-event baseline. A
-  hardware-rooted guest launch, protected session binding and independent
-  remote verifier remain missing. The Pi has no TPM on this bench.
+- [ ] **29.14 Hardware attestation · partial.** The [Linux quote](SUPERVISED-LAUNCH.md#optional-tpm-20-check)
+  covers a local host snapshot. A [separate Mac](WINDOWS-ATTESTATION.md)
+  verified the Windows TPM's pinned EK chain and proof of credential
+  activation for a transient AK. It replayed PCRs 0/2/4/7 against an
+  enrolled profile and checked two fresh quotes. The Mac
+  [withheld the token](windows-attestation.log) when the guest key changed.
+  Windows can supply false guest claims. OEM reference measurements,
+  hardware-rooted guest launch and protected session binding remain
+  missing. The Pi has no TPM on this bench.
 - [ ] **29.15 Board bring-up · partial.** The [Pi 4B candidate](raspi4-v0.5.0-candidate.log)
   exercised RNG200, isolation, wipe and shutdown. The
   [published image](PI-RELEASE.md) has its own exact digest and transcript.

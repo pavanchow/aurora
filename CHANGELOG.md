@@ -30,7 +30,11 @@ The [Pi restart log](docs/PI-RELEASE.md) belongs to the published image.
   dedicated diagnostic build. Physical Ethernet, independent pre-reset
   RAM observation, power interruption and board-level DMA protection
   remain unverified.
-- The candidate has 385 host tests and 191 deterministic QEMU checks.
+- The [Windows TPM experiment](docs/WINDOWS-ATTESTATION.md) binds two
+  host quotes to a Mac-approved launch and a guest-held key. A separate
+  synthetic-token build checks possession. Windows and QEMU remain
+  trusted. Both secure boot and attestation are partial.
+- The candidate has 387 host tests and 191 deterministic QEMU checks.
   The experimental gates run separately.
 
 ## [0.5.0] - 2026-12-26

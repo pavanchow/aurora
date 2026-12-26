@@ -2,24 +2,27 @@
 
 ## v0.7.0 unpublished candidate
 
-The integrated host suite has **385 tests**, split into 35 simulator
-library tests, seven simulator gates, 309 logic tests, five Kindling
+The integrated host suite has **387 tests**, split into 35 simulator
+library tests, seven simulator gates, 311 logic tests, five Kindling
 differential tests, 26 network protocol tests and three X.509 mutation
 tests. The standard QEMU gate retains **191 deterministic checks**,
 zero MISS and zero BAD. Additional experiment gates run separately.
 
-The final commands and raw result lines are in
-[the evidence log](docs/v0.7.0-evidence.log). The
+The [Windows and Mac follow-up](docs/WINDOWS-ATTESTATION.md) has
+[its own transcript](docs/windows-attestation.log). The [original candidate
+log](docs/v0.7.0-evidence.log) retains the 385-test snapshot. The
 [implementation note](docs/V0.7.0-IMPLEMENTATION.md) scopes the new
 interfaces. [The review record](docs/ROUND-v0.7.0-REVIEW.md) records
 findings, fixes, independent repeats and failed attempts.
 
 | Command | Observed coverage |
 | --- | --- |
-| `cargo test --workspace --locked` | 385 passed. Independent debug and release repeats also pass |
+| `cargo test --workspace --locked` | 387 passed in debug and release |
 | `cargo clippy --workspace --locked -- -D warnings` and `--tests` | Both pass |
-| Kernel release clippy with the features listed in the evidence log | 19 configurations pass |
+| Kernel release clippy with the features listed in the evidence log | 20 configurations pass including `attested-session` |
 | `./scripts/boot-test.sh` | 191 ok, 0 MISS, 0 BAD |
+| `./scripts/winattest/check.sh "$LAB"` | Mac race tests, QMP prelaunch checks, nine guest trials and Win64 builds |
+| `AURORA_COLLECTOR=./collector ./bench.test -test.v -test.timeout 15m -test.run '^TestHardware$'` | 14 physical Windows host trials. Two successes, 11 refusals before token delivery and one invalid proof after delivery |
 | `./scripts/boot-test-raspi4.sh` | QEMU smoke passes |
 | `RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh` | QEMU selftest passes |
 | `python3 scripts/physical-memory-test.py` | Exact 512 MiB dumps, three pre-wipe canary occurrences and zero post-wipe |
@@ -27,6 +30,7 @@ findings, fixes, independent repeats and failed attempts.
 | `python3 scripts/check-tls-groups.py` | Twelve real peer trials covering three groups and failure alerts |
 | `python3 scripts/check-tls-keyupdate.py` | Four peer modes, including two requested replies around application data |
 | `python3 scripts/check-ccm8.py` | Authenticated exact response and wrong-name refusal |
+| `python3 scripts/check-experiments.py` | Windows and Mac follow-up ran 38 checks on the Mac, including the historical records. No fresh Linux comparisons or offline model runs in this follow-up. |
 | `python3 scripts/check-experiments.py --paired` | Old protocols retained, plus concurrent rooms, continuity, independent tasks, services, terminal boundaries, launch and SMMU fixtures |
 | `AURORA_ROOM_MODELS=1` with the same runner | Both pinned offline models plus their fixed controls, each model classifies 1/4 |
 | The loop over all `scripts/test-*.py`, `test_measured_launch.py` and `test_smp_restart.py`, plus `scripts/live-results.py --test` | Release/evidence policies, archive sanitation, RTC/board controls, launch, observer and live-reporting regressions pass |
@@ -53,9 +57,10 @@ advantage in this contract. The candidate's architectural and agent
 experiments are separate questions.
 
 These checks cover QEMU, the trusted host supervisor and the stated
-native tools. The native TPM quote concerns host PCRs and supplied launch
-data. No new candidate image has physical Pi acceptance. The roadmap
-retains six partial and two open items. Current and historical counts
+native tools. The Linux and Windows TPM quotes concern host PCRs and
+supplied launch data. The guest proof relies on the trusted host. No new
+candidate image has physical Pi acceptance. The roadmap retains six partial
+and two open items. Current and historical counts
 below describe different source snapshots.
 
 ## v0.5.0 checks

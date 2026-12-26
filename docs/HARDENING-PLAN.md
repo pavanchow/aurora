@@ -176,10 +176,11 @@ QEMU exercises the software paths. Each hardware claim also needs a
 named platform and a reproducible acceptance test.
 
 - [ ] 29.11 [Supervised launch](SUPERVISED-LAUNCH.md) checks a signed
-      image/configuration policy and exact paused PT_LOAD bytes. Hardware
-      secure boot remains partial without an immutable board key, verified
-      firmware/loader and protected rollback state. The current sequence
-      floor and image observer are controlled by the trusted supervisor.
+      image/configuration policy and exact paused PT_LOAD bytes. The
+      [Windows trial](WINDOWS-ATTESTATION.md) adds measured host Secure
+      Boot, a Mac resume grant and a durable software sequence floor.
+      The firmware chain through Aurora, immutable board key and
+      hardware-protected rollback state remain open.
 - [ ] 29.12 The [SMMUv3 fixture](SMMU.md) verifies modeled stage-2
       permissions, fault records, revocation, scrub and page reuse for one
       PCI stream. Physical confinement remains partial. The Pi lacks an
@@ -188,11 +189,12 @@ named platform and a reproducible acceptance test.
 - [ ] 29.13 This bench has no hardware RAM encryption or CCA platform
       with a verifiable key-destruction lifecycle. Physical confidentiality
       remains open.
-- [ ] 29.14 A real [Linux host TPM quote](SUPERVISED-LAUNCH.md#optional-tpm-20-check)
-      binds host PCRs and a fresh challenge to supervisor-supplied launch
-      measurements. Hardware guest identity remains partial without an
-      enrolled device key, known-good boot baseline, protected guest/session
-      binding and independent verifier. The Pi has no attached TPM.
+- [ ] 29.14 Alongside the [Linux host quote](SUPERVISED-LAUNCH.md#optional-tpm-20-check),
+      [Windows and Mac trials](windows-attestation.log) verify a pinned
+      TPM identity, an earlier measured boot profile and guest key
+      possession before accepting a receipt. The Mac verifier is separate.
+      OEM reference measurements and hardware-protected guest/session
+      binding remain open. The Pi has no attached TPM.
 - [ ] 29.15 The [published Pi image](PI-RELEASE.md) covers RNG200,
       isolation, session restart and wipe. The opt-in [external clock](PI-RTC.md),
       [MDIO and MAC loopback](PI-GENET.md) have scripted register tests.

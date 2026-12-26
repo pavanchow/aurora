@@ -1,0 +1,276 @@
+Windows and Mac, 2026-12-26
+Executable sources f226ee84ede84f2c6da3f939135645a91a612a91
+Selected raw lines. Excludes host identifiers, keys, device digests, event data and transport configuration.
+The first unpinned-toolchain smoke run is excluded from this set.
+Mac arm64 verifier, Windows x64 collector, physical ST TPM 2.0, QEMU TCG.
+Rust 1.101.0, Go 1.27.3, QEMU for Windows 11.2.0.
+See WINDOWS-ATTESTATION.md for trust, legacy boot authority, inputs and interpretation.
+
+Independent Windows read of current UEFI db, exact DER matching
+Confirm-SecureBootUEFI=True
+UEFI db X.509 count=4
+Windows Production PCA 2011 DER match=True
+Windows UEFI CA 2023 DER match=False
+
+Public materials and local build checks
+gstpmroot.crt: OK
+stmtpmekroot.crt: OK
+stmtpmekint05.crt: OK
+qemu-w64-setup-20261218.exe: OK
+Files: 115
+all modules verified
+--- PASS: TestSessionGuest (2.53s)
+--- SKIP: TestHardware (0.00s)
+--- PASS: TestTransportExit (0.02s)
+--- PASS: TestQEMU (2.57s)
+Portable checks and Win64 builds passed. No TPM trial was requested.
+00a948072b3dda12c22aee54cbcab63dc81dc7fe30aa5fdb459f2021ed9008cb  bench
+5fd02a6f4506834421dc04b70988abdc60b9b78804593b4b21c4fe01bd5e3193  bench.exe
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  guest.elf
+a014177bea960c3b7580a1069df27759c867eded2a4a9207c5222ded68be4747  base.elf
+abdf15e01074df2509a12b96e57f09e40c649f21bba9a8cb77b89b1412c0ebc6  runtime/qemu-system-aarch64.exe
+
+Mac commands with the private transport executable
+$ ./bench enroll ./collector
+verified STM EK + transient AK activation, RSASSA-SHA256 quote, PCR 0/2/4/7 replay (19 events), Secure Boot enabled, measured signed EFI
+$ ./bench approve 7
+approved seq=7 kernel=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c loads=4735280be5548f6feb82e57c2cbec9b687fd35c3a3cd1dfde1da54f45b3781a4 bytes=5361568 runtime=f38eb511835ca82a1b89e169183faf75f0bfb877e2fc54763fad53a09559952e collector=5fd02a6f4506834421dc04b70988abdc60b9b78804593b4b21c4fe01bd5e3193 config=444a4fa6b8bb2b41ae190214d816a214482bb682fc18f7095da6ec492ab4aee8
+$ ./bench approve 8
+approved seq=8 kernel=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c loads=4735280be5548f6feb82e57c2cbec9b687fd35c3a3cd1dfde1da54f45b3781a4 bytes=5361568 runtime=f38eb511835ca82a1b89e169183faf75f0bfb877e2fc54763fad53a09559952e collector=5fd02a6f4506834421dc04b70988abdc60b9b78804593b4b21c4fe01bd5e3193 config=444a4fa6b8bb2b41ae190214d816a214482bb682fc18f7095da6ec492ab4aee8
+$ ./bench run 7 ./collector   # expected nonzero exit
+verifier stopped: rollback or unapproved sequence
+$ ./bench run 8 ./collector
+verified STM EK + transient AK activation, RSASSA-SHA256 quote, PCR 0/2/4/7 replay (19 events), Secure Boot enabled, measured signed EFI
+verified session quote, guest proof of synthetic token, wipe marker and QEMU exit 0
+
+Windows, guest.test.exe and protocol.test.exe with -test.v
+--- PASS: TestPythonProfile (0.00s)
+--- PASS: TestMissingELF (0.00s)
+--- PASS: TestMalformedELF (0.00s)
+    vm_test.go:82: changed read-only byte refused, still prelaunch
+    vm_test.go:98: changed config refused, still prelaunch
+    vm_test.go:105: measured {Kernel:a014177bea960c3b7580a1069df27759c867eded2a4a9207c5222ded68be4747 Loads:96df133c47bbfdba6d3e89bd77b7a5a8cd03bc223c90ab132b7dc34d597d2c24 Config:444a4fa6b8bb2b41ae190214d816a214482bb682fc18f7095da6ec492ab4aee8 Bytes:5401020}
+    vm_test.go:127: rechecked prelaunch, sum=5050 exit=0
+--- PASS: TestQEMU (2.67s)
+--- PASS: TestSerialBoundaries (0.00s)
+--- PASS: TestQMPRefusals (0.00s)
+PASS
+--- PASS: TestSessionGuest (3.67s)
+    --- PASS: TestSessionGuest/valid (0.37s)
+    --- PASS: TestSessionGuest/fresh (0.43s)
+    --- PASS: TestSessionGuest/replay (0.41s)
+    --- PASS: TestSessionGuest/context (0.40s)
+    --- PASS: TestSessionGuest/enc (0.40s)
+    --- PASS: TestSessionGuest/ciphertext (0.41s)
+    --- PASS: TestSessionGuest/tag (0.40s)
+    --- PASS: TestSessionGuest/framing (0.43s)
+    --- PASS: TestSessionGuest/withheld (0.40s)
+--- PASS: TestApproval (0.00s)
+--- PASS: TestRuntime (0.03s)
+--- PASS: TestBoundedWire (0.00s)
+--- PASS: TestQuoteProfile (0.04s)
+--- PASS: TestHPKE (0.00s)
+PASS
+
+Mac, with a new Windows collector per case
+$ AURORA_COLLECTOR=./collector ./bench.test -test.timeout 15m -test.v -test.run '^TestHardware$'
+=== RUN   TestHardware
+=== RUN   TestHardware/release
+    hardware_test.go:162: altered SecureBoot variable and mismatched replay rejected
+    hardware_test.go:166: session key observed=true ciphertext bytes=80 denial and shutdown=false
+=== RUN   TestHardware/fresh
+    hardware_test.go:166: session key observed=true ciphertext bytes=80 denial and shutdown=false
+=== RUN   TestHardware/damaged-approval
+collector stopped: unapproved launch plan
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/different-EK
+collector stopped: missing or oversized *attest.EncryptedCredential
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/AK-creation
+collector stopped: missing or oversized *attest.EncryptedCredential
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/activation
+collector stopped: missing or oversized *main.proceed
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/platform-signature
+collector stopped: missing or oversized *main.proceed
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/PCR-value
+collector stopped: missing or oversized *main.proceed
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/log-swap
+collector stopped: missing or oversized *main.proceed
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/old-grant
+collector stopped: no fresh resume grant
+    hardware_test.go:166: session key observed=false ciphertext bytes=0 denial and shutdown=false
+=== RUN   TestHardware/guest-key
+    hardware_test.go:166: session key observed=true ciphertext bytes=0 denial and shutdown=true
+=== RUN   TestHardware/old-session-quote
+    hardware_test.go:166: session key observed=true ciphertext bytes=0 denial and shutdown=true
+=== RUN   TestHardware/session-signature
+    hardware_test.go:166: session key observed=true ciphertext bytes=0 denial and shutdown=true
+=== RUN   TestHardware/proof
+    hardware_test.go:166: session key observed=true ciphertext bytes=80 denial and shutdown=false
+--- PASS: TestHardware (248.51s)
+    --- PASS: TestHardware/release (7.63s)
+    --- PASS: TestHardware/fresh (20.46s)
+    --- PASS: TestHardware/damaged-approval (1.12s)
+    --- PASS: TestHardware/different-EK (11.83s)
+    --- PASS: TestHardware/AK-creation (22.02s)
+    --- PASS: TestHardware/activation (23.82s)
+    --- PASS: TestHardware/platform-signature (19.10s)
+    --- PASS: TestHardware/PCR-value (35.53s)
+    --- PASS: TestHardware/log-swap (17.25s)
+    --- PASS: TestHardware/old-grant (10.59s)
+    --- PASS: TestHardware/guest-key (17.60s)
+    --- PASS: TestHardware/old-session-quote (16.53s)
+    --- PASS: TestHardware/session-signature (12.75s)
+    --- PASS: TestHardware/proof (32.28s)
+PASS
+
+The interposer records attempted ciphertext bytes at the verifier.
+The eight early controls returned no guest key. The three late refusals
+confirmed denial and shutdown. The bad-proof case failed after delivery.
+Collector diagnostics during refusals above are expected.
+
+Independent clean source export and Python QMP observer on the Mac
+runtime=f38eb511835ca82a1b89e169183faf75f0bfb877e2fc54763fad53a09559952e match=true
+kernel=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c match=true
+collector=5fd02a6f4506834421dc04b70988abdc60b9b78804593b4b21c4fe01bd5e3193 match=true
+runtime.tar entries verified 115
+base readback=1 prelaunch PC=0x40080000 ELF=a014177bea960c3b7580a1069df27759c867eded2a4a9207c5222ded68be4747 QMP=96df133c47bbfdba6d3e89bd77b7a5a8cd03bc223c90ab132b7dc34d597d2c24 PT_LOAD=3 bytes=5401020
+base readback=2 prelaunch PC=0x40080000 ELF=a014177bea960c3b7580a1069df27759c867eded2a4a9207c5222ded68be4747 QMP=96df133c47bbfdba6d3e89bd77b7a5a8cd03bc223c90ab132b7dc34d597d2c24 PT_LOAD=3 bytes=5401020
+Base resumed, sum=5050 exit=0
+guest readback=1 prelaunch PC=0x40080000 ELF=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c QMP=4735280be5548f6feb82e57c2cbec9b687fd35c3a3cd1dfde1da54f45b3781a4 PT_LOAD=3 bytes=5361568
+guest readback=2 prelaunch PC=0x40080000 ELF=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c QMP=4735280be5548f6feb82e57c2cbec9b687fd35c3a3cd1dfde1da54f45b3781a4 PT_LOAD=3 bytes=5361568
+
+$ cargo test --workspace --locked
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 311 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+$ cargo test --workspace --locked --release
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 311 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cargo clippy --workspace --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.25s
+$ cargo clippy --workspace --locked --tests -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.35s
+Kernel directory, Rust 1.101.0
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features attested-session -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.29s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features default -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.79s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features health-experiment -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.84s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4 -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.74s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-bootlog -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.71s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-bootlog,raspi4-selftest -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.63s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-ds3231 -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.73s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-early-watchdog -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.04s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-genet -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.12s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-genet,raspi4-ds3231 -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.14s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-genet-loopback -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.20s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-genet-loopback,raspi4-ds3231 -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.27s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.46s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest,raspi4-ds3231 -- -D warnings
+    Finished `release` profile [optimized] target(s) in 2.46s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-reboot -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.78s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-rng200 -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.62s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-selftest -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.77s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features room-experiment -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.85s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features smp-stop-test -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.79s
+$ cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings
+    Finished `release` profile [optimized] target(s) in 1.81s
+
+$ ./scripts/boot-test.sh
+Counted lines: 191 ok, 0 MISS, 0 BAD
+BOOT TEST PASSED
+
+$ ./scripts/boot-test-raspi4.sh
+Counted lines: 11 ok, 0 MISS, 0 BAD
+RASPI4 SMOKE TEST PASSED
+
+$ RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh
+Counted lines: 14 ok, 0 MISS, 0 BAD
+RASPI4 SMOKE TEST PASSED
+
+The first memory test inadvertently used the Pi selftest ELF from the shared build path.
+aurora_agent.AuroraError: QEMU exited before the Aurora shell was ready
+Rebuilt the default virt ELF and compared it byte-for-byte to base.elf before repeating.
+$ python3 scripts/physical-memory-test.py
+[physmem] QEMU declared RAM: 0x40000000..0x60000000 (512 MiB)
+[physmem] pre-wipe occurrences: 3
+[physmem] post-wipe occurrences: 0
+[physmem] PASS: no plaintext canary in the full declared QEMU RAM after the wipe
+$ python3 scripts/test_measured_launch.py
+Ran 4 tests in 0.001s
+OK
+$ python3 scripts/check-measured-launch.py
+SUPERVISED LAUNCH PASSED sum=5050 exit=0
+$ python3 scripts/check-wipe-boundary.py
+TERMINAL WIPE BOUNDARIES PASSED
+$ python3 scripts/boot-test-smp-el0.py
+SMP EL0 PASSED
+$ python3 scripts/check-smp-tasks.py
+SMP TASKS PASSED
+$ python3 scripts/check-smp-services.py
+SMP SERVICES PASSED
+$ python3 scripts/forced-wipe-stack-gate.py "$LAB/base.elf"
+  ok   forced-wipe pre-panic dedicated stack residue (wipe_stack=3)
+  ok   forced-wipe post-panic full-RAM needle occurrences: 0
+FORCED-WIPE STACK GATE PASSED
+
+One optional Windows reference-file script was disallowed by machine execution policy.
+No policy changed. The documented read-only commands supplied the private references.
+A first native test used the wrong working directory and stopped with a missing ELF.
+The native results above use verified files relative to the Windows working directory.
+
+Independent Mac guest denial checks
+cpu=cortex-a72 no UART input elapsed=0.15s key_published=False denied=true proof=false shell=false wipe_marker=true exit=0
+cpu=max no UART input elapsed=45.15s key_published=True denied=true proof=false shell=false wipe_marker=true exit=0
+
+Portable rerun from 159c878 after adding the production approval test
+$ GOTOOLCHAIN=go1.27.3 ./scripts/winattest/check.sh "$LAB"
+--- PASS: TestApproveRoundTrip (0.08s)
+Portable checks and Win64 builds passed. No TPM trial was requested.
+
+Mac experiment regressions, including validation of the existing comparison records
+$ python3 scripts/check-experiments.py
+ONE-SHOT GATE PASSED
+DISCLOSURE GATE PASSED
+CONCURRENT ROOM GATE PASSED
+CONTINUITY GATE PASSED
+SMMU FIXTURE PASSED
+SMP RESTART PASSED
+TLS GROUP INTEROP PASSED
+CCM8 INTEROP PASSED
+$ python3 -c 'import json,collections; print(collections.Counter(json.load(open("target/experiment_ci/report.json"))["checks"].values()))'
+Counter({'passed': 38})
+
+Windows after test process exit and temporary bundle removal
+stage present=False
+secure boot=True tpm ready=True

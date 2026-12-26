@@ -53,8 +53,12 @@ sequence floor. QMP readback checks all three PT_LOAD segments, including
 zero-filled BSS, and rejects a modified read-only byte. An external issuer
 can approve the reconstructed policy. The fixture's default self-signing
 only tests policy enforcement. The host, observer and sequence floor are
-trusted. Immutable board verification, firmware measurements and protected
-rollback state remain absent.
+trusted. The [Windows path](WINDOWS-ATTESTATION.md) also checks PCR 4
+against a signed EFI reference and PCR 7 against measured Secure Boot
+variables. The Mac stores a software sequence floor and signs a fresh
+resume grant. This still leaves the host in charge of the transition
+from Windows to QEMU. Board verification through Aurora, OEM reference
+measurements and protected rollback state remain absent.
 
 ## DMA and device isolation
 
@@ -120,9 +124,18 @@ rejected. The ephemeral key has no enrolled device provenance. Comparing
 PCRs with an independently read concurrent snapshot supplies consistency,
 without a known-good firmware baseline. The host can fabricate the guest
 measurement supplied as qualifying data. There is no binding to a guest-held
-session secret, and the test host has firmware Secure Boot disabled.
-Hardware-rooted guest launch and independently verified device identity
-remain open. This bench has no Pi TPM or attestation root.
+session secret in that run, and Secure Boot was disabled during the
+Linux trial.
+
+The [Windows experiment](WINDOWS-ATTESTATION.md) ran with Secure Boot
+enabled on the host. An independent Mac verified the pinned manufacturer
+EK chain, credential activation, two fresh quotes, event-log replay
+against a prior enrollment and a guest proof of possession of a synthetic
+token. The measured authority was the retired Windows Production PCA
+2011. The [negative trials](windows-attestation.log) distinguish refusal
+before release from an invalid proof after delivery. A trusted collector
+still supplies the guest observation and public key. Neither host path
+protects a guest against the host or verifies a Pi TPM or attestation root.
 
 ## Real-board bring-up
 
@@ -321,10 +334,10 @@ remain outside the evidence.
 | EL0 per-task page tables, fault kill, preemption | implemented and tested in QEMU |
 | Signed ephemeral host workloads | implemented over serial, tested in QEMU |
 | Public TLS trust, RTC dates, strict X.509 | implemented; some algorithms still unsupported |
-| Secure boot / measured boot | signed pre-vCPU supervisor check implemented; board-rooted boot and protected rollback unverified |
+| Secure boot / measured boot | measured Windows boot and signed pre-vCPU check, board-rooted Aurora boot and protected rollback unverified |
 | SMMU/IOMMU DMA confinement | separate QEMU SMMUv3 PCI fixture verified; shipping NIC and physical bus masters unconfined |
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
-| Remote attestation | fresh host TPM quote verified; enrolled device identity, known-good boot and protected guest binding absent |
+| Remote attestation | Mac verified enrolled Windows TPM identity and guest token proof, OEM baseline and protected guest binding absent |
 | Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network, no secure boot/SMMU/attestation |
 | Physical full-RAM residue | post-reset Linux scan over 8,442,081,280 bytes found 0 sentinel matches; positive control found 3. Immediate post-wipe oracle and power-cut test remain open |
 | Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |

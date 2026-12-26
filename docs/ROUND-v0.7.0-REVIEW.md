@@ -5,6 +5,26 @@ the changes as the existing author. Separate detached checkouts kept
 implementation and review work isolated. Only the lead committed. The
 release candidate is unpublished.
 
+## Windows and Mac follow-up
+
+The [follow-up](WINDOWS-ATTESTATION.md) started at `80c202c`. Two
+implementation assignments covered the portable ELF/QMP observer and
+the opt-in guest receiver. Integration covered native Windows TPM access,
+the independent Mac verifier, hardware trials and their
+[record](windows-attestation.log). Earlier counts below remain scoped
+to the original candidate.
+
+| Independent check | Finding and resolution |
+| --- | --- |
+| Evidence checkpoint | A failed transport could print success before exit. Publication and enrollment now wait for a clean transport exit. Tests reject a failing or noisy transport. A final wording check clarified that Windows activates the credential and the Mac verifies the proof. |
+| Binding and authority | The quotes bind transcript digests supplied by the collector. The issuer signs the plan and resume grant. The guide now distinguishes these from a hardware measurement of the guest. The reviewer verified the correction. |
+| Reproduction and state | Both reviewers found the portable test wrote state directly. A new test runs actual approvals 7 and 8, reopens the issuer and checks retirement. Both reviewers reran it under the race detector. |
+| Clean export | Same-host recompile matched the binaries and all 115 runtime entries. Independent QMP reads matched the load digests. The reproduction instructions now set the lab path and Go toolchain and check the exact rollback refusal. The reviewer tested the rollback block in Bash and zsh. |
+
+The live Windows operator used the physical TPM. Independent reviews used
+the logs, source, Mac and QEMU. The Windows path remains a trusted-host
+experiment with a legacy boot authority. No board-level closure is claimed.
+
 ## Work assignments
 
 | Assignment | Scope |

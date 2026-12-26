@@ -14,6 +14,7 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 | [ML-KEM-768](MLKEM.md) | Hybrid key establishment and test vectors |
 | [Terminal wipe](WIPE-BOUNDARY.md) | QMP register and stack observations at ten CPU/path combinations |
 | [Supervised launch](SUPERVISED-LAUNCH.md) | Host verification of a paused guest and optional host TPM evidence |
+| [Windows and Mac](WINDOWS-ATTESTATION.md) | Enrolled host TPM, supervised launch and synthetic guest token [trials](windows-attestation.log) |
 | [SMMUv3](SMMU.md) | Standalone QEMU DMA fixture and revocation |
 | [Published Pi selftest](PI-RELEASE.md) | Image digest and guest-reported session restart |
 | [Pre-reset bench](PI-PRE-RESET.md) | Missing physical observer, required controls and scope |

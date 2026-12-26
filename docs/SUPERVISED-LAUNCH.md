@@ -8,6 +8,11 @@ libraries, tools and verifier inputs are trusted. This provides a control
 point before guest execution. It cannot establish what a dishonest host
 loaded, prove Pi secure boot or certify a remote device identity.
 
+The separate [Windows to Mac experiment](WINDOWS-ATTESTATION.md) checks
+an enrolled host TPM, signed EFI reference, measured boot log and a guest
+proof with two fresh quotes. The following commands cover the original
+Python fixture.
+
 ## Reproduce
 
 Use the [experimental toolchain](EXPERIMENTS.md) and OpenSSL 3 or later.
@@ -78,6 +83,7 @@ verifier is denied. Temporary files and the key context stay local.
 The host TPM quotes **host PCRs**. The supervisor supplies the guest
 measurement as qualifying data. The session identifier belongs to the
 supervisor and has no binding to a guest-held secret. Comparing PCRs to a
-concurrent read cannot establish known-good firmware. Hardware-rooted
-guest boot, a certified attestation key, a trusted event log and an
-independent remote verifier remain open. See [platform requirements](HARDWARE-SECURITY.md).
+concurrent read cannot establish known-good firmware. The Linux fixture does not
+enroll a device, replay boot events or use a separate verifier.
+Hardware-rooted guest boot remains open in both fixtures.
+See [platform requirements](HARDWARE-SECURITY.md).

@@ -40,11 +40,13 @@ authenticates what the boot ROM loaded or identifies the reset cause.
 This interface consumes a **normalized** record signed by a pinned verifier.
 A future verifier must first validate the manufacturer's endorsement chain,
 hardware-bound signing key, native measurements and device state. The Pi
-bootloader configuration shows no enabled signed boot. This lab has no TPM
+bootloader configuration shows no enabled signed boot. This Pi has no TPM
 quote, immutable measured launch chain, monotonic hardware rollback counter,
 SMMU stream enforcement, CCA realm or memory encryption evidence. No fuse or
-EEPROM settings were changed. Even with verified firmware, enforcing DMA
-requires a platform with an IOMMU and an inventory of every bus master.
+EEPROM settings were changed. The [Windows host trial](WINDOWS-ATTESTATION.md)
+uses a different device and supplies no Pi evidence. Even with verified
+firmware, enforcing DMA requires a platform with an IOMMU and an inventory
+of every bus master.
 
 ```sh
 python3 scripts/platform_evidence.py quote kernel.img policy.json quote.json quote.sig verifier.pub "$NONCE"
