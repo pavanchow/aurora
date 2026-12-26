@@ -71,6 +71,50 @@ func TestDurableApproval(t *testing.T) {
 	}
 }
 
+func TestApproveRoundTrip(t *testing.T) {
+	path := os.Getenv("ATTESTED_ELF")
+	if path == "" {
+		t.Skip("set ATTESTED_ELF to exercise the approval command")
+	}
+	elf, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err = command([]string{"init"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir("runtime", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range map[string][]byte{
+		"baseline.json": encode(baseline{"ek", "pcr", "efi"}),
+		"guest.elf":     elf, "bench.exe": []byte("collector fixture"),
+		"runtime/qemu-system-aarch64.exe": []byte("emulator fixture"), "runtime/lib.dll": []byte("library fixture"),
+	} {
+		if err = create(file, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, seq := range []string{"7", "8"} {
+		if err = command([]string{"approve", seq}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, done, err := openIssuer(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if _, err = current.current(7); err == nil {
+		t.Fatal("retired signature still accepted")
+	}
+	a, err := current.current(8)
+	if err != nil || a.Plan.Guest.Kernel != digest(elf) {
+		t.Fatal("wrong active approval after reopen")
+	}
+}
+
 func TestTransportExit(t *testing.T) {
 	for _, script := range []string{"exit 1", "printf bad"} {
 		err := communicate([]string{"/bin/sh", "-c", script}, func(messages) error { return nil })
