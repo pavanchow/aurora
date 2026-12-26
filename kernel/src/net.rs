@@ -834,23 +834,27 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
 
 // --- TCP one-shot client -----------------------------------------------------
 
+mod tcp;
+use proto::transport::{Receiver, Sender};
+use tcp::Input;
+
 /// State for one active outbound TCP connection.
 struct Tcp {
     dst_ip: [u8; 4],
     dst_mac: [u8; 6],
     dst_port: u16,
     src_port: u16,
-    snd_nxt: u32,
-    rcv_nxt: u32,
+    tx: Sender,
+    rx: Receiver,
+    input: Input,
 }
 
-const TCP_WINDOW: u16 = 32768;
 const MAX_FRAMES_PER_POLL: usize = 24;
 
-fn tcp_send(t: &Tcp, flags: u8, payload: &[u8]) -> bool {
+fn tcp_send(t: &Tcp, seq: u32, flags: u8, payload: &[u8]) -> bool {
     let mut seg = [0u8; 20 + 1460];
     let len = match proto::build_tcp(
-        OUR_IP, t.dst_ip, t.src_port, t.dst_port, t.snd_nxt, t.rcv_nxt, flags, TCP_WINDOW, payload,
+        OUR_IP, t.dst_ip, t.src_port, t.dst_port, seq, t.rx.next_seq(), flags, t.rx.window(), payload,
         &mut seg,
     ) {
         Some(l) => l,
@@ -860,12 +864,12 @@ fn tcp_send(t: &Tcp, flags: u8, payload: &[u8]) -> bool {
 }
 
 /// Poll for the next TCP segment of this connection. Copies its payload into
-/// `out` and returns `(seq, ack, flags, payload_len)`, or None on timeout.
+/// `out` and returns its parsed header, or None on timeout.
 fn tcp_poll(
     t: &Tcp,
     out: &mut [u8],
     budget: &mut proto::RecvBudget,
-) -> Option<(u32, u32, u8, usize)> {
+) -> Option<proto::TcpSeg> {
     for _ in 0..MAX_FRAMES_PER_POLL {
         // The absolute per-operation deadline is checked here, at the single
         // point every receive path funnels through, so no amount of dribbled or
@@ -909,13 +913,15 @@ fn tcp_poll(
             continue;
         }
         // An RST is only credible when its sequence number is exactly next.
-        if seg.flags & proto::TCP_RST != 0 && seg.seq != t.rcv_nxt {
+        if seg.flags & proto::TCP_RST != 0 && seg.seq != t.rx.next_seq() {
             continue;
         }
-        let dlen = core::cmp::min(seg.data_len, out.len());
+        if seg.data_len > out.len() {
+            continue;
+        }
         let dstart = seg_off + seg.data_off;
-        out[..dlen].copy_from_slice(&rx[dstart..dstart + dlen]);
-        return Some((seg.seq, seg.ack, seg.flags, dlen));
+        out[..seg.data_len].copy_from_slice(&rx[dstart..dstart + seg.data_len]);
+        return Some(seg);
     }
     None
 }
@@ -926,6 +932,7 @@ fn tcp_connect(
     dst_ip: [u8; 4],
     dst_mac: [u8; 6],
     dst_port: u16,
+    input: Input,
     budget: &mut proto::RecvBudget,
 ) -> Option<Tcp> {
     let iss = rand32();
@@ -935,24 +942,27 @@ fn tcp_connect(
         dst_mac,
         dst_port,
         src_port,
-        snd_nxt: iss,
-        rcv_nxt: 0,
+        tx: Sender::new(iss, 0, cntfrq()),
+        rx: Receiver::new(0, input.capacity()),
+        input,
     };
     let mut scratch = [0u8; 64];
     for _ in 0..6 {
-        // SYN carries one sequence number.
-        t.snd_nxt = iss;
-        tcp_send(&t, proto::TCP_SYN, &[]);
-        if let Some((seq, ack, flags, _)) = tcp_poll(&t, &mut scratch, budget) {
-            if flags & proto::TCP_RST != 0 {
+        if budget.over_budget(cntpct()) {
+            return None;
+        }
+        tcp_send(&t, iss, proto::TCP_SYN, &[]);
+        if let Some(seg) = tcp_poll(&t, &mut scratch, budget) {
+            if seg.flags & proto::TCP_RST != 0 {
                 return None;
             }
-            if flags & (proto::TCP_SYN | proto::TCP_ACK) == (proto::TCP_SYN | proto::TCP_ACK)
-                && ack == iss.wrapping_add(1)
+            if seg.flags & (proto::TCP_SYN | proto::TCP_ACK | proto::TCP_FIN)
+                == (proto::TCP_SYN | proto::TCP_ACK)
+                && seg.ack == iss.wrapping_add(1)
             {
-                t.rcv_nxt = seq.wrapping_add(1);
-                t.snd_nxt = iss.wrapping_add(1);
-                tcp_send(&t, proto::TCP_ACK, &[]);
+                t.rx = Receiver::new(seg.seq.wrapping_add(1), input.capacity());
+                t.tx = Sender::new(seg.ack, seg.window, cntfrq());
+                t.ack();
                 return Some(t);
             }
         }
@@ -960,21 +970,20 @@ fn tcp_connect(
     None
 }
 
-/// Send the FIN teardown and briefly acknowledge the peer's FIN.
 fn tcp_close(t: &mut Tcp, budget: &mut proto::RecvBudget) {
-    tcp_send(t, proto::TCP_FIN | proto::TCP_ACK, &[]);
-    t.snd_nxt = t.snd_nxt.wrapping_add(1);
+    let seq = t.tx.next_seq();
+    tcp_send(t, seq, proto::TCP_FIN | proto::TCP_ACK, &[]);
     let mut scratch = [0u8; 64];
     for _ in 0..4 {
-        match tcp_poll(t, &mut scratch, budget) {
-            Some((seq, _ack, flags, dlen)) => {
-                if flags & proto::TCP_FIN != 0 {
-                    t.rcv_nxt = seq.wrapping_add(dlen as u32).wrapping_add(1);
-                    tcp_send(t, proto::TCP_ACK, &[]);
-                    break;
-                }
-            }
-            None => break,
+        if t.rx.closed() || budget.over_budget(cntpct()) {
+            break;
+        }
+        let Some(seg) = tcp_poll(t, &mut scratch, budget) else {
+            break;
+        };
+        if seg.flags & proto::TCP_FIN != 0 && seg.data_len == 0 {
+            t.rx.accept(seg.seq, 0, true);
+            tcp_send(t, seq.wrapping_add(1), proto::TCP_ACK, &[]);
         }
     }
 }
@@ -1009,7 +1018,7 @@ fn http_request(
 ) -> Option<(u16, usize, usize)> {
     // One absolute budget covers the whole operation: connect, receive, close.
     let mut budget = new_recv_budget();
-    let mut t = tcp_connect(dst_ip, dst_mac, port, &mut budget)?;
+    let mut t = tcp_connect(dst_ip, dst_mac, port, Input::Http, &mut budget)?;
 
     // Build the request. HTTP/1.1 with an explicit close: the server writes the
     // whole body then FINs, which is our clean end-of-body signal.
@@ -1040,71 +1049,23 @@ fn http_request(
         return None;
     }
     let reqlen = w.len();
-    tcp_send(&t, proto::TCP_PSH | proto::TCP_ACK, &req[..reqlen]);
-    t.snd_nxt = t.snd_nxt.wrapping_add(reqlen as u32);
+    let sent = t.write(&req[..reqlen], &mut budget);
     zeroize::bytes(&mut req);
+    sent?;
 
-    let mut total = 0usize;
     let mut idle = 0;
-    let mut got_fin = false;
-    let mut seg = [0u8; 1600];
-    loop {
-        // Absolute deadline / byte cap: bytes arriving never reset it, so a slow
-        // dribble or a flood of out-of-order segments (parse_tcp does no sequence
-        // validation, so the loop would otherwise spin on them) is bounded.
+    while !t.rx.closed() && t.rx.window() > 0 && idle < 6 {
         if budget.over_budget(cntpct()) {
             println!("[net] receive deadline exceeded (connection too slow)");
             break;
         }
-        match tcp_poll(&t, &mut seg, &mut budget) {
-            Some((seq, _ack, flags, dlen)) => {
-                idle = 0;
-                if flags & proto::TCP_RST != 0 {
-                    break;
-                }
-                if dlen > 0 {
-                    // Only in-order data advances the body; an out-of-order
-                    // segment is acknowledged (to prompt retransmit) but dropped,
-                    // and the deadline above bounds any resulting spin.
-                    if seq == t.rcv_nxt {
-                        // In-order data: append to the body region, bounded.
-                        let room = BODY_MAX.saturating_sub(total);
-                        let take = core::cmp::min(dlen, room);
-                        unsafe {
-                            let dst = (*nb()).body.as_mut_ptr().add(total);
-                            core::ptr::copy_nonoverlapping(seg.as_ptr(), dst, take);
-                        }
-                        total += take;
-                        t.rcv_nxt = t.rcv_nxt.wrapping_add(dlen as u32);
-                    }
-                    // Acknowledge (cumulative) either way.
-                    tcp_send(&t, proto::TCP_ACK, &[]);
-                }
-                if flags & proto::TCP_FIN != 0 {
-                    // The FIN consumes one sequence number if it is in order.
-                    if seq.wrapping_add(dlen as u32) == t.rcv_nxt {
-                        t.rcv_nxt = t.rcv_nxt.wrapping_add(1);
-                    }
-                    tcp_send(&t, proto::TCP_ACK, &[]);
-                    got_fin = true;
-                    break;
-                }
-                if total >= BODY_MAX {
-                    break;
-                }
-            }
-            None => {
-                idle += 1;
-                if idle >= 6 {
-                    break;
-                }
-            }
+        let before = t.rx.buffered();
+        if t.receive(&mut budget).is_none() {
+            break;
         }
+        idle = if before == t.rx.buffered() { idle + 1 } else { 0 };
     }
-
-    // Send our FIN. If the peer already FINed we still send ours for a clean
-    // close; otherwise this initiates the teardown.
-    let _ = got_fin;
+    let total = t.rx.buffered();
     tcp_close(&mut t, &mut budget);
 
     http::finish_http_response(total, false)
@@ -1126,62 +1087,11 @@ fn nb_tls() -> *mut TlsScratch {
     unsafe { addr_of_mut!((*nb()).tls) }
 }
 
-/// Pull one TCP segment and append in-order payload to the TLS stream buffer.
-/// Returns `(made_progress, saw_fin)`.
-fn tls_tcp_fill(
-    t: &mut Tcp,
-    stream_len: &mut usize,
-    budget: &mut proto::RecvBudget,
-) -> (bool, bool) {
-    let mut seg = [0u8; 1600];
-    match tcp_poll(t, &mut seg, budget) {
-        Some((seq, _ack, flags, dlen)) => {
-            if flags & proto::TCP_RST != 0 {
-                return (false, true);
-            }
-            let mut progress = false;
-            if dlen > 0 {
-                let ts = unsafe { &mut *nb_tls() };
-                let room = TLS_STREAM_MAX.saturating_sub(*stream_len);
-                if seq == t.rcv_nxt && dlen <= room {
-                    ts.stream[*stream_len..*stream_len + dlen].copy_from_slice(&seg[..dlen]);
-                    *stream_len += dlen;
-                    t.rcv_nxt = t.rcv_nxt.wrapping_add(dlen as u32);
-                    progress = true;
-                }
-                // Acknowledge our current cumulative sequence either way; a drop
-                // (out of order or no room) is recovered by the peer retransmit.
-                tcp_send(t, proto::TCP_ACK, &[]);
-            }
-            let mut fin = false;
-            if flags & proto::TCP_FIN != 0 {
-                if seq.wrapping_add(dlen as u32) == t.rcv_nxt {
-                    t.rcv_nxt = t.rcv_nxt.wrapping_add(1);
-                }
-                tcp_send(t, proto::TCP_ACK, &[]);
-                fin = true;
-                progress = true;
-            }
-            (progress, fin)
-        }
-        None => (false, false),
-    }
-}
-
 /// Read exactly one TLS record into `nb().tls.rec`, consuming it from the stream
 /// buffer. Returns the record length, or None on close/timeout/oversize.
-fn tls_read_record(
-    t: &mut Tcp,
-    stream_len: &mut usize,
-    budget: &mut proto::RecvBudget,
-) -> Option<usize> {
+fn tls_read_record(t: &mut Tcp, budget: &mut proto::RecvBudget) -> Option<usize> {
     let mut idle = 0;
-    let mut fin = false;
     loop {
-        // Absolute per-operation deadline / byte cap. This is what defeats the
-        // slowloris: `tls_tcp_fill` reports progress on every in-order byte, so
-        // the idle counter below never trips while a peer dribbles a record body
-        // that never completes. The deadline does not reset when a byte arrives.
         if budget.over_budget(cntpct()) {
             if budget.bytes_exceeded() {
                 println!("[net] receive byte cap exceeded (connection flooding)");
@@ -1190,46 +1100,30 @@ fn tls_read_record(
             }
             return None;
         }
-        if *stream_len >= 5 {
+        let stream_len = t.rx.buffered();
+        if stream_len >= 5 {
             let ts = unsafe { &mut *nb_tls() };
             let len = ((ts.stream[3] as usize) << 8) | ts.stream[4] as usize;
             let total = 5 + len;
             if total > TLS_REC_MAX {
                 return None;
             }
-            if total <= *stream_len {
+            if total <= stream_len {
                 ts.rec[..total].copy_from_slice(&ts.stream[..total]);
-                ts.stream.copy_within(total..*stream_len, 0);
-                *stream_len -= total;
+                ts.stream.copy_within(total..stream_len, 0);
+                let window = t.rx.window();
+                t.rx.consume(total);
+                if t.rx.window() > window && !t.rx.closed() {
+                    t.ack();
+                }
                 return Some(total);
             }
         }
-        if fin {
+        if t.rx.closed() || idle >= 12 {
             return None;
         }
-        let (prog, f) = tls_tcp_fill(t, stream_len, budget);
-        if f {
-            fin = true;
-        }
-        if prog {
-            idle = 0;
-        } else {
-            idle += 1;
-            if idle >= 12 {
-                return None;
-            }
-        }
-    }
-}
-
-/// Send a byte buffer over TCP as one or more PSH|ACK segments.
-fn tls_tcp_send(t: &mut Tcp, data: &[u8]) {
-    let mut off = 0;
-    while off < data.len() {
-        let n = core::cmp::min(1400, data.len() - off);
-        tcp_send(t, proto::TCP_PSH | proto::TCP_ACK, &data[off..off + n]);
-        t.snd_nxt = t.snd_nxt.wrapping_add(n as u32);
-        off += n;
+        t.receive(budget)?;
+        idle = if stream_len == t.rx.buffered() { idle + 1 } else { 0 };
     }
 }
 
@@ -1619,8 +1513,7 @@ fn https_request(
     // One wall-clock sample for the whole handshake. Every certificate in the
     // chain is compared with this same instant.
     let cert_now = rtc::now_unix().and_then(x509::DateTime::from_unix);
-    let mut t = tcp_connect(dst_ip, dst_mac, port, &mut deadline)?;
-    let mut stream_len = 0usize;
+    let mut t = tcp_connect(dst_ip, dst_mac, port, Input::Tls, &mut deadline)?;
 
     // ClientHello, as a plaintext handshake record.
     let mut ch = [0u8; 1024];
@@ -1638,7 +1531,7 @@ fn https_request(
     chrec[2] = 0x03;
     chrec[3..5].copy_from_slice(&(chlen as u16).to_be_bytes());
     chrec[5..5 + chlen].copy_from_slice(&ch[..chlen]);
-    tls_tcp_send(&mut t, &chrec[..5 + chlen]);
+    t.write(&chrec[..5 + chlen], &mut deadline)?;
 
     // A single work budget for the whole exchange: a peer cannot make us process
     // an unbounded number of records (for example a ChangeCipherSpec flood that
@@ -1651,7 +1544,7 @@ fn https_request(
     let suite;
     let group;
     loop {
-        let total = tls_read_record(&mut t, &mut stream_len, &mut deadline)?;
+        let total = tls_read_record(&mut t, &mut deadline)?;
         if !budget.charge(total) {
             println!("[tls] handshake exceeded record/byte budget");
             return None;
@@ -1703,7 +1596,7 @@ fn https_request(
     let mut hs_len = 0usize;
     let mut done = false;
     while !done {
-        let total = tls_read_record(&mut t, &mut stream_len, &mut deadline)?;
+        let total = tls_read_record(&mut t, &mut deadline)?;
         if !budget.charge(total) {
             println!("[tls] handshake exceeded record/byte budget");
             return None;
@@ -1757,12 +1650,7 @@ fn https_request(
         s.s_ap = TrafficKeys::from_secret(&sap, suite);
     }
 
-    // Build the whole client flight into one buffer and send it as a single TCP
-    // write: a plaintext ChangeCipherSpec (middlebox compat), the encrypted
-    // client Finished under the client handshake keys, and the encrypted HTTP/1.1
-    // GET under the client application keys. Sending one segment instead of three
-    // shrinks the surface for a dropped segment on the polled, no-data-retransmit
-    // TCP client.
+    // Retain the sealed flight unchanged across TCP retries.
     let mut flight = [0u8; 6 + (5 + 4 + 32 + 1 + 16) + (5 + 1024 + 1 + 16)];
     let mut flen = 0;
     flight[..6].copy_from_slice(&[tls::CT_CHANGE_CIPHER_SPEC, 0x03, 0x03, 0x00, 0x01, 0x01]);
@@ -1813,14 +1701,14 @@ fn https_request(
             &mut flight[flen..],
         )?;
     }
-    tls_tcp_send(&mut t, &flight[..flen]);
     zeroize::bytes(&mut req);
+    t.write(&flight[..flen], &mut deadline)?;
 
     // Read encrypted application records; decrypt into the wiped body region.
     // Post-handshake handshake messages (NewSessionTicket) are ignored.
     let mut total_body = 0usize;
     let mut saw_close_notify = false;
-    while let Some(rlen) = tls_read_record(&mut t, &mut stream_len, &mut deadline) {
+    while let Some(rlen) = tls_read_record(&mut t, &mut deadline) {
         if !budget.charge(rlen) {
             println!("[tls] exceeded post-handshake record/byte budget");
             break;
