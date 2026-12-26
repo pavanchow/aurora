@@ -108,7 +108,24 @@ def other_workflows():
     print("release workflow policy: native smoke and cross-host comparison configured")
 
 
+def disambiguator():
+    import runpy
+    normalize = runpy.run_path(str(ROOT / "scripts/release-rustc.py"))["normalize"]
+    kernel = ["rustc", "--crate-name", "aurora_kernel", "--crate-type", "bin"]
+    for suffix in ("one", "two"):
+        assert normalize(kernel + ["-C", "metadata=" + suffix]) == kernel + ["-C", "metadata=aurora_kernel"]
+    assert normalize(["rustc", "-vV"]) == ["rustc", "-vV"]
+    for flags in ([], ["--extern", "extra", "-C", "metadata=a"], ["-C", "metadata=a"] * 2):
+        try:
+            normalize(kernel + flags)
+        except SystemExit:
+            continue
+        raise AssertionError("unexpected release compiler flags")
+    print("release metadata: two host identities normalized, three unsupported forms rejected")
+
+
 def main() -> None:
+    disambiguator()
     dispatch_guards()
     download_checks()
     other_workflows()

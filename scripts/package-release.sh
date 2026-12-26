@@ -23,6 +23,8 @@ if command -v rustup >/dev/null 2>&1; then
     rustup target add "$TARGET" >/dev/null 2>&1 || true
 fi
 
+export CARGO_TARGET_DIR="$ROOT/kernel/target"
+export RUSTC_WORKSPACE_WRAPPER="$ROOT/scripts/release-rustc.py"
 echo "[release] building default aurora-kernel v$version"
 (cd kernel && cargo build --release --target "$TARGET" --locked --quiet)
 

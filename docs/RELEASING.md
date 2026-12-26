@@ -68,3 +68,15 @@ of the release image.
 
 Older releases stay available. Do not move a published tag; add a changelog
 entry and a new version instead.
+
+## Host-dependent crate metadata
+
+The first macOS ARM64 and Linux x86-64 check at 1101f83 produced different
+bytes for all five files with the same compiler version. Verbose builds
+showed different Cargo crate disambiguators. Fixing one codegen unit left
+different symbol names. The [release wrapper](../scripts/release-rustc.py)
+normalizes the existing metadata argument only for the standalone kernel
+binary. It preserves symbols, feature selection and optimization settings.
+It rejects missing or duplicate metadata and explicit dependencies. Do not
+reuse it for a library or a dependency graph. Use the packaging script to
+reconstruct artifacts. Ordinary developer builds may differ.
