@@ -165,8 +165,8 @@ c08c2c9. The first hosted experimental Ubuntu job passed with 45 checks
 and one capability skip for its older OpenSSL group peer. The full
 three-group peer ran locally on both hosts. GitHub cancelled
 its ARM macOS peer without allocating a runner or running any steps,
-reporting hosted-runner capacity constraints. The experimental matrix
-now selects the supported Intel macOS 15 label. The original cancellation
+reporting hosted-runner capacity constraints. The first fallback
+selected the supported Intel macOS 15 label. The original cancellation
 remains recorded in workflow run 51990277587. This changes neither the
 release workflow nor the local ARM Mac measurements.
 The follow-up also sets the selected Homebrew OpenSSL 3 pkg-config path
@@ -176,3 +176,20 @@ that selected library.
 A separate reproduction recheck verified the runner label, dynamic
 Homebrew paths and restricted OpenSSL 3 metadata selection. Actionlint,
 links, diff checks and all three archive tests passed before push.
+
+The Intel fallback in run 51992956235 passed its Ubuntu job. Its Mac
+prerequisites built from source, including OpenSSL and Python, and had
+not reached project tests after 23 minutes. The lead stopped that
+installation and preserved the log. Current [LLVM](https://formulae.brew.sh/api/formula/llvm.json)
+and [QEMU](https://formulae.brew.sh/api/formula/qemu.json) metadata provide
+ARM macOS bottles and no Intel macOS bottles. The experimental matrix
+therefore uses ARM macOS 26 with its binary packages. No successful Mac
+test is inferred from either aborted setup.
+The complete documented default command was also independently repeated
+on a clean a297116 checkout. It exited zero with 37 passed checks and
+no skipped, failed or incomplete entries. Verified ELF copies and raw
+outputs were retained. This repeat leaves model, TPM and CCM8 modes
+unselected and does not supply new evidence for those optional paths.
+The image follow-up was separately reviewed against the official runner
+table and all six prerequisite bottle records. Each has an arm64_tahoe
+package. Actionlint, links and diff checks passed before this push.

@@ -124,10 +124,12 @@ Neither fixture establishes confinement of the ordinary network driver.
 ## Reading the results
 
 The [workflow](../.github/workflows/experiments.yml) runs the default checks
-on relevant pull requests on Ubuntu and the Intel macOS 15 runner.
-The initial ARM macOS job was cancelled before runner allocation because
-GitHub reported capacity constraints. Local ARM Mac evidence remains
-separate. Weekly and manual runs also
+on relevant pull requests on Ubuntu and ARM macOS 26.
+The initial ARM macOS 15 job was cancelled before runner allocation
+because GitHub reported capacity constraints. An Intel fallback built
+dependencies from source and was stopped during installation. The
+current ARM image has binary Homebrew packages for these tools.
+Local ARM Mac evidence remains separate. Weekly and manual runs also
 try the paired comparisons. Manual runs can disable that option. For each
 host, CI retains only `target/experiment_ci/report.json` as an artifact for
 14 days. It records the mode, named check statuses and, for successful fresh
