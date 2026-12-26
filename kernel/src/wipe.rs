@@ -399,6 +399,7 @@ fn wipe_inner() -> WipeReport {
     // Per-task kernel stacks hold saved EL0 trap frames and syscall frames.
     let task_stack_bytes = sched::scrub_task_stacks(sp);
     let (ts, te) = sched::task_stack_region();
+    crate::smp::on_wipe();
     // The exception stack holds a trap frame after a fatal fault. Scrub all of
     // it when the wipe is not executing from that stack; from the stack itself,
     // use the same below-SP policy as the main stack.
@@ -550,6 +551,7 @@ pub extern "C" fn wipe_forced() -> usize {
     }
     let task_stack_bytes = sched::scrub_task_stacks(sp);
     let (ts, te) = sched::task_stack_region();
+    crate::smp::on_wipe();
     let (es, ee) = mem::estack_region_range();
     let ee = if sp > es && sp <= ee {
         (sp.saturating_sub(256)) & !0xF

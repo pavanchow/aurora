@@ -99,6 +99,13 @@ The headless subset builds with `--features raspi4-hw-selftest`, which enables
   whose raspi4b machine data-aborts on that MMIO address. The physical run
   printed `[entropy] source: RNG200 (BCM2711 hardware RNG)` twice.
 
+**SMP first stage (QEMU only).** A new first-stage SMP module brings up three
+secondary Cortex-A72 cores through PSCI CPU_ON, gives each a boot stack/banked
+GIC CPU interface, and proves SGI IPI plus TLB shootdown acknowledgement. The
+Pi 4 spin-table release path is compiled but has not been boot-tested on
+silicon. The scheduler and address spaces are still BSP-only, so this is not
+full SMP.
+
 **Silicon rerun (2026-12-25).** The current `raspi4-hw-selftest` build passed
 on the same Pi 4B: `RNG200` was selected, startup amnesia/cache-pressure and
 EL0 isolation gates passed, the smoke session wiped and exited with

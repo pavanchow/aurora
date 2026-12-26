@@ -1470,6 +1470,37 @@ if [ "$FAIL" -eq 0 ]; then
     rm -f "$FFLOG"
 fi
 
+# --- First-stage SMP gate ---------------------------------------------------
+# A separate QEMU boot with four vCPUs.  Secondary cores must come online via
+# PSCI, acknowledge an SGI and an SGI-driven TLB shootdown, then park while the
+# boot CPU continues normally.
+if [ "$FAIL" -eq 0 ]; then
+    info "[smp-gate] separate QEMU run: PSCI bring-up of 3 secondary cores, IPI and TLB shootdown"
+    SOUT="$(mktemp)"
+    printf 'echo SMP-CONTINUE\nexit\n' | run_with_timeout 120 \
+        "$QEMU" -M virt -cpu max -m 512 -smp 4 -nographic \
+        -global virtio-mmio.force-legacy=false \
+        -kernel "$ELF" >"$SOUT" 2>&1
+    SRC=$?
+    tail -25 "$SOUT"
+    if grep -qF "[smp] 4 CPUs online (mask 0xf)" "$SOUT" \
+        && grep -qF "[smp] IPI acknowledged by all secondary cores" "$SOUT" \
+        && grep -qF "[smp] TLB shootdown acknowledged by all secondary cores" "$SOUT"; then
+        green "  ok   SMP: 4 CPUs online, IPI and TLB shootdown acknowledged"
+    else
+        red "  MISS SMP bring-up/IPI/TLB gate"
+        FAIL=1
+    fi
+    if [ "$SRC" -eq 0 ] && grep -qF "[smp] secondary cores parked" "$SOUT" \
+        && grep -qF "SMP-CONTINUE" "$SOUT" && ! grep -qE '\[panic\]|\*\*\* EXCEPTION' "$SOUT"; then
+        green "  ok   SMP: secondaries parked, boot continues and exits cleanly"
+    else
+        red "  MISS SMP continuation/exit gate (rc=$SRC)"
+        FAIL=1
+    fi
+    rm -f "$SOUT"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
     green "BOOT TEST PASSED"

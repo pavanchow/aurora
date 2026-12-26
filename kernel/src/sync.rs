@@ -12,19 +12,28 @@ use core::cell::UnsafeCell;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use crate::smp::MAX_CPUS;
+
 pub struct SpinLock<T> {
     locked: AtomicBool,
     data: UnsafeCell<T>,
 }
 
-static HELD_SPIN_GUARDS: AtomicUsize = AtomicUsize::new(0);
+static HELD_SPIN_GUARDS: [AtomicUsize; MAX_CPUS] =
+    [const { AtomicUsize::new(0) }; MAX_CPUS];
+
+#[inline]
+fn guard_cpu() -> usize {
+    let cpu = crate::smp::cpu_id();
+    if cpu < MAX_CPUS { cpu } else { 0 }
+}
 
 /// Debug/consistency guard for the scheduler: a task must not hold a SpinGuard
 /// when it is switched out. This reads one atomic; it is cheap enough to keep in
 /// release builds, where a violation would be an unrecoverable single-CPU hang.
 pub fn assert_no_spin_guard_held() {
     assert_eq!(
-        HELD_SPIN_GUARDS.load(Ordering::Relaxed),
+        HELD_SPIN_GUARDS[guard_cpu()].load(Ordering::Relaxed),
         0,
         "context switch while holding a SpinGuard"
     );
@@ -55,8 +64,9 @@ impl<T> SpinLock<T> {
         {
             core::hint::spin_loop();
         }
-        HELD_SPIN_GUARDS.fetch_add(1, Ordering::Relaxed);
-        SpinGuard { lock: self, daif }
+        let cpu = guard_cpu();
+        HELD_SPIN_GUARDS[cpu].fetch_add(1, Ordering::Relaxed);
+        SpinGuard { lock: self, daif, cpu }
     }
 
     /// Reach the data without taking the lock. Only for the forced panic/fault
@@ -75,6 +85,7 @@ impl<T> SpinLock<T> {
 pub struct SpinGuard<'a, T> {
     lock: &'a SpinLock<T>,
     daif: u64,
+    cpu: usize,
 }
 
 impl<T> Deref for SpinGuard<'_, T> {
@@ -92,7 +103,7 @@ impl<T> DerefMut for SpinGuard<'_, T> {
 
 impl<T> Drop for SpinGuard<'_, T> {
     fn drop(&mut self) {
-        HELD_SPIN_GUARDS.fetch_sub(1, Ordering::Relaxed);
+        HELD_SPIN_GUARDS[self.cpu].fetch_sub(1, Ordering::Relaxed);
         self.lock.locked.store(false, Ordering::Release);
         crate::exceptions::restore_irqs(self.daif);
     }
