@@ -28,7 +28,7 @@ class Restart(unittest.TestCase):
                 gate["check_exit_frames"](wrong, 2, 5)
 
     def test_stop_requires_exact_mask_and_all_zero_regions(self):
-        data = {name: bytes(4) for name in ("SMP_STACKS", "TASK_STACKS", "frames", "vault", "estack")}
+        data = {name: bytes(4) for name in ("SMP_STACKS", "TASK_STACKS", "frames", "vault", "estack", "main_stack")}
         data["SHUTDOWN_MASK"] = (14).to_bytes(4, "little")
         gate["check_stopped"](data, 4)
         for key in data:

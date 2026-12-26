@@ -45,7 +45,7 @@ def regions(elf):
     for line in subprocess.check_output([nm, "-S", elf], text=True).splitlines():
         words = line.split()
         if len(words) >= 3 and words[-1] in (
-                "__vault_start", "__vault_end", "__estack_bottom", "__estack_top",
+                "__stack_bottom", "__stack_top", "__vault_start", "__vault_end", "__estack_bottom", "__estack_top",
                 "secondary_park", "smp_secondary_entry"):
             require(words[-1] not in labels, "duplicate label")
             labels[words[-1]] = int(words[0], 16)
@@ -56,6 +56,9 @@ def regions(elf):
             require(BASE <= start < start + size <= BASE + SIZE, "out of RAM " + name)
             areas[name] = (start, size)
     require(expected.keys() <= areas.keys(), "missing SMP symbols")
+    start, end = labels["__stack_bottom"], labels["__stack_top"]
+    require(BASE <= start < end <= BASE + SIZE and end - start == 1 << 20, "bad main stack")
+    areas["main_stack"] = (start, end - start)
     start, end = labels["__vault_start"], labels["__vault_end"]
     require(BASE <= start < end <= BASE + SIZE and end - start == 1 << 20, "bad vault")
     areas["vault"] = (start, end - start)

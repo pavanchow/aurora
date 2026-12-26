@@ -40,12 +40,12 @@ def check_exit_frames(tasks, cpus, n):
 
 def check_stopped(data, cpus):
     require(int.from_bytes(data["SHUTDOWN_MASK"], "little") == (1 << cpus) - 2, "wrong stop mask")
-    for name in ("SMP_STACKS", "TASK_STACKS", "frames", "vault", "estack"):
+    for name in ("SMP_STACKS", "TASK_STACKS", "frames", "vault", "estack", "main_stack"):
         require(data[name] and not data[name].strip(b"\0"), "residue in " + name)
 
 
 def stopped(observer, areas, cpus, shutdown=False):
-    names = ("SHUTDOWN_MASK", "SMP_STACKS", "TASK_STACKS", "frames", "vault", "estack")
+    names = ("SHUTDOWN_MASK", "SMP_STACKS", "TASK_STACKS", "frames", "vault", "estack", "main_stack")
     check_stopped(snapshot(observer, areas, names, parked=cpus, shutdown=shutdown), cpus)
 
 
@@ -111,8 +111,12 @@ def check(cpus, action):
         only(command(proc, "parallel sum 100"), "[parallel]", "[parallel] denied")
         for generation in range(1, 4):
             start(proc, cpus, generation, generation == 2)
-            empty = snapshot(observer, areas, ("vault", "TASK_STACKS", "frames"))
+            empty = snapshot(observer, areas, ("vault", "TASK_STACKS", "frames", "main_stack", "RESUMED"))
+            require(int.from_bytes(empty["RESUMED"], "little") == (1 << cpus) - 2, "wrong resumed set")
+            if generation == 1:
+                require(any(empty["main_stack"]), "missing live main stack")
             if generation > 1:
+                require(not empty["main_stack"].strip(b"\0"), "old main stack survived replacement")
                 require(not empty["TASK_STACKS"].strip(b"\0"), "old task survived replacement")
                 require(not empty["frames"].strip(b"\0"), "old frame survived replacement")
             require(not empty["vault"].strip(b"\0"), "old vault survived restart")

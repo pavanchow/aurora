@@ -22,13 +22,13 @@ def check(command):
         end = until(proc, b"halting" if command == b"P" else b"*** halted ***")
         require((b"[panic] session RAM wiped" if command == b"P" else b"*** EXCEPTION (kind 3) ***") in end, "wrong path")
         require(command == b"P" or b"(EC=0x3c)" in end, "wrong syndrome")
-        stopped = snapshot(observer, areas, (*names, "TASK_STACKS", "estack"), parked=4)
+        stopped = snapshot(observer, areas, (*names, "TASK_STACKS", "estack", "main_stack"), parked=4)
         mask = stopped["SHUTDOWN_MASK"]
         require(int.from_bytes(mask, "little") == 14, "missing stop ACK")
-        for name in ("frames", "SMP_STACKS", "TASK_STACKS", "estack"):
+        for name in ("frames", "SMP_STACKS", "TASK_STACKS", "estack", "main_stack"):
             require(not stopped[name].strip(b"\0"), "forced wipe residue in " + name)
         print(command.decode(), "live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero",
-              "task+exception stacks zero Q31 seeded peers checked=3")
+              "task+exception+main stacks zero Q31 seeded peers checked=3")
 
 
 def failed_restart():
@@ -47,7 +47,7 @@ def failed_restart():
         end = until(proc, b"halting")
         require(b"[panic] session RAM wiped" in end and b"[session] started" not in end
                 and b"session peers ready" not in end, "published a failed session")
-        names = ("frames", "vault", "SMP_STACKS", "TASK_STACKS", "estack")
+        names = ("frames", "vault", "SMP_STACKS", "TASK_STACKS", "estack", "main_stack")
         stopped = snapshot(observer, areas, flags + names, parked=4)
         require([int.from_bytes(stopped[k], "little") for k in flags] == [14, 6, 1],
                 "missing secondary fatal during partial restart")
