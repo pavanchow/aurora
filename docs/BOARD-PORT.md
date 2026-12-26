@@ -6,7 +6,18 @@ procedure, verifier and external power-interruption requirements.
 
 ## v0.5.0 candidate on silicon
 
-On 2026-12-26 a Pi 4 Model B Rev 1.5 ran the
+On 2026-12-26 a Pi 4 Model B Rev 1.5 ran two headless candidates.
+
+**Packaged image.** The [second run](raspi4-v0.5.0-packaged.log) used the
+440,028-byte selftest image packaged from `b7a5ad7`. An independent local
+build with Rust 1.101.0 and the release wrapper matched byte for byte. Its
+SHA-256 was `45dfc76bdb9e98efb87a5c2959acc4a156eadbbd617aa94d141ab4015ecf803a`.
+The full window SHA-256 was
+`897857e604373d7f787b60afb191df816c7a546af50a13ba02c975ef66e7148f`.
+The board returned to Linux and the original tryboot image and boot settings
+matched their pre-run hashes. This result applies only to that image digest.
+
+**Development image.** The board first ran the
 [headless candidate](raspi4-v0.5.0-candidate.log) from a one-shot tryboot.
 The raw image SHA-256 was
 `b546916cb4e4647306d8c9bf6f2bd8168581e94454449a6821a386b590fff2b1`.
@@ -15,9 +26,11 @@ The full 1 MiB reserved window SHA-256 was
 The boot volume image matched the local file before and after boot. Linux
 returned with a changed boot ID. The original tryboot image was restored and
 verified. The normal configuration, overlay, Linux command line and tryboot
-configuration hashes were unchanged. The new log differs from the historical
+configuration hashes were unchanged. This first log differs from the historical
 stage 2 window archived before staging. This comparison establishes operator
 provenance only. The image did not sign the log.
+
+Both runs recorded the following observations.
 
 - Four CPUs ran pinned EL0 checks with mask `0xf` for time, denial, guard
   faults and timer preemption. The live peer mask was `0xe`. The first wipe
@@ -31,7 +44,7 @@ provenance only. The image did not sign the log.
   after the returning ordinary wipe. The vector requires translation off at
   EL2 and reads physical addresses directly between linker symbols. It counted
   **4,194,304 nonzero words before and zero after** in the 32 MiB frame pool
-  (`0xb87000..0x2b87000` for this image). It does not use the EL1 residue
+  (`0xb87000..0x2b87000` for both images). It does not use the EL1 residue
   scanner. Both levels share one image and CPU. The measurement excludes
   other RAM, registers, device buffers and physical power loss.
 - Linux exposed GENET v5 at `0xfd580000` and reported no Ethernet carrier.
@@ -171,7 +184,7 @@ EL0 isolation gates passed, the smoke session wiped and exited with
 [raspi4-2026-12-25-selftest.log](raspi4-2026-12-25-selftest.log). RTC/network,
 general SMP, an immediate physical oracle and a physical power-cut test remain open.
 
-**Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
+**Historical silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
 (8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.4
 `raspi4-hw-selftest` image through tryboot and passed the headless selftest. The
 [v0.4.4 release-image transcript](raspi4-v0.4.4-release-boot.log) contains the startup amnesia and
