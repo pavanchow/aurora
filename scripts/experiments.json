@@ -37,6 +37,7 @@
     "scripts/tls-testchain/root.key": "a66ec900809d2addbcaad4294073b7bcb23df300089d765ff44fae22f8c6205c",
     "scripts/tls-testchain/uroot.key": "0c47322fe73ba50db0b96332f9346cf0989e72d5c8a2504be9dcb6e62f9783ac",
     "examples/room/observations/provenance.json": "7d8907baadd4910e705a5392481c0f833f293d1930ad487abf621815efc0dad5",
-    "examples/room/observations/rows.jsonl": "eeef406345b3a917500adb51530cd63f36925c346741d6f790cc5444b6c62245"
+    "examples/room/observations/rows.jsonl": "eeef406345b3a917500adb51530cd63f36925c346741d6f790cc5444b6c62245",
+    "examples/room/workloads/newer.json": "f4fb9d67c6c3095e7deb4c6caf85b5845639e52d84671ba07ebf6241ed86c0bf"
   }
 }

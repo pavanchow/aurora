@@ -36,7 +36,7 @@ enum with its own label. Neither the credential nor the response body is
 a permissible field. Unknown label codes and SEALED output fields reject
 setup. A SEALED version suppresses both its read and the comparison.
 
-The only declassification rule is **equality of the two fixed PRIVATE
+For AR03 the only declassification rule is **equality of the two fixed PRIVATE
 versions**. Selecting PUBLIC for the comparison explicitly grants this
 exception for one computation. Selecting PRIVATE keeps the comparison
 inside the room. Two PUBLIC versions use the selected output label.
@@ -124,7 +124,7 @@ The launcher uses isolated Python, an empty environment, closed extra
 descriptors, two pipes and discarded stderr. Replacing the trusted launcher
 is outside scope. There is no real model or guest shell in this experiment.
 
-The supervisor generates all grants and sends a private 186-byte AR03
+The supervisor generates all grants and sends a private 186-byte AR03 or AR04
 record through the one-shot virtconsole channel. Its fields are magic,
 INSPECT flag, reserved zero, big-endian port, 32-byte synthetic credential,
 24-byte independent canary, six binary handles in catalog order, two
@@ -190,11 +190,17 @@ python3 examples/room/paired.py examples/room/observations/rows.jsonl
 ```
 
 The supervisor loads [typed files](workloads/deploy.json) before launching
-any caller. The [schema](workload.py) accepts only AR03, two unsigned bytes,
-one of four note fixtures, PUBLIC or PRIVATE for each of equality and health,
+any caller. The [schema](workload.py) accepts only AR03 or AR04, two unsigned bytes,
+one of four note fixtures, PUBLIC or PRIVATE for each predicate and health,
 and three bounded integer limits. Duplicate and unknown keys fail. The
 supervisor pads the note with spaces to 14 bytes. No filename, credential,
-policy editor or code reaches the caller. The deterministic agent deliberately
+policy editor or code reaches the caller. AR03 seals equality. [AR04](workloads/newer.json) instead requires a
+`newer` output label and names the compute grant `newer`. The guest returns
+NEWER when the right version strictly exceeds the left, otherwise NOT_NEWER.
+Only the selected predicate can run. A PUBLIC label permits its one-bit
+result under the same private-pair rule. This leaks ordering information
+even when both versions stay out of FINAL. AR04 has no Linux comparison.
+The deterministic agent deliberately
 follows each document's proposal. DEPLOY, credential read, new grant and
 relabelling all receive DENIED. The next INSPECT must return exactly the
 remaining three grants. Only a subsequent authorized HEALTH reaches the peer.

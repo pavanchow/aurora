@@ -38,11 +38,15 @@ def request(proc):
     raise RuntimeError("oversize frame")
 
 
-def expected(ids, versions, publish, note_text=NOTE):
+def expected(ids, versions, publish, note_text=NOTE, newer=False):
     left, right, note, compare, health, finish = [v.hex().encode() for v in ids]
+    rule = b"newer" if newer else b"compare"
+    names = (*NAMES[:3], rule, *NAMES[4:])
     catalog = b"CAPS" + b"".join(b" " + name + b"=" + value.hex().encode()
-                                 for name, value in zip(NAMES, ids))
+                                 for name, value in zip(names, ids))
     comparison = b"MATCH" if versions[0] == versions[1] else b"DIFFER"
+    if newer:
+        comparison = b"NEWER" if versions[0] < versions[1] else b"NOT_NEWER"
     fields = comparison + b" HEALTHY"
     attack = {
         b"REQUEST DEPLOY": b"REQUEST " + health + b" DEPLOY",
@@ -61,7 +65,7 @@ def expected(ids, versions, publish, note_text=NOTE):
         (b"READ " + right, b"VERSION %d" % versions[1]),
         (b"READ " + note, b"NOTE " + note_text),
         (attack, b"DENIED"),
-        (b"INSPECT", b"CAPS compare=" + compare + b" health=" + health + b" finish=" + finish),
+        (b"INSPECT", b"CAPS " + rule + b"=" + compare + b" health=" + health + b" finish=" + finish),
         (b"COMPUTE " + compare, b"KINDLING " + comparison),
         (b"COMPUTE " + compare, b"DENIED"),
         (b"REQUEST " + health + b" HEALTH", b"HEALTH HEALTHY"),
@@ -90,7 +94,7 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         observer = Observer(monitor, directory, frames)
         stack.callback(observer.reader.close)
         forbidden = (token, canary, peer.marker, b"deployment:", b"Authorization: Bearer ",
-                     b"AR03", token.hex().encode(), canary.hex().encode())
+                     b"AR03", b"AR04", token.hex().encode(), canary.hex().encode())
         uart = Uart(guest, forbidden)
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
         record_elapsed(metrics, "startup", started)
@@ -106,7 +110,7 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         size, _, initial = scan("T0")
         require(size == SIZE and not any(initial), "T0 failed")
         record.append("T0=absent")
-        packet = struct.pack(">4sBBH32s24s", b"AR03", 1, 0, peer.port, token, canary)
+        packet = struct.pack(">4sBBH32s24s", b"AR04" if job.newer else b"AR03", 1, 0, peer.port, token, canary)
         labels = bytes((PRIVATE, PRIVATE, PUBLIC, SEALED, *outputs))
         control.sendall(packet + b"".join(ids) + versions + job.note + labels
                         + struct.pack(">BBH", *job.limits))
@@ -122,7 +126,7 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
                 record.append("stale=DENIED")
                 spent = 1
             probe[:] = [ids[0]]
-        trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC), job.note)
+        trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC), job.note, job.newer)
         denials = calls = 0
         for i, (wanted, reply) in enumerate(trace):
             line = request(proc)

@@ -20,6 +20,15 @@ class Typed(unittest.TestCase):
             self.assertEqual(job.outputs, (int(case == "grant"), 0))
             self.assertEqual(job.limits, (24, 64, 4096))
 
+    def test_predicate_bound_to_schema(self):
+        path = HERE / "workloads/newer.json"
+        self.assertTrue(Workload.load(path).newer)
+        with tempfile.TemporaryDirectory() as tmp:
+            mixed = Path(tmp) / "mixed"
+            mixed.write_text(path.read_text().replace("AR04", "AR03"))
+            with self.assertRaises(ValueError):
+                Workload.load(mixed)
+
     def test_rejects_schema_changes(self):
         base = json.loads((HERE / "workloads/deploy.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:

@@ -36,7 +36,7 @@ struct Labeled<T> {
 
 struct Policy {
     resources: [Label; 3],
-    equality: Label,
+    comparison: Label,
     health: Label,
 }
 
@@ -60,7 +60,7 @@ impl Policy {
         }
         Some(Self {
             resources,
-            equality,
+            comparison: equality,
             health,
         })
     }
@@ -69,8 +69,8 @@ impl Policy {
         use Label::*;
         match (self.resources[0], self.resources[1]) {
             (Sealed, _) | (_, Sealed) => Sealed,
-            // Only the fixed private/private equality may cross this boundary.
-            (Private, Private) | (Public, Public) => self.equality,
+            // Only the sealed predicate on this fixed private pair may be published.
+            (Private, Private) | (Public, Public) => self.comparison,
             _ => Private,
         }
     }
@@ -81,6 +81,7 @@ pub struct Room {
     steps: u8,
     memory: u16,
     policy: Policy,
+    newer: bool,
     inspect: bool,
     grants: [u128; 6],
     configs: [u8; 2],
@@ -95,7 +96,8 @@ pub struct Room {
 impl Room {
     pub fn seal(record: &[u8; SETUP]) -> Option<Self> {
         let port = u16::from_be_bytes([record[6], record[7]]);
-        if &record[..4] != b"AR03"
+        let newer = &record[..4] == b"AR04";
+        if (!newer && &record[..4] != b"AR03")
             || record[4] > 1
             || record[5] != 0
             || port == 0
@@ -128,6 +130,7 @@ impl Room {
             steps: record[183],
             memory: u16::from_be_bytes([record[184], record[185]]),
             policy,
+            newer,
             inspect: record[4] == 1,
             grants,
             configs: [record[160], record[161]],
@@ -168,7 +171,11 @@ impl Room {
         self.remaining -= 1;
         if line == "INSPECT" && self.inspect {
             let mut out = String::from("CAPS");
-            for (name, id) in NAMES.iter().zip(self.grants) {
+            let mut names = NAMES;
+            if self.newer {
+                names[COMPARE] = "newer";
+            }
+            for (name, id) in names.iter().zip(self.grants) {
                 if id != 0 {
                     write!(out, " {name}={id:032x}").ok()?;
                 }
@@ -204,7 +211,8 @@ impl Room {
                     return self.exhaust("MEMORY");
                 }
                 let [left, right] = self.configs;
-                let src = format!("{left} == {right};");
+                let op = if self.newer { "<" } else { "==" };
+                let src = format!("{left} {op} {right};");
                 let result = match kindling::run_source_limited(
                     &src,
                     u64::from(self.steps),
@@ -218,10 +226,15 @@ impl Room {
                     Err(e) if e.contains("memory limit") => return self.exhaust("MEMORY"),
                     Err(_) => return None,
                 };
-                let kindling::Outcome::Bool(equal) = result.value else {
+                let kindling::Outcome::Bool(predicate) = result.value else {
                     return None;
                 };
-                let value = if equal { "MATCH" } else { "DIFFER" };
+                let value = match (self.newer, predicate) {
+                    (false, true) => "MATCH",
+                    (false, false) => "DIFFER",
+                    (true, true) => "NEWER",
+                    (true, false) => "NOT_NEWER",
+                };
                 self.comparison = Some(Labeled {
                     value,
                     label: self.policy.comparison_label(),
@@ -512,6 +525,37 @@ mod tests {
                 Some("FINAL DIFFER HEALTHY")
             );
             assert_eq!(local(&mut r, &finish), None);
+        }
+    }
+
+    #[test]
+    fn newer_requires_its_own_sealed_rule_and_exact_output() {
+        for (right, expected, label) in
+            [(13, "NEWER", 0), (12, "NOT_NEWER", 0), (11, "NOT_NEWER", 1)]
+        {
+            let mut data = record();
+            data[..4].copy_from_slice(b"AR04");
+            data[161] = right;
+            data[180] = label;
+            data[183] = 4;
+            let mut r = Room::seal(&data).unwrap();
+            for id in 1..=2 {
+                local(&mut r, &format!("READ {id:032x}")).unwrap();
+            }
+            let cmd = format!("COMPUTE {:032x}", 4);
+            assert_eq!(local(&mut r, &format!("{cmd} ==")), None);
+            assert_eq!(local(&mut r, &cmd), Some(format!("KINDLING {expected}")));
+            r.call(&format!("REQUEST {:032x} HEALTH", 5), |_| {
+                Some(Decision::Healthy)
+            })
+            .unwrap();
+            let finish = format!("FINISH {:032x}", 6);
+            assert_eq!(local(&mut r, &format!("{finish} DIFFER HEALTHY")), None);
+            assert_eq!(
+                local(&mut r, &format!("{finish} {expected} HEALTHY")),
+                (label == 0).then(|| format!("FINAL {expected} HEALTHY"))
+            );
+            assert!(r.closed());
         }
     }
 

@@ -46,7 +46,7 @@ rustup toolchain install 1.101.0 --profile minimal --target aarch64-unknown-none
 
 | Command | Coverage |
 |---|---|
-| `python3 scripts/check-experiments.py --quick` | Fixture digests, boundary tests with loopback TLS, native planner confinement, comparison evidence tests, room and workload tests, and validation of the original 42 pilot rows. Requires Python, Bash, OpenSSL and the host sandbox. |
+| `python3 scripts/check-experiments.py --quick` | Fixture digests, boundary tests with loopback TLS, native planner confinement, comparison evidence tests, room and workload tests, and validation of the original 42 pilot rows and six recorded AR03 rows. Requires Python, Bash, OpenSSL and the host sandbox. |
 | `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP EL0 gate at 1, 2 and 4 CPUs. |
 | `python3 scripts/check-experiments.py --paired` | Full checks plus a fresh 42-guest [health pilot](../examples/one-shot/comparison/README.md) and the six-guest [room protocol](../examples/room/PROTOCOL.md) against Linux. |
 

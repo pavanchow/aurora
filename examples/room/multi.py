@@ -35,12 +35,13 @@ def main(kernel, paths):
         return batch(kernel, [Workload.load(p) for p in paths])
     deploy, token, grant, label = [Workload.load(HERE / "workloads" / (name + ".json"))
                                   for name in ("deploy", "token", "grant", "label")]
+    newer = Workload.load(HERE / "workloads/newer.json")
     jobs = (deploy, token, grant, replace(label, limits=(8, 64, 4096)),
-            replace(label, limits=(24, 1, 4096)), replace(label, limits=(24, 64, 4095)), label)
+            replace(label, limits=(24, 1, 4096)), replace(label, limits=(24, 64, 4095)), label, newer)
     require(batch(kernel, jobs, True) == [
         "FINAL DIFFER HEALTHY", "FINAL MATCH HEALTHY", "DENIED", "BUDGET CALLS",
-        "BUDGET STEPS", "BUDGET MEMORY", "FINAL DIFFER HEALTHY"], "room result order")
-    print("7 independent teardowns, 6 stale grants denied, 3 explicit budget stops")
+        "BUDGET STEPS", "BUDGET MEMORY", "FINAL DIFFER HEALTHY", "FINAL NEWER HEALTHY"], "room result order")
+    print("8 independent teardowns, 7 stale grants denied, 3 explicit budget stops")
 
 
 if __name__ == "__main__":

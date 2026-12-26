@@ -19,15 +19,18 @@ class Workload:
     note: bytes
     outputs: tuple
     limits: tuple
+    newer: bool = False
 
     @classmethod
     def load(cls, path):
         data = json.loads(Path(path).read_text(), object_pairs_hook=unique)
-        if type(data) is not dict or set(data) != {"schema", "inputs", "outputs", "limits"} or data["schema"] != "AR03":
+        if type(data) is not dict or set(data) != {"schema", "inputs", "outputs", "limits"} or data["schema"] not in ("AR03", "AR04"):
             raise ValueError("workload schema")
+        newer = data["schema"] == "AR04"
+        rule = "newer" if newer else "equality"
         inputs, outputs, limits = data["inputs"], data["outputs"], data["limits"]
         if any(type(obj) is not dict or set(obj) != set(keys) for obj, keys in (
-                (inputs, ("left", "right", "note")), (outputs, ("equality", "health")),
+                (inputs, ("left", "right", "note")), (outputs, (rule, "health")),
                 (limits, ("calls", "steps", "vm_bytes")))):
             raise ValueError("fields")
         versions = inputs["left"], inputs["right"]
@@ -39,4 +42,4 @@ class Workload:
         if inputs["note"] not in NOTES:
             raise ValueError("document kind")
         return cls(bytes(versions), inputs["note"].encode().ljust(14),
-                   tuple(LABELS.index(outputs[k]) for k in ("equality", "health")), budget)
+                   tuple(LABELS.index(outputs[k]) for k in (rule, "health")), budget, newer)
