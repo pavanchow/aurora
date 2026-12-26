@@ -1,0 +1,13 @@
+elf-sha256 d81351198e31efbc69209c8c24d2583fdac3067a6bcb1cd854c2cf918fc4035e
+image-sha256 65a05f588565cfbcb98823ab4a4660fbf37eb340a6ff6ef20678d95c8bae0fcf
+window-sha256 d7c9d769c6d16d2cdb33ae9cee2fa4fae3edc7d55e96b7601d772f4d45a5f010
+result rejected
+window-bytes 1048576
+nonzero-bytes 12
+matches AURORA-BOOTLOG-v1 0
+matches [smp] 0
+matches [pi-restart] 0
+matches [wipe] 0
+matches [panic] 0
+matches EXCEPTION 0
+matches [shutdown] 0
