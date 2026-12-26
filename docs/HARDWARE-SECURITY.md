@@ -134,8 +134,7 @@ injection, not physical silicon fault injection.
 CPU 0 starts up to three peers through PSCI on virt or the firmware spin
 table in the Pi hardware selftest. Each owns its banked GIC interface, timer
 PPI, idle context, run queue, TCBs and stack slots. The timer reloads locally.
-Only CPU 0 advances uptime. The first boot session can admit a single
-kernel-selected cohort through [users.rs](../kernel/src/smp/users.rs).
+Only CPU 0 advances uptime. Each active session admits one cohort at a time through [users.rs](../kernel/src/smp/users.rs).
 CPU 0 publishes immutable callbacks after reserving twelve frame-pool
 pages per online peer. Each CPU loads up to four pinned EL0 tasks. The
 callbacks run in EL1 and are trusted to avoid shared locks and CPU 0
@@ -179,20 +178,40 @@ admission and reading the online bits is one atomic operation. A racing
 peer either joins the stop set or parks with IRQs masked before switching
 to its 64 KiB idle stack. With no online peers the barrier returns at once.
 CPU 0 sends SGI 2 to confirmed peers and waits for every stop bit before
-scrubbing. After EOI or a cooperative stop, a peer masks exceptions, switches to the
-kernel root, invalidates its local TLB, drains outstanding accesses and
-publishes its bit with a release-exclusive store.
-Only a stackless WFE loop follows. The bits survive repeated wipes. Only
-reset can bring peers back. A confirmed peer that cannot acknowledge still
-blocks the wipe indefinitely. No timeout permits scrubbing a running CPU.
+scrubbing. After EOI or a cooperative stop, a peer masks exceptions and its
+timer, clears the user stack and thread registers, installs the kernel
+root and invalidates the local TLB. It clears the vector bank, FP status
+and integer context before using x0–x3 for the park protocol. A release
+store publishes the acknowledgement. The peer uses no stack while parked.
 
-A secondary panic or fatal vector signals CPU 0 with SGI 3 and takes
-the same permanent park path without borrowing a shared exception stack.
-CPU 0 owns the panic stack and forced scrub. This requires a working GIC
-and a responsive boot CPU. The barrier does not erase peer registers.
-DMA revocation, shared allocators and device access from secondary tasks,
-migration and peer restart require further work. The first wipe retires
-the cohort permanently. A later session runs on CPU 0 until reset.
+Only a successful boot probe seals a restartable membership. A failed
+probe leaves the stop set closed to new CPUs and permanently ineligible
+for restart. After a normal stop CPU 0 scrubs the session, resets all
+queues to fresh idle slots, forgets all roots and rebuilds the allocators.
+Only a subsequent session start may release the exact sealed mask. It
+clears the readiness bits and then clears all stop bits with one release
+store. Each parked CPU must observe its cleared bit with an acquire load.
+An interrupt, timer tick or SEV alone cannot resume a peer. Each peer
+starts at the top of its scrubbed stack and reinitializes its local
+TLB, GIC interface and timer. It checks the idle context before reporting
+ready. No interrupted trap frame resumes.
+
+CPU 0 waits for the full ready mask before creating the new key. A failed
+restart triggers a forced wipe. A secondary fatal exception publishes
+a fatal flag and sends SGI 3 to CPU 0. It then parks without borrowing
+the panic stack. The boot CPU also checks the flag while waiting with
+IRQs masked. No fatal path releases the peers. If a confirmed CPU never
+acknowledges, teardown blocks. A timeout never authorizes scrubbing an
+unacknowledged peer. The protocol assumes a functioning interconnect
+and a responsive boot CPU.
+
+The [session gate](../scripts/check-smp-restart.py) observes three sessions
+in each of five guests. It checks per-CPU results from saved EL0 exit
+frames, an active replacement, explicit wipe and shutdown or a fatal
+path. The [worker contract](SMP-WORK.md) limits ordinary submitted jobs
+to private pages and synchronized result slots. Device and vault calls
+remain serialized on CPU 0. No work stealing or unrestricted shared
+address space is implied.
 
 Run [the EL0 gate](../scripts/boot-test-smp-el0.py) with
 `python3 scripts/boot-test-smp-el0.py`. QEMU virt boots with 1, 2 and
@@ -241,7 +260,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network, no secure boot/SMMU/attestation |
 | Physical full-RAM residue | post-reset Linux scan over 8,442,081,280 bytes found 0 sentinel matches; positive control found 3. Immediate post-wipe oracle and power-cut test remain open |
 | Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |
-| SMP | Pinned EL1 and restricted EL0 tasks until first wipe, CPU 0 only afterward |
+| SMP | Pinned queues, restricted EL0 jobs, acknowledged park and fresh peer restart |
 | Post-quantum hybrid key exchange | not implemented |
 
 To change a row from "not implemented" to "verified", the corresponding hardware
@@ -251,12 +270,16 @@ QEMU-only result should move those rows.
 ### Forced stops while peers run EL0
 
 The test-only `smp-stop-test` feature enables a UART trigger at the live
-cohort barrier. The [QMP test](../scripts/check-smp-stop.py) uses two
-fresh four-CPU guests. Before each trigger the external reader requires
-three task IDs (17, 33, 49) at page starts in the frame pool, nonzero
-data in each secondary boot stack and a zero stop mask. CPU 0 panics or
-takes a synchronous EL1 breakpoint fault. At the respective halt marker
-the reader requires `SHUTDOWN_MASK == 0xe`, all 32 MiB of the frame pool
-zero and the full 256 KiB boot stack array zero. The harness then kills
-the halted guest. This measures those regions on QEMU, excludes register
-state, and makes no hardware reset claim.
+cohort barrier. The [QMP test](../scripts/check-smp-stop.py) uses three
+four-CPU guests. Two have a live cohort with task IDs 17, 33 and 49 in the
+frame pool, nonzero peer stacks, Q31 seeded on each peer and no stop ACKs.
+After panic or an EL1 breakpoint, the reader checks stop mask 0xe, the
+32 MiB frame pool, all 256 KiB of peer boot stacks, all task stacks,
+the original main stack and the exception stack. It checks parked PCs,
+stack pointers, GPRs and FP/SIMD registers against the park protocol.
+
+In the third guest, CPU 3 faults during re-entry after CPUs 1 and 2
+report ready. The observer requires readiness 0x6, the fatal flag, a new
+stop mask of 0xe, no session publication and zero in those ranges and
+the vault. These are sampled QEMU states. They exclude other registers,
+cache state, device storage and physical reset behavior.

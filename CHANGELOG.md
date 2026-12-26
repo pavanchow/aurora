@@ -6,7 +6,10 @@ Research candidate. No tag or release has been published for this candidate.
 
 - Four pinned EL1 queues, per-core timers and address-space state, active
   stop acknowledgements and late-start admission closure. A missing CPU
-  cannot hold a wipe hostage. The first wipe retires the secondary workers.
+  cannot hold a wipe hostage. Only boot-qualified peers re-enter a
+  new session. Session jobs support pinned EL0 work, mask-bound signed
+  images and a fixed-program cooperative handoff. The QMP observer checks
+  peer registers, stack retirement and a fault during partial restart.
 - A one-use health broker, private synthetic provisioning, sandboxed
   deterministic planner, independent full-RAM scans and withheld completion
   for incomplete evidence.
@@ -29,10 +32,13 @@ Research candidate. No tag or release has been published for this candidate.
 - Restricted per-core EL0 execution with local roots, a timer and fault gate
   and measured peer retirement. The Pi selftest counts a seeded 32 MiB
   frame pool at EL2 and reads the NIC revision without enabling DMA.
-- Bounded stop-and-wait TCP data retries and receive windows. The stack
-  still handles one connection at a time.
+- Two independently polled HTTP streams with congestion control and
+  timeout recovery. A separate Mbed TLS test covers authenticated CCM8.
+- Nonreturning teardown paths abandon session frames. A four-trial
+  campaign verifier checks physical capture records against retention
+  controls. Physical power-loss evidence is still outstanding.
 - Dispatch and checkout checks, draft asset digest verification, native ARM64
-  container smoke and cross-host package checks. The candidate has 306 Rust
+  container smoke and cross-host package checks. The candidate has 313 Rust
   tests and 191 deterministic QEMU checks. Optional live results are separate.
 
 ## [0.4.5] - 2026-12-25

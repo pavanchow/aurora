@@ -1,6 +1,6 @@
 # Follow-up queue 29.1–29.19
 
-For the v0.5.0 candidate, **6 items are closed, 6 are partial and 7 are
+For the v0.5.0 candidate, **7 items are closed, 5 are partial and 7 are
 open**. A check marks completion within the stated scope. A partial item
 has working components and an unmet acceptance test. The
 [hardening plan](HARDENING-PLAN.md) tracks the underlying changes. The
@@ -17,9 +17,11 @@ has working components and an unmet acceptance test. The
   stack and subsequent residue. The [panic test](../scripts/forced-wipe-stack-gate.py)
   seeds that stack and checks a full QEMU dump after the forced wipe.
   The [Pi cache test](raspi4-cachepressure.log) covers one sentinel under
-  pressure. Account for live caller frames on non-shell paths and verify
-  register and cache cleanup on every participating core, including parked
-  peers, before claiming full coverage.
+  pressure. The [restart gate](../scripts/check-smp-restart.py) checks
+  the entire old main stack after replacement. The [stop gate](../scripts/check-smp-stop.py)
+  checks zeroed exception frames and sampled peer registers including a
+  seeded Q31. Internal returning calls still need their callers. No
+  physical per-core register or cache readback is available.
 - [x] **29.3 Secret-use request policy.** [Broker tests](../kernel/src/broker.rs)
   check the exact host and port, optional exact path and response limit.
   The [HTTPS gate](../scripts/boot-test.sh) exercises a one-byte cap.
@@ -41,13 +43,12 @@ has working components and an unmet acceptance test. The
   near-limit POST target. `send` also permits GET without a body. Supplied
   bodies have a 128-byte ceiling, fixed text content type and calculated
   length. Arbitrary headers and extra methods are outside the interface.
-- [ ] **29.7 TCP · partial.** The [transport state machine](../kernel/src/net/transport.rs)
-  permits one segment in flight, tracks the peer window, advertises free
-  receive space and backs off after a retransmission timeout. [Host tests](../logic/tests/net_proto.rs)
-  cover loss, partial acknowledgements and window reopening. The [client](../kernel/src/net/tcp.rs)
-  still serves one connection at a time. Add independent nonblocking
-  connections and congestion control. Exercise concurrent streams under
-  loss, reordering and window closure.
+- [x] **29.7 Bounded concurrent TCP.** Two independent nonblocking
+  HTTP transfers share one polled NIC. The [packet gate](../scripts/check-tcp-streams.py)
+  checks simultaneous handshakes, window closure, persist, retransmission,
+  reordering, duplicate delivery, independent failure and cleanup. [Host tests](../logic/tests/net_proto.rs)
+  check congestion growth and reduction. [Limits](TCP-STREAMS.md)
+  include serial name resolution and one TLS connection.
 - [ ] **29.8 P-384 ECDHE · open.** The [review](CRYPTO-REVIEW-v0.4.4.md)
   led to removal of the offer. Restoring it depends on an independently
   reviewed constant-time implementation and an interoperability gate.
@@ -55,9 +56,9 @@ has working components and an unmet acceptance test. The
 - [ ] **29.9 TLS suites and groups · partial.** The [CCM vectors](../kernel/src/aes_gcm.rs)
   and [record tests](../kernel/src/tls.rs) cover both 16-byte and 8-byte
   tags. The [OpenSSL gate](../scripts/boot-test.sh) covers the 16-byte
-  variant. The previous GnuTLS CCM8 peer was unreliable in CI. Restore a
-  repeatable end-to-end CCM8 fixture and qualify another key-exchange
-  group. X25519 remains the sole offer.
+  variant. The [Mbed TLS gate](CCM8-INTEROP.md) checks CCM8 with an
+  authenticated response and a wrong-name control. X25519 remains the sole
+  offer until a second reviewed group passes interoperation tests.
 - [ ] **29.10 Hybrid key exchange · open.** No reviewed ML-KEM implementation
   or hybrid TLS negotiation exists in the kernel. The [transport plan](HARDWARE-SECURITY.md#post-quantum-transport)
   requires bounded handshake storage, work limits, reference vectors and
@@ -85,13 +86,14 @@ has working components and an unmet acceptance test. The
   read the GENET revision with DMA disabled and report no wall clock.
   Integrate a trusted time source and a board NIC, then test certificate date
   checks and a bounded network request on silicon.
-- [ ] **29.16 SMP · partial.** The [1, 2 and 4 CPU gate](../scripts/boot-test-smp-el0.py)
-  checks the single-CPU baseline and pinned EL0 tasks on multi-CPU QEMU
-  virt. User calls during the cohort are limited to yield, exit and
-  permission-checked time. CPU 0 retains the shell, devices, session
-  and vault. Wipe permanently parks peers until reset. The [forced-stop test](../scripts/check-smp-stop.py)
-  observes peer retirement during a panic and EL1 fault under QEMU.
-  Migration, concurrent shared services and peer restart remain open. See the [SMP contract](HARDWARE-SECURITY.md#smp).
+- [ ] **29.16 SMP · partial.** [Pinned jobs](SMP-WORK.md) use private
+  roots and concurrent result slots. [Session restart](../scripts/check-smp-restart.py)
+  follows an acknowledged stop and scrub. [Forced stops](../scripts/check-smp-stop.py)
+  cover a peer fault during restart. The [relay](SMP-RELAY.md) moves one
+  fixed EL0 continuation at explicit checkpoints. CPU 0 owns the shell,
+  devices, session and vault. General migration requires movable resource
+  ownership and cross-CPU mailbox routing. Shared device services would
+  need cancellation and quiescence before wipe. See the [SMP contract](HARDWARE-SECURITY.md#smp).
 - [x] **29.17 Kindling payload clearing.** The [collector and unit tests](../kernel/src/kindling/gc.rs)
   cover reachability and the `zeroize_payload` helper. The byte assertions
   inspect string contents and closure upvalue slots. Sweep and heap drop
@@ -109,5 +111,5 @@ has working components and an unmet acceptance test. The
   counted 4,194,304 nonzero words before wipe and zero immediately after
   in the 32 MiB frame pool. It shares the guest image. Obtain independent,
   pre-reset coverage of the physical ranges and captures from a power-cut
-  rig before, during and after wipe. The [capture checker](../scripts/platform_evidence.py)
-  checks one trace. Pair it with a separate retention control. An interrupted wipe has no completion verdict.
+  rig before, during and after wipe. The [campaign checker](CAPTURE-CAMPAIGN.md)
+  requires all four trials with a timed retention control. An interrupted wipe has no completion verdict.

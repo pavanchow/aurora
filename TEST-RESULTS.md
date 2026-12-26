@@ -2,8 +2,8 @@
 
 ## v0.5.0 candidate checks
 
-The host suite now has 306 tests (35 sim-library, 7 sim gates, 233 logic,
-5 Kindling differential, 23 network protocol and 3 X.509 mutation). The
+The host suite now has 313 tests (35 sim-library, 7 sim gates, 237 logic,
+5 Kindling differential, 26 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
 subsets, including late arrivals after stop. The QEMU suite has 191 deterministic gates.
 The earlier count combined 189 deterministic checks with two optional
@@ -12,6 +12,13 @@ DNS failed, including in the v0.4.5 transcript. Historical counts describe
 printed lines only. Live observations now stop at the next command and
 carry no gate credit. The candidate adds two mandatory four-core checks
 for EL0 permission and timer masks and 36 cleared peer pages.
+
+The separate [session gate](scripts/check-smp-restart.py) reads 135
+EL0 exit frames across five QEMU boots. The [stop test](scripts/check-smp-stop.py)
+covers panic, fatal fault and failed re-entry. Additional gates exercise
+[signed workers](docs/SMP-WORK.md), [cooperative handoff](docs/SMP-RELAY.md),
+[concurrent HTTP](docs/TCP-STREAMS.md) and [CCM8](docs/CCM8-INTEROP.md).
+These results are separate from the 191 checks.
 
 The [agent room](examples/room/README.md) adds thirteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling

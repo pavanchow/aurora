@@ -90,9 +90,9 @@ There are two live handlers. The IRQ handler from EL1h saves context, calls the
 Rust IRQ dispatcher, switches to the stack pointer that dispatcher returns, then
 restores and returns. The synchronous handler from EL1h reads `ESR_EL1`, routes
 an `SVC` to the syscall dispatcher, and treats anything else as a fault. The
-fault path decodes the exception class, prints `ESR_EL1`, `FAR_EL1`, `ELR`, and
-`SPSR`, then scrubs before it stops. All other vector slots route to that same
-fault printer.
+fault path retains the class, vector kind and original frame address for
+diagnostics on CPU 0. It abandons the fault context before wiping and
+prints no fault register dump. Secondary faults signal CPU 0 and park.
 
 An unrecoverable EL1 fault is treated as a kill-switch trigger. Before the fault
 handler halts, it calls the lock-free forced wipe path, so the
@@ -117,9 +117,8 @@ returning a different frame pointer and that frame must live on the task's own
 stack, while a fault switches to the exception stack. IRQ entry is unchanged for
 the same reason. The three always-fatal vectors switch unconditionally. The fault
 handler then reports the trap-frame address and confirms it lies in the exception
-stack and not in the heap, and because the wipe now runs from the exception
-stack, it scrubs the entire main kernel stack rather than only the part below the
-live frames. The key and vault also live in reserved regions above the stack that
+stack. A separate panic stack lets the wipe clear the complete exception
+and main stacks. The key and vault also live in reserved regions above the stack that
 a downward overflow never reaches and that the wipe zeros regardless.
 
 ### Stack guard page
@@ -397,12 +396,10 @@ The layers are:
 - UDP and DNS. `resolve` builds an A-record query, sends it to a nameserver over
   UDP (default 10.0.2.3, the QEMU built-in DNS, overridable), and parses the
   response, following compression pointers, into an IPv4 address.
-- A one-shot TCP client. It performs the SYN, SYN-ACK, ACK handshake, tracks the
-  send and receive sequence numbers, sends a request, reassembles a segmented
-  response, and closes with a FIN. It supports one active outbound connection at a
-  time. The sender holds one segment in flight, respects the peer window
-  and backs off its timeout for up to two retries within the overall operation
-  deadline. Local windows track remaining buffer space.
+- A polled TCP client. [Paired GETs](docs/TCP-STREAMS.md) share one NIC
+  and have separate senders, receivers and timeouts. ACKs grow a bounded
+  congestion window. Timeouts reduce it and allow two retransmissions of
+  a stalled prefix. Local windows track remaining receive capacity.
 - An HTTP/1.1 client. Given a host and path it opens TCP to port 80, sends
   `GET <path> HTTP/1.1` with a Host header and `Connection: close`, reads the
   status line, headers, and body, and exposes the body. A response carrying
@@ -630,9 +627,10 @@ Then it cleans and invalidates the data cache, so the zeros reach memory and no
 stale ciphertext lingers in a cache line. The wipe reads the generic timer counter
 before and after and prints the duration in CPU cycles.
 
-A wipe can be triggered four ways: the shell `wipe` command, a wipe syscall, a
-kernel panic, and a normal shutdown. Whatever ends the session, the session RAM
-ends up zero.
+Shell wipe, active session replacement, experiment teardown and shutdown
+move to a clean stack and discard prior caller frames. Internal returning
+wipes retain their live callers. Fatal paths halt after a lock-free scrub.
+Every path stops admitted peers before reusing their memory.
 
 ## Interrupts and the timer
 
@@ -815,12 +813,11 @@ recycle exited slots, and pass a syscall allowlist. The original one-shot probe
 remains as a boundary test. There is no general ELF loader yet. Kindling values
 live on the kernel heap during a run,
 which the wipe covers but which is not zeroed the instant a value drops. The
-network stack is polled and drives one TCP connection at a time over HTTP/1.1 (or
-TLS 1.3 for `https://`), with no congestion control and only minimal retransmit.
-The ordinary wipe now covers the
-whole kernel heap and the static shell history, and rebuilds the heap before the
-shell continues; it still does not scrub the live kernel stack frames it is running
-on or CPU registers. Pinned kernel tasks and a restricted EL0 cohort run on secondary CPUs until the first wipe.
+network stack is polled and can service two HTTP streams or a single
+TLS connection. The returning wipe retains live caller frames. Peers park
+at wipe and restart only on a fresh session after successful boot admission.
+[Signed workers](docs/SMP-WORK.md) remain pinned. A fixed EL0 program
+can [move at a checkpoint](docs/SMP-RELAY.md).
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
 P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256 with x25519 (P-384 is signature-only); there is no
 default revocation check (see the opt-in stapled-OCSP policy) and no TLS 1.2 fallback. Its real RTC date check

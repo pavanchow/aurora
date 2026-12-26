@@ -4,6 +4,11 @@ This index points to the unpublished v0.5.0 candidate architecture, design, secu
 
 | Document | Read it for |
 | --- | --- |
+| [Session jobs](SMP-WORK.md) | Per-CPU execution, grants and restart tests |
+| [EL0 relay](SMP-RELAY.md) | Cooperative checkpoints between private roots |
+| [Two TCP streams](TCP-STREAMS.md) | Congestion control and packet tests |
+| [CCM8 interoperation](CCM8-INTEROP.md) | Mbed TLS fixture and wrong-name control |
+| [Physical capture campaign](CAPTURE-CAMPAIGN.md) | Retention and interruption evidence rules |
 | [Room study](ROOM-RESEARCH.md) | Results and limits of the Linux comparison |
 | [Experimental checks](EXPERIMENTS.md) | Sandbox, fixtures and paired reproduction |
 | [Platform evidence](PLATFORM-EVIDENCE.md) | Physical observations and synthetic contracts |

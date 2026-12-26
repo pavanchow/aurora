@@ -27,14 +27,12 @@ independent guest-memory observations and the Linux comparison.
       true`). This does not cover the small wrapper frame or active callers.
 - [ ] 29.2 Extend the residue proof to the remaining live stack (a dedicated wipe stack)
       and to CPU registers/caches on real hardware (architecture-specific scrub).
-      Software progress: the shell `wipe` command switches to a clean 1 MiB
-      dedicated stack, zeroes it, lets wipe scrub the old main stack completely,
-      clears general and FP/SIMD registers, and restarts `shell::run` there; boot-gated.
-      Internal wipes scrub the dedicated stack's free region, and the shell loop
-      scrubs the now-dead caller stack below SP after any wipe returns; a residue
-      gate covers a session-start wipe following a shell wipe. The forced/panic
-      path also scrubs the dedicated stack (QMP full-RAM gate). Other non-shell
-      wipe callers and hardware cache state remain.
+      Shell wipe, active replacement, experiment teardown and shutdown
+      abandon the previous execution stack. Panic and fatal exception wipe
+      from a separate stack. The [restart check](../scripts/check-smp-restart.py)
+      reads the old main stack. [Forced stops](../scripts/check-smp-stop.py)
+      check exception frames and parked registers. Internal returning wipes
+      retain their callers. Complete physical register and cache checks remain.
 - [x] 29.1 Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
       runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the
@@ -142,15 +140,16 @@ independent guest-memory observations and the Linux comparison.
       DELETE as the only methods. The [echo fixture](../scripts/chunked-test-server.py)
       checks the body, content type and length. GET has no body and callers
       cannot supply arbitrary headers.
-- [ ] 29.7 The [TCP state machine](../kernel/src/net/transport.rs) handles
-      one outstanding segment, retransmission timeouts and window updates.
-      Independent nonblocking connections and congestion control remain open.
+- [x] 29.7 [Two independent TCP streams](TCP-STREAMS.md) use ACK-driven
+      congestion windows, bounded retransmission and zero-window probes.
+      The [QEMU peer](../scripts/check-tcp-streams.py) exercises loss,
+      reordering, window closure, independent reset and buffer cleanup.
 - [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
 - [ ] 29.8 P-384 ECDHE remains withdrawn pending a reviewed constant-time
       implementation. P-384 signature verification remains enabled.
 - [ ] 29.9 The [record tests](../kernel/src/tls.rs) cover AES-128-CCM and
-      CCM8. Only the former has a stable end-to-end QEMU gate. A reliable
-      CCM8 peer and a second group beyond X25519 remain open.
+      CCM8. [Mbed TLS](CCM8-INTEROP.md) verifies the CCM8 client path.
+      A second reviewed exchange group beyond X25519 remains open.
 - [ ] 29.10 Hybrid key exchange requires a reviewed implementation, bounded
       handshake buffers and interoperation tests.
 
@@ -173,9 +172,11 @@ named platform and a reproducible acceptance test.
       with one, two and four CPUs. Multi-CPU runs check pinned EL1 and
       restricted EL0 tasks, guard faults, time grants, preemption and
       peer-page clearing. CPU 0 owns the shell, session, vault and devices.
-      Peers retire at first wipe. The [QMP test](../scripts/check-smp-stop.py)
-      checks panic and EL1 fault retirement during the live cohort.
-      Migration, shared-service synchronization and restart remain open.
+      The [restart test](../scripts/check-smp-restart.py) checks new work
+      after each wipe. [Forced stops](../scripts/check-smp-stop.py) include
+      partial re-entry. [Signed jobs](SMP-WORK.md) stay pinned. The
+      [relay](SMP-RELAY.md) transfers a fixed EL0 program at YIELD. General
+      migration and cancellable cross-core device services remain open.
 - [x] 29.17 Kindling sweep and heap drop clear string bytes and closure
       upvalue storage. The [unit test](../kernel/src/kindling/gc.rs)
       checks the helper on both payload types.
@@ -184,7 +185,7 @@ named platform and a reproducible acceptance test.
       image. Obtain independent board evidence including RTC, network,
       SMP and recovery checks.
 - [ ] 29.19 Capture pre-reset physical RAM independently and conduct a
-      controlled power-cut experiment. The [post-reset scan](raspi4-fullram-scan.log)
+      controlled [four-trial power-cut experiment](CAPTURE-CAMPAIGN.md). The [post-reset scan](raspi4-fullram-scan.log)
       and the [frame-pool observer](../kernel/src/pi_observer.rs) have
       different timing and coverage. Neither closes this item.
 

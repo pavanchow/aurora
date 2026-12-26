@@ -60,7 +60,7 @@ expose narrow functions and types. Memory modules own frame and heap lifetime, t
 persistence guard and the wipe/zeroize invariant. Crypto owns mechanisms and known-answer
 tests only. Trust owns certificate parsing, time and chain policy. Exec owns
 tasks, roots and syscall context. Session owns capabilities and secret-use
-policy. Network owns packet parsing and a single connection's state. TLS owns
+policy. Network owns packet parsing and per-connection state and the two-stream poll loop. TLS owns
 record authentication and handshake state.
 
 ## Connector catalogue

@@ -56,7 +56,7 @@ history independently of the trusted host.
 | Command | Coverage |
 |---|---|
 | `python3 scripts/check-experiments.py --quick` | Fixture digests, boundary tests with loopback TLS, native planner confinement, comparison evidence tests, room and workload tests, and validation of the original 42 pilot rows and six recorded AR03 rows. Requires Python, Bash, OpenSSL and the host sandbox. |
-| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP baseline at 1 CPU, EL0 gates at 2 and 4 CPUs and forced stops at 4 CPUs. |
+| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP baseline at 1 CPU, EL0 gates at 2 and 4 CPUs plus restart, forced stops, signed work, cooperative handoff and two TCP streams. |
 | `python3 scripts/check-experiments.py --paired` | Full checks plus a fresh 42-guest [health pilot](../examples/one-shot/comparison/README.md) and the six-guest [room protocol](../examples/room/PROTOCOL.md) against Linux. |
 
 For a separate checkout of the current committed revision, run these commands
@@ -77,6 +77,11 @@ checks also exercise disclosure labels, independent teardowns, stale grants
 and resource limits. The SMP test boots its own kernel under
 `target/smpcheck`. These observations apply to the tested QEMU guests.
 They do not establish host or physical memory erasure.
+
+The macOS experiment job also runs the [CCM8 peer](CCM8-INTEROP.md).
+Enable the same check locally with
+`MBEDTLS_SERVER="$(brew --prefix mbedtls)/bin/ssl_server2" python3 scripts/check-experiments.py`.
+A configured peer must run successfully. Other runs omit that check.
 
 ## Reading the results
 
