@@ -9,6 +9,17 @@ belongs, not a claim that the whole tree has already been moved. The current
 kernel still has a few large orchestration files; the migration below is
 incremental and must not change behavior.
 
+## Session execution
+
+[CPU-local schedulers](../kernel/src/sched.rs) bind one private root per
+user task. The [dispatcher](../kernel/src/smp/users.rs) controls publication
+and drain. [Routes](../kernel/src/smp/routes.rs) validates private image
+boundaries and directed grants. [Team execution](SMP-WORK.md#signed-teams)
+owns the slot-to-member map, transfer pages, outcome masks and single
+checkpoint barrier. A task can move without transferring a privileged
+stack, device or kernel lock. These operator jobs are separate from
+single-CPU [rooms](../examples/room/README.md).
+
 ## Principles
 
 1. **One owner per mechanism.** A module owns its state and invariant. Other
@@ -60,7 +71,7 @@ expose narrow functions and types. Memory modules own frame and heap lifetime, t
 persistence guard and the wipe/zeroize invariant. Crypto owns mechanisms and known-answer
 tests only. Trust owns certificate parsing, time and chain policy. Exec owns
 tasks, roots and syscall context. Session owns capabilities and secret-use
-policy. Network owns packet parsing and a single connection's state. TLS owns
+policy. Network owns packet parsing and per-connection state and the two-stream poll loop. TLS owns
 record authentication and handshake state.
 
 ## Connector catalogue
@@ -89,7 +100,7 @@ boundary instead of importing the platform's global:
   hardware source is unavailable.
 - **Frames** -- allocate/free and owners; the wipe gets ranges from the same
   owner table, not from a hand-written list of symbols.
-- **Transport** -- connect/read/write/close for one TCP connection.
+- **Transport** -- one serial connection or [two polled HTTP streams](TCP-STREAMS.md).
 - **Trust** -- verify a certificate chain at a supplied time; input is DER bytes
   plus a hostname, output is a typed result.
 - **Secrets** -- broker authorization is checked before a secret is copied and

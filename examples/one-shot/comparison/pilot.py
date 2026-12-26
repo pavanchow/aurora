@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 import image
+from provenance import capture, sha256, verify_source
 
 sys.path.insert(0, str(image.HERE.parent))
 from observer import BASE, SIZE, frame_range
@@ -23,10 +24,20 @@ def schedule():
 
 def main():
     aurora = Path(sys.argv[1]).resolve()
-    with tempfile.TemporaryDirectory() as tmp, open(sys.argv[2], "x") as out:
+    destination = Path(sys.argv[2])
+    if destination.exists():
+        raise SystemExit("collection already exists")
+    partial = destination.with_name(destination.name + ".partial")
+    with tempfile.TemporaryDirectory() as tmp, partial.open("x") as out:
         directory = Path(tmp)
         certificates(directory)
         linux, root = image.build(directory / "root.crt")
+        metadata = capture(aurora, linux, root)
+        verify_source(metadata)
+        sidecar = Path(sys.argv[2] + ".provenance.json")
+        with sidecar.open("x") as evidence:
+            json.dump(metadata, evidence, sort_keys=True, indent=2)
+            evidence.write("\n")
         guests = {"aurora": (aurora, None, frame_range(aurora)),
                   "linux": (linux, root, (BASE, BASE + SIZE))}
         failed = False
@@ -43,8 +54,14 @@ def main():
                 failed = True
             print(json.dumps(row, separators=(",", ":")), file=out, flush=True)
 
+        verify_source(metadata)
+        if (metadata["aurora_elf_sha256"] != sha256(aurora) or
+                metadata["linux_image_sha256"] != sha256(linux) or
+                metadata["linux_initrd_sha256"] != sha256(root)):
+            raise SystemExit("guest artifact changed during pilot")
         if failed:
             raise SystemExit("one or more trials failed, inspect the report")
+    partial.replace(destination)
 
 
 if __name__ == "__main__":

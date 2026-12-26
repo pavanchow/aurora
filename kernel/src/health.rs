@@ -82,14 +82,20 @@ impl Session {
     }
 
     pub fn advance(&mut self, next: Stage) -> bool {
+        self.stage.advance(next)
+    }
+}
+
+impl Stage {
+    pub fn advance(&mut self, next: Self) -> bool {
         use Stage::*;
         if !matches!(
-            (self.stage, next),
+            (*self, next),
             (ResultFixed, Quiescing) | (Quiescing, Scrubbed) | (Scrubbed, Terminated)
         ) {
             return false;
         }
-        self.stage = next;
+        *self = next;
         true
     }
 }

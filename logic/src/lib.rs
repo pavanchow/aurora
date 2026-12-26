@@ -18,6 +18,14 @@ mod room;
 #[path = "../../kernel/src/smp/admission.rs"]
 mod admission;
 
+#[cfg(test)]
+#[path = "../../kernel/src/smp/work.rs"]
+mod smp_work;
+
+#[cfg(test)]
+#[path = "../../kernel/src/virtio_reset.rs"]
+mod virtio_reset;
+
 #[path = "../../kernel/src/bigint.rs"]
 pub mod bigint;
 
@@ -155,3 +163,15 @@ pub fn eval_reference(src: &str) -> Result<(Outcome, String), String> {
     let value = interp.run(&ast)?;
     Ok((kref::interp::to_outcome(&value), interp.take_output()))
 }
+
+#[cfg(test)]
+#[path = "../../kernel/src/smp/routes.rs"]
+mod routes;
+
+#[cfg(test)]
+#[path = "../../kernel/src/rtc/ds3231.rs"]
+mod ds3231;
+
+#[cfg(test)]
+#[path = "../../kernel/src/net/genet.rs"]
+mod genet;

@@ -356,8 +356,9 @@ fn open() -> bool {
         None => return false,
     };
     println!("[console] virtio-console at {:#x}", base);
-    wr(base, R_STATUS, 0);
-    mb();
+    if !reset_device(base) {
+        return false;
+    }
     wr(base, R_STATUS, S_ACK);
     wr(base, R_STATUS, S_ACK | S_DRIVER);
     wr(base, R_DEVICE_FEATURES_SEL, 0);
@@ -381,6 +382,7 @@ fn open() -> bool {
         wr(base, R_STATUS, 0x80);
         return false;
     }
+    unsafe { STATE.base = base };
     let sc = addr_of_mut!(CONSOLE_SCRATCH);
     if unsafe { !setup_queue(base, 0, addr_of_mut!((*sc).rxq)) || !setup_queue(base, 1, addr_of_mut!((*sc).txq)) } {
         println!("[console] queue setup failed");
@@ -390,7 +392,6 @@ fn open() -> bool {
     wr(base, R_STATUS, S_ACK | S_DRIVER | S_FEATURES_OK | S_DRIVER_OK);
     mb();
     unsafe {
-        STATE.base = base;
         STATE.rx_used = 0;
         STATE.tx_used = 0;
     }
@@ -418,10 +419,7 @@ pub fn receive_setup<const N: usize>(record: &mut [u8; N]) -> bool {
             offset += n;
         }
     }
-    let base = unsafe { STATE.base };
-    on_wipe();
-    mb();
-    if rd(base, R_STATUS) != 0 {
+    if !on_wipe() {
         return false;
     }
     let (begin, end) = scratch_range();
@@ -472,15 +470,18 @@ fn handshake() -> bool {
     }
 }
 
-/// Reset the device before wipe scrubs its queue/scratch memory.
-pub fn on_wipe() {
+fn reset_device(base: usize) -> bool {
+    crate::virtio_reset::reset(|| wr(base, R_STATUS, 0), mb, || rd(base, R_STATUS))
+}
+
+pub fn on_wipe() -> bool {
     let base = unsafe { STATE.base };
-    if base != 0 {
-        wr(base, R_STATUS, 0);
-    }
+    let stopped = base == 0 || reset_device(base);
     unsafe {
-        STATE.base = 0;
         STATE.up = false;
+        if stopped {
+            STATE.base = 0;
+        }
         STATE.rx_used = 0;
         STATE.tx_used = 0;
         STATE.host_seen_len = 0;
@@ -491,6 +492,7 @@ pub fn on_wipe() {
         crate::zeroize::bytes(core::slice::from_raw_parts_mut(hs, hn));
         crate::zeroize::bytes(core::slice::from_raw_parts_mut(cs, hn));
     }
+    stopped
 }
 
 pub fn scratch_range() -> (usize, usize) {

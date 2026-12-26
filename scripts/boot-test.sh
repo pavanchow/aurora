@@ -814,9 +814,24 @@ require "fetch -L redirect limit"         "[fetch] redirect limit reached (5 red
     require "returned wipe-frame probe scrubbed" "returned wipe-frame scrub: probe before 1 after 0 in-range true"
     require "dedicated wipe stack shell restart" "shell restarted on dedicated wipe stack (1048576 bytes)"
     require "wipe guard-band probe scrubbed" "gap before 1 after 0 in-range true"
-require "netamnesia scrubs bytes"  "post-wipe scan: real-body fingerprint present 0 time(s) in the network buffers"
+require "netamnesia scrubs bytes"  "post-wipe scan: 0 nonzero bytes in "
 require "netamnesia PASS"          "[netamnesia] PASS:"
-if awk -v c="netamnesia http://10.0.2.2:${HTTP_PORT}/collatz.txt" 'index($0,c){f=1} f&&/\[netamnesia\] PASS:/{ok=1; exit} END{exit ok?0:1}' "$OUT"; then
+check_netamnesia_command() {
+    awk -v suffix="$1" -v tls="$2" '
+        {sub(/\r$/, "")}
+        /^aurora> / {
+            if (active) exit
+            active = index($0, "aurora> netamnesia ") == 1 && substr($0, length($0)-length(suffix)+1) == suffix
+            next
+        }
+        active && /fetched over TLS 1.3/ { secure=1 }
+        active && /real-body fingerprint present [1-9][0-9]* time.*before wipe/ { pre=1 }
+        active && pre && /post-wipe scan: 0 nonzero bytes in [1-9][0-9]* network buffer bytes/ { post=1 }
+        active && post && /^\[netamnesia\] PASS:/ { ok=1 }
+        END { exit (ok && (!tls || secure)) ? 0 : 1 }
+    ' "$OUT"
+}
+if check_netamnesia_command ":${HTTP_PORT}/collatz.txt" 0; then
     green "  ok   deterministic netamnesia used scoped grant only"
 else
     red "  BAD  scoped netamnesia did not reach PASS"
@@ -926,43 +941,15 @@ fi
 # handshake and record layer still run and return the payload.
 if [ "$HTTPS_OK" -eq 1 ]; then
     require "insecure -k self-signed"   "insecure/pinned self-test mode"
-    require "https netamnesia ran"      "fetched over TLS 1.3"
-fi
-
-# Live real-web HTTPS is best-effort: surface it, never hard-fail when offline.
-if grep -qE "GET https://example.com.* -> resolving" "$OUT"; then
-    if awk '/GET https:\/\/example\.com/{f=1} f&&/HTTP status:/{print; exit}' "$OUT" | grep -q "HTTP status:"; then
-        green "  ok   live HTTPS to example.com over the real internet (best-effort)"
+    if check_netamnesia_command ":${HTTPS_PORT}/secure.txt" 1; then
+        green "  ok   https netamnesia ran"
     else
-        info  "  note live HTTPS example.com not reached (offline / no ChaCha), not a gate failure"
+        red "  BAD  https netamnesia missing positive control or full zero scan"
+        FAIL=1
     fi
 fi
 
-if grep -qF "GET https://google.com:443/" "$OUT"; then
-    if awk '/GET https:\/\/google\.com:443\//{f=1} f&&/validation level: authenticated/{seen=1} seen{exit 0} END{exit !seen}' "$OUT"; then
-        green "  ok   live HTTPS to google.com authenticated via the public anchors (best-effort)"
-    else
-        info "  note live HTTPS google.com not authenticated (offline or unsupported negotiated suite), not a gate failure"
-    fi
-fi
-
-# The real-bytes netamnesia against a real URL over the live internet is
-# best-effort: if the fetch succeeded it must PASS via the real-body method;
-# offline is surfaced and never a hard gate.
-if grep -qF "netamnesia http://example.com/" "$OUT"; then
-    if awk '/netamnesia http:\/\/example\.com\//{f=1} f&&/\[netamnesia\] PASS:/{print; exit}' "$OUT" | grep -q "PASS"; then
-        green "  ok   netamnesia real-bytes PASS against example.com (best-effort, live)"
-    else
-        info  "  note netamnesia example.com not reached (offline), not a gate failure"
-    fi
-fi
-
-# Live DNS is best-effort: assert nothing hard, just surface the result.
-if grep -qF "live DNS ok" "$OUT"; then
-    green "  ok   live DNS resolved (best-effort)"
-elif grep -qF "not a gate failure" "$OUT"; then
-    info  "  note live DNS offline (best-effort, not a gate failure)"
-fi
+python3 "$ROOT/scripts/live-results.py" "$OUT" || FAIL=1
 
 require "clean shutdown"         "[shutdown] powering off"
 
@@ -1493,6 +1480,19 @@ if [ "$FAIL" -eq 0 ]; then
         green "  ok   SMP: one pinned task per CPU preempted, resumed and reclaimed"
     else
         red "  MISS SMP per-CPU scheduler gate"
+        FAIL=1
+    fi
+    grep -F "[smp-el0]" "$SOUT" || true
+    if [ "$(tr -d '\r' <"$SOUT" | grep -cFx '[smp-el0] ready=0xf time=0xf denied=0xf guard=0xf timer=0xf live=0xe')" -eq 1 ]; then
+        green "  ok   SMP: EL0 time grants, denial, guard and timer on all four CPUs"
+    else
+        red "  MISS SMP EL0 cohort gate"
+        FAIL=1
+    fi
+    if [ "$(tr -d '\r' <"$SOUT" | grep -cFx '[smp-el0] peer pages checked zero=36 cohort closed')" -eq 1 ]; then
+        green "  ok   SMP: all 36 reserved peer frames cleared after retirement"
+    else
+        red "  MISS SMP peer wipe gate"
         FAIL=1
     fi
     if [ "$SRC" -eq 0 ] && grep -qF "[smp] secondary cores parked (stop mask 0xe)" "$SOUT" \

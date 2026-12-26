@@ -16,9 +16,11 @@ A published release produces 5 files:
 | `aurora-v<version>-sbom.cdx.json` | CycloneDX 1.5 JSON SBOM |
 | `SHA256SUMS` | SHA-256 hashes of all four files above |
 
-The workflow still targets an existing release and does not create or publish
-a draft. The draft-first process in [Releasing](RELEASING.md) remains the
-release process.
+**Dispatch publishes the existing draft.** Create the draft separately,
+then follow [Releasing](RELEASING.md). After checking the tag, checkout,
+asset set and downloaded bytes, the final step runs
+`gh release edit "$TAG" --draft=false`. Use the local packaging and
+reproducibility commands for a dry run.
 
 ## SBOM
 
@@ -81,9 +83,8 @@ Raspberry Pi raw image and the SBOM. It also has `contents: write` for `gh relea
 default remains `contents: read`. No signing key or long-lived token is stored
 in the repository.
 
-The release job has 9 steps and grants 3 job-level permission scopes. Action
-references are pinned to full 40-character commits; the provenance action is
-version 4.2.2 and the checkout action is version 4.4.0.
+The [release job](../.github/workflows/release.yml) pins action
+references to full commit IDs.
 
 The signatures are stored in GitHub's attestation service for the repository,
 not copied into the release as another asset. The provenance records the
@@ -191,8 +192,8 @@ PY
 GitHub's repository-level immutable-releases setting is enabled (2026-12-24).
 A release locks its assets and tag when published; assets may only be uploaded
 while it is a draft. The `Release artifacts` workflow therefore requires a draft
-release, builds and attests, uploads the five assets, verifies that exact set,
-and publishes last. It no longer triggers on `release: published`. Publish it by
+release, builds and attests, uploads the five assets, downloads them for name and
+digest verification, then publishes last. It no longer triggers on `release: published`. Publish it by
 dispatching from the target tag (see [RELEASING.md](RELEASING.md)).
 
 Releases published before the setting was enabled are not retroactively marked
@@ -210,10 +211,8 @@ that the source is correct, that the toolchain was uncompromised, or that a
 rebuild produces the same bytes. The SBOM does not list the Rust toolchain or
 the contents of the QEMU tarball beyond the artifact hash.
 
-The release workflow is dispatched from the target tag, so the OIDC source ref
-is the release tag; GitHub uses the ref that launched the workflow, not the
-`tag` input. Dispatch from the target tag when tag-based provenance is required.
-Dragging an older tag from a newer branch also works: the workflow fetches `scripts/generate-sbom.py` from the
-dispatch commit when the checked-out tag predates the generator, and the SBOM
-records the older tag commit. In that recovery case the attestation still
-identifies the newer dispatch ref.
+The OIDC source ref comes from the ref that launched the workflow. The
+workflow rejects a dispatch whose full ref differs from the input tag and
+checks the event commit against the checkout. The tag must carry its own
+SBOM generator. Older workflows allowed a different dispatch ref, so keep
+verifying the attestation's source ref independently for every release.

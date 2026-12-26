@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.5.0] - 2026-12-26
+
+Research release. The hardware-dependent items in the roadmap remain open and are not claimed.
+
+- Four pinned EL1 queues, per-core timers and address-space state, active
+  stop acknowledgements and late-start admission closure. CPUs that never
+  join cannot block a wipe. Every admitted peer must acknowledge stop. Only boot-qualified peers re-enter a
+  new session. Session jobs support pinned EL0 work, mask-bound signed
+  images and a fixed-program cooperative handoff. The QMP observer checks
+  peer registers, stack retirement and a fault during partial restart.
+- A one-use health broker, private synthetic provisioning, sandboxed
+  deterministic planner, independent full-RAM scans and withheld completion
+  for incomplete evidence.
+- The 42-session comparison found **no monitored cleanup advantage** over
+  the disposable Linux guest. Both passed 18/18 full T2 scans and withheld
+  3/3 short controls. Timing and memory are specific to the measured builds.
+- The five-operation agent room uses opaque single-use grants, bounded
+  Kindling, sealed credentials and fixed disclosure labels. The external
+  agent can attempt prohibited actions from a note. Only the guest can
+  authorize them.
+- Signed teams run up to 16 distinct EL0 tasks with directed channels,
+  a collective migration checkpoint and an observed live cancellation.
+  The supervisor checks guest instruction counts and isolates a withheld
+  result between two successful rooms. A confined perceptron exercises
+  the five operations on four documents.
+- Opt-in external DS3231 and GENET link probes have host register tests.
+  Independent Pi reset telemetry has synthetic controls. Physical time,
+  packet I/O and restart acceptance remain open.
+- Added sponsor information and support links. Historical results and
+  hardware limits remain part of the research record.
+- Host tests cover scheduling, liveness, capability consumption and disclosure.
+  Experimental QEMU checks are tracked separately from the boot suite.
+
+- Linux seccomp and macOS confinement, typed equality and ordering workloads,
+  four untrusted document proposals, independent rooms, operation and VM
+  budgets, timing validation, run metadata and a separate experimental CI job.
+  Six equality and eight ordering observations also matched on monitored cleanup.
+- Restricted per-core EL0 execution with local roots, a timer and fault gate
+  and measured peer retirement. The Pi selftest counts a seeded 32 MiB
+  frame pool at EL2 and reads the NIC revision without enabling DMA.
+- Two independently polled HTTP streams with congestion control and
+  timeout recovery. A separate Mbed TLS test covers authenticated CCM8.
+- Nonreturning teardown paths abandon session frames. Both virtio drivers
+  wait for reset confirmation before recycling queues. A four-trial
+  campaign verifier checks physical capture records against retention
+  controls. Physical power-loss evidence is still outstanding.
+- Dispatch and checkout checks, draft asset digest verification, native ARM64
+  container smoke and cross-host package checks. The candidate has 327 Rust
+  tests and 191 deterministic QEMU checks. Optional live results are separate.
+
 ## [0.4.5] - 2026-12-25
 
 Hardening checkpoint with first-stage SMP, virtio-console control, POST support,

@@ -1,4 +1,4 @@
-//! Pinned kernel tasks on PSCI or Pi spin-table CPUs until the first wipe.
+//! Pinned kernel and user tasks on PSCI or Pi spin-table CPUs with session-scoped restart.
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{exceptions, gic, mmu, println};
@@ -34,6 +34,12 @@ static mut SMP_SETUP: SetupStacks = SetupStacks {
 
 mod admission;
 static ADMISSION: admission::Admission = admission::Admission::new();
+#[cfg(feature = "smp-stop-test")]
+static INJECT_RESTART_FAULT: AtomicU32 = AtomicU32::new(0);
+#[no_mangle]
+static RESUMED: AtomicU32 = AtomicU32::new(0);
+#[no_mangle]
+static PEER_FATAL: AtomicU32 = AtomicU32::new(0);
 static IPI_ACK_MASK: AtomicU32 = AtomicU32::new(0);
 static TLB_ACK_MASK: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
@@ -46,6 +52,10 @@ core::arch::global_asm!(
 .global secondary_fatal
 secondary_fatal:
     msr     daifset, #0xf
+    ldr     x0, =PEER_FATAL
+    mov     w1, #1
+    stlr    w1, [x0]
+    dsb     sy
     ldr     x0, ={sgir}
     mov     w1, #0x10000
     add     w1, w1, #3
@@ -53,11 +63,37 @@ secondary_fatal:
 .global secondary_park
 secondary_park:
     msr     daifset, #0xf
+    msr     cntp_ctl_el0, xzr
+    msr     tpidr_el1, xzr
+    msr     elr_el1, xzr
+    msr     spsr_el1, xzr
+    msr     far_el1, xzr
+    msr     esr_el1, xzr
+    msr     tpidr_el0, xzr
+    msr     sp_el0, xzr
+    ldr     x0, =aurora_kernel_root
     dsb     sy
+    msr     ttbr0_el1, x0
+    isb
+    tlbi    vmalle1
+    dsb     sy
+    isb
+    .irp    reg, x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x19,x20,x21,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
+    .irp    n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    .inst   0x4f00e400 + \n
+    .endr
+    .inst   0xd51b441f
+    .inst   0xd51b443f
+    msr     nzcv, xzr
     mrs     x0, mpidr_el1
     and     x0, x0, #0xff
     mov     w1, #1
     lsl     w1, w1, w0
+    ldr     x2, =SMP_STACKS
+    add     x2, x2, x0, lsl #16
+    add     sp, x2, #65536
     ldr     x0, =SHUTDOWN_MASK
 2:
     ldxr    w2, [x0]
@@ -65,6 +101,10 @@ secondary_park:
     stlxr   w3, w2, [x0]
     cbnz    w3, 2b
 3:
+    // Clearing the ACK is the only release. SEV alone cannot restart a CPU.
+    ldar    w2, [x0]
+    tst     w2, w1
+    b.eq    smp_secondary_resume
     wfe
     b       3b
 .global smp_secondary_entry
@@ -184,7 +224,10 @@ fn psci_cpu_on(target: u64, entry: u64, context: u64) -> i64 {
 fn spin_deadline() -> u64 {
     let v: u64;
     unsafe { core::arch::asm!("mrs {}, cntpct_el0", out(reg) v) };
-    v + 400_000_000 // roughly 1-4 seconds depending on the platform
+    let hz: u64;
+    unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) hz) };
+    // The outer barrier must outlast a worker's one-second execution budget.
+    v + 4 * hz
 }
 
 fn wait_mask(mask: &AtomicU32, want: u32) -> bool {
@@ -286,18 +329,73 @@ pub fn start_and_test() -> bool {
     }
     println!("[smp] TLB shootdown acknowledged by all secondary cores");
     probe::run(mask);
-    true
+    ADMISSION.seal(mask)
 }
 
 mod probe;
+pub mod user_probe;
+pub mod users;
 
 pub fn parked_mask() -> u32 {
     SHUTDOWN_MASK.load(Ordering::Acquire)
 }
 
+pub fn running_mask() -> u32 {
+    if ADMISSION.stopping() {
+        1
+    } else {
+        online_mask()
+    }
+}
+
+pub fn resume_session() {
+    assert_eq!(cpu_id(), 0);
+    exceptions::without_irqs(|| {
+        let peers = parked_mask();
+        assert_eq!(PEER_FATAL.load(Ordering::Acquire), 0);
+        if !ADMISSION.resume(peers) {
+            return;
+        }
+        RESUMED.store(0, Ordering::Relaxed);
+        // One store retires every old ACK before anyone can use the reset queues.
+        SHUTDOWN_MASK.store(0, Ordering::Release);
+        unsafe { core::arch::asm!("dsb sy", "sev", options(nostack)) };
+        assert!(
+            wait_until(|| {
+                RESUMED.load(Ordering::Acquire) == peers || PEER_FATAL.load(Ordering::Acquire) != 0
+            }),
+            "peer restart failed"
+        );
+        assert_eq!(PEER_FATAL.load(Ordering::Acquire), 0);
+        println!("[smp] session peers ready (mask {:#x})", online_mask());
+    });
+}
+
+#[no_mangle]
+extern "C" fn smp_secondary_resume() -> ! {
+    #[cfg(feature = "smp-stop-test")]
+    if cpu_id() == 3 && INJECT_RESTART_FAULT.load(Ordering::Acquire) != 0 {
+        assert!(wait_mask(&RESUMED, 0x6));
+        unsafe { core::arch::asm!("brk #0", options(noreturn)) };
+    }
+    mmu::invalidate_local_tlb();
+    gic::init_cpu();
+    crate::timer::init();
+    exceptions::enable_irqs();
+    crate::sync::assert_no_spin_guard_held();
+    assert_eq!(crate::sched::task_count(), 1);
+    assert_eq!(
+        crate::sched::current_id(),
+        crate::runqueue::task_id(cpu_id(), 0)
+    );
+    RESUMED.fetch_or(1 << cpu_id(), Ordering::Release);
+    users::idle()
+}
+
 pub fn stop_others() {
     let peers = ADMISSION.close();
     if peers == 0 || SHUTDOWN_MASK.load(Ordering::Acquire) & peers == peers {
+        users::close();
         return;
     }
     gic::send_sgi(SGI_STOP, peers);
@@ -307,6 +405,7 @@ pub fn stop_others() {
     while SHUTDOWN_MASK.load(Ordering::Acquire) & peers != peers {
         core::hint::spin_loop();
     }
+    users::close();
 }
 
 pub fn on_sgi(intid: u32) -> bool {

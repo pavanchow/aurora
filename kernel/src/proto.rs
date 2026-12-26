@@ -369,6 +369,9 @@ pub fn parse_dns_response(msg: &[u8], want_id: u16, want_name: &str) -> DnsResul
 
 // --- TCP ---------------------------------------------------------------------
 
+#[path = "net/transport.rs"]
+pub mod transport;
+
 /// TCP flag bits.
 pub const TCP_FIN: u8 = 0x01;
 pub const TCP_SYN: u8 = 0x02;

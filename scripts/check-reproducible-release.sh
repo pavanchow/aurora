@@ -30,7 +30,8 @@ trap cleanup EXIT
 git -C "$ROOT" worktree add --detach "$tmp/a" HEAD >/dev/null
 git -C "$ROOT" worktree add --detach "$tmp/b" HEAD >/dev/null
 export RUSTUP_TOOLCHAIN="$TOOLCHAIN"
-export SOURCE_DATE_EPOCH="$(git -C "$ROOT" log -1 --format=%ct)"
+export SOURCE_DATE_EPOCH
+SOURCE_DATE_EPOCH="$(git -C "$ROOT" log -1 --format=%ct)"
 
 for side in a b; do
     (cd "$tmp/$side" && ./scripts/package-release.sh >"$tmp/build-$side.log" 2>&1)
@@ -50,4 +51,6 @@ for f in "${files[@]}"; do
     cmp "$tmp/a/dist/$f" "$tmp/b/dist/$f"
     echo "identical: $f"
 done
+fingerprint=$(python3 "$ROOT/scripts/verify-release-assets.py" "v$version" "$tmp/a/dist")
+echo "fingerprint=$fingerprint"
 echo "reproducible: all ${#files[@]} files match at ${SOURCE_DATE_EPOCH}"

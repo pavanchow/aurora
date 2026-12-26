@@ -1,23 +1,52 @@
 # Aurora test results
 
-## Development checks
+## v0.5.0 checks
 
-The host suite now has 297 tests (35 sim-library, 7 sim gates, 229 logic,
-5 Kindling differential, 18 network protocol and 3 X.509 mutation). The
+The host suite now has 327 tests (35 sim-library, 7 sim gates, 251 logic,
+5 Kindling differential, 26 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
-subsets, including late arrivals after stop. The QEMU suite has 191 gates
-including two optional live checks.
+subsets, including late arrivals after stop. The QEMU suite has 191 deterministic gates.
+The earlier count combined 189 deterministic checks with two optional
+network lines. The live reporter could read later local responses after
+DNS failed, including in the v0.4.5 transcript. Historical counts describe
+printed lines only. Live observations now stop at the next command and
+carry no gate credit. The candidate adds two mandatory four-core checks
+for EL0 permission and timer masks and 36 cleared peer pages.
 
-The [agent room](examples/room/README.md) adds ten host tests within
+The separate [session gate](scripts/check-smp-restart.py) reads 135
+EL0 exit frames across five QEMU boots. The [stop test](scripts/check-smp-stop.py)
+covers panic, fatal fault, failed re-entry and live cancellation.
+The [team gate](scripts/check-smp-team.py) checks private images, directed
+communications and checkpoint migration with sparse retirement. Additional gates exercise
+[signed workers](docs/SMP-WORK.md), [cooperative handoff](docs/SMP-RELAY.md),
+[concurrent HTTP](docs/TCP-STREAMS.md) and [CCM8](docs/CCM8-INTEROP.md).
+These results are separate from the 191 checks.
+The [candidate follow-up](docs/V0.5.0-CLOSURE.md) and
+[session review](docs/SESSION-RESTART-REVIEW.md) list exact commands
+and dispositions, including the inconclusive physical restart trial.
+
+The [agent room](examples/room/README.md) adds fourteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling
 comparison, denial of a deployment instruction, disclosure labels and
 verified release or withholding of the final result.
 
 The [one-shot health experiment](examples/one-shot/README.md) adds three
-Rust policy tests within that total. Its separate macOS gate runs six
+Rust policy tests within that total. Its separate macOS and Linux gate runs six
 single-CPU sessions and an incomplete-scan control outside the 191 checks.
 
-Temporary QEMU builds also exercised startup failures outside the gate count.
+Additional [experimental checks](docs/EXPERIMENTS.md) include the two
+short-scan controls within six disclosure trials, eight isolated VMs in
+one supervisor batch and a single-CPU baseline and pinned EL0 scheduling in 2 and 4 CPU boots.
+The batch exercises four document proposals, two fixed predicates, three
+budget denials and seven stale-handle checks. A second batch withholds
+the middle result between two accepted ones. A separate [learned actor](examples/room/LEARNED.md)
+runs five trials including one withheld control. The [study](docs/ROOM-RESEARCH.md)
+reports the 42-session pilot, six AR03 observations and eight AR04 observations.
+The Linux guest matched the monitored wipe and result controls.
+[Platform evidence](docs/PLATFORM-EVIDENCE.md) distinguishes physical Pi
+readback at EL2 from synthetic quote, DMA and power-interruption fixtures.
+
+Earlier temporary QEMU builds also exercised startup failures outside the gate count.
 Simulating CPU_ON success without starting CPU 3 and withholding its Pi
 spin-table word on emulated raspi4b both produced online mask `0x7`, stop
 mask `0x6` and shutdown code 0. A peer delayed until admission closed was
@@ -53,8 +82,9 @@ rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 ## Boot test (the real proof)
 
 The kernel is built with `test-anchors`, booted headless in QEMU, and driven
-through every gate. A gate is an `ok` line only when the asserted serial marker
-actually appeared.
+through the historical checks. This transcript printed the counts below.
+Two optional live lines were later found to accept unrelated local responses,
+as explained in the candidate section.
 
 ```
 190 `ok` gate lines, 0 MISS, 0 BAD
@@ -159,11 +189,11 @@ startup amnesia, cache-pressure and EL0-isolation gates, session, compute
 The same board also ran the first-stage SMP tryboot image
 ([transcript](docs/raspi4-smp-2026-12-25.log)): all three secondary cores came
 online, the SGI IPI and TLB shootdown were acknowledged, they parked, and the
-shutdown/completed selftest exited 0. The scheduler remains single-core, and
+shutdown/completed selftest exited 0. The v0.4.5 scheduler was single-core, and
 the Pi result has no RTC or network validation; it does not upgrade the QEMU
 full-RAM oracle or the secure-boot and DMA rows.
 
-## Host unit tests
+## Historical v0.4.5 host unit tests
 
 The pure logic the kernel compiles, pulled into a host crate and checked
 against published standard vectors and negative fixtures:
@@ -200,7 +230,6 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.4.5 is committed at
-`docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
+The historical transcript is in the v0.4.5 tag. The [current log](docs/boot-test.log) covers the candidate. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

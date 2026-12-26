@@ -99,6 +99,10 @@ impl Vm {
         self.step_limit = Some(limit);
     }
 
+    pub(super) fn steps(&self) -> u64 {
+        self.steps
+    }
+
     /// Bound the call-frame depth (kernel safety valve for runaway recursion).
     pub fn set_depth_limit(&mut self, limit: usize) {
         self.depth_limit = Some(limit);
@@ -242,16 +246,14 @@ impl Vm {
 
     fn run(&mut self, program: &Program) -> Result<Value, String> {
         loop {
-            if let Some(limit) = self.step_limit {
-                self.steps += 1;
-                if self.steps > limit {
-                    return Err("step limit exceeded (possible infinite loop)".into());
-                }
+            if self.step_limit.is_some_and(|limit| self.steps >= limit) {
+                return Err("step limit exceeded (possible infinite loop)".into());
             }
             self.maybe_gc();
             self.check_budget()?;
             let frame = self.frames.len() - 1;
             let op = self.read_byte(program, frame);
+            self.steps = self.steps.saturating_add(1);
             match op {
                 OP_CONST => {
                     let idx = self.read_short(program, frame) as usize;

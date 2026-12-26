@@ -12,8 +12,13 @@ use super::nb;
 /// `Transfer-Encoding: chunked` is present. The returned total reflects the
 /// decoded body length.
 pub(super) fn finish_http_response(total: usize, saw_close_notify: bool) -> Option<(u16, usize, usize)> {
+    let resp = unsafe { &mut (&mut (*nb()).body)[..total] };
+    finish(resp, saw_close_notify)
+}
+
+pub(super) fn finish(resp: &mut [u8], saw_close_notify: bool) -> Option<(u16, usize, usize)> {
+    let total = resp.len();
     let (status, body_off, chunked, declared_len) = {
-        let resp = unsafe { &(&(*nb()).body)[..total] };
         let (status, body_off) = proto::parse_http_response(resp)?;
         if !proto::validate_http_headers(resp, body_off) {
             return None;
@@ -48,7 +53,7 @@ pub(super) fn finish_http_response(total: usize, saw_close_notify: bool) -> Opti
         }
         return Some((status, body_off, total));
     }
-    let body = unsafe { &mut (&mut (*nb()).body)[body_off..total] };
+    let body = &mut resp[body_off..total];
     let decoded = proto::decode_chunked_in_place(body)?;
     Some((status, body_off, body_off + decoded))
 }

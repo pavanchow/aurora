@@ -2,6 +2,7 @@
 //!
 //! Wire format (all integers little-endian):
 //!   signed message = "AURBNDL2" || code_len:u32 || data_len:u32 || entry:u32 || not_before:u64 || not_after:u64 || code || data
+//!   parallel       = replace magic with "AURPAR01" and entry with the exact CPU mask
 //!   command        = bundle <not-before-unix> <not-after-unix> <64-byte signature hex> <code hex> [<data hex>|-]
 //! The 32-byte Ed25519 public key is compiled only in `test-anchors` builds; the
 //! private key is a test key under `scripts/tls-testchain/bundle.key`. A production
@@ -19,6 +20,7 @@ use crate::{ed25519, println, sched, session, sha2, syscall, zeroize};
 pub const MAX_CODE: usize = 1024;
 pub const MAX_DATA: usize = 512;
 const MAGIC: &[u8; 8] = b"AURBNDL2";
+const PARALLEL_MAGIC: &[u8; 8] = b"AURPAR01";
 const SIG_LEN: usize = 64;
 const RECORD_HEADER: usize = 36;
 const USED_MAX: usize = 8;
@@ -121,6 +123,32 @@ pub fn on_wipe() {
 /// Shell entry: verify, load into a fresh EL0 space, run, and let exit/wipe
 /// destroy the pages. `bundle` is only enabled with a compiled trust key.
 pub fn shell_run(args: &str) {
+    submit(args, None, false)
+}
+
+// The verified input is consumed once by the pinned worker loader.
+pub struct VerifiedParallel<'a> {
+    mask: u32,
+    team: bool,
+    code: &'a [u8],
+    data: &'a [u8],
+}
+
+impl<'a> VerifiedParallel<'a> {
+    pub fn is_team(&self) -> bool {
+        self.team
+    }
+
+    pub fn into_parts(self) -> (u32, &'a [u8], &'a [u8], bool) {
+        (self.mask, self.code, self.data, self.team)
+    }
+}
+
+pub fn shell_parallel(args: &str, team: bool) {
+    submit(args, Some(crate::smp::running_mask()), team)
+}
+
+fn submit(args: &str, parallel: Option<u32>, team: bool) {
     let Some(pubkey) = bundle_key() else {
         println!("[bundle] denied: this build has no bundle trust key");
         return;
@@ -182,8 +210,8 @@ pub fn shell_run(args: &str) {
         return;
     }
     let mut sig = [0u8; SIG_LEN];
-    let mut code = [0u8; MAX_CODE];
-    let mut data = [0u8; MAX_DATA];
+    let mut code = zeroize::Zeroizing::new([0u8; MAX_CODE]);
+    let mut data = zeroize::Zeroizing::new([0u8; MAX_DATA]);
     let sig_len = match decode_hex(sig_s, &mut sig) {
         Some(n) if n == SIG_LEN => n,
         _ => {
@@ -191,7 +219,7 @@ pub fn shell_run(args: &str) {
             return;
         }
     };
-    let code_len = match decode_hex(code_s, &mut code) {
+    let code_len = match decode_hex(code_s, &mut code[..]) {
         Some(n) if n >= 4 && n.is_multiple_of(4) && n <= MAX_CODE => n,
         _ => {
             println!(
@@ -204,7 +232,7 @@ pub fn shell_run(args: &str) {
     let data_len = if data_s == "-" {
         0
     } else {
-        match decode_hex(data_s, &mut data) {
+        match decode_hex(data_s, &mut data[..]) {
             Some(n) if n <= MAX_DATA => n,
             _ => {
                 println!(
@@ -216,11 +244,18 @@ pub fn shell_run(args: &str) {
         }
     };
 
-    let mut signed = [0u8; RECORD_HEADER + MAX_CODE + MAX_DATA];
-    signed[..8].copy_from_slice(MAGIC);
+    let mut signed = zeroize::Zeroizing::new([0u8; RECORD_HEADER + MAX_CODE + MAX_DATA]);
+    let magic = if team {
+        b"AURTEAM1"
+    } else if parallel.is_some() {
+        PARALLEL_MAGIC
+    } else {
+        MAGIC
+    };
+    signed[..8].copy_from_slice(magic);
     signed[8..12].copy_from_slice(&(code_len as u32).to_le_bytes());
     signed[12..16].copy_from_slice(&(data_len as u32).to_le_bytes());
-    signed[16..20].copy_from_slice(&0u32.to_le_bytes()); // entry offset 0
+    signed[16..20].copy_from_slice(&parallel.unwrap_or(0).to_le_bytes());
     // The fixture puts the freshness window directly after the header.
     signed[20..28].copy_from_slice(&not_before.to_le_bytes());
     signed[28..36].copy_from_slice(&not_after.to_le_bytes());
@@ -261,6 +296,25 @@ pub fn shell_run(args: &str) {
         return;
     }
 
+    if let Some(mask) = parallel {
+        let input = VerifiedParallel {
+            mask,
+            team,
+            code: &code[..code_len],
+            data: &data[..data_len],
+        };
+        let Some(report) = crate::smp::users::bundle(input) else {
+            unreserve(&digest);
+            println!("[parallel] denied");
+            return;
+        };
+        println!(
+            "[parallel] {} ok={:#x} failed={:#x} fault={:#x} timeout={:#x}",
+            if team { "team" } else { "bundle" },
+            report.ok, report.failed, report.fault, report.timeout
+        );
+        return;
+    }
     let aid = match aspace::create() {
         Some(id) => id,
         None => {

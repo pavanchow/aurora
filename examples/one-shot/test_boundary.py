@@ -1,17 +1,40 @@
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import socket
 import ssl
 import subprocess
 import tempfile
+import traceback
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from peer import Peer, expected_request
-from run import ROOT, Uart, request
+from run import ROOT, Uart, request, run
 
 
 class Boundary(unittest.TestCase):
+    @patch("run.planner")
+    def test_diagnostics_are_fixed_and_cannot_substitute_for_t2(self, launch):
+        launch.return_value.wait.return_value = 10
+        for message in ("synthetic-private-marker", "incomplete T2"):
+            output = io.StringIO()
+            metrics = {}
+            with tempfile.TemporaryDirectory() as tmp, patch("run.request"), redirect_stdout(output), \
+                    patch("run.exercise", side_effect=RuntimeError(message)):
+                try:
+                    run(None, Path(tmp), None, "healthy", True, metrics=metrics)
+                except RuntimeError as error:
+                    self.assertEqual(str(error), "experiment failed")
+                    self.assertNotIn(message, traceback.format_exc())
+                else:
+                    self.fail("accepted an exception as a short scan")
+            self.assertNotIn(message, output.getvalue())
+            self.assertEqual(metrics["withheld"], "experiment failure")
+            launch.return_value.stdin.write.assert_not_called()
+
     def test_only_one_complete_request(self):
         for data in (b"", b"PERFORM", b"PERFORM 1\n", b"PERFORM\nPERFORM\n", b"PERFORM\n"):
             read, write = os.pipe()

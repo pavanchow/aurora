@@ -95,6 +95,27 @@ pub fn run_source_limited(
     stack_limit: usize,
     output_limit: usize,
 ) -> Result<RunResult, String> {
+    run_source_metered(
+        src,
+        step_limit,
+        depth_limit,
+        byte_limit,
+        stack_limit,
+        output_limit,
+        &mut 0,
+    )
+}
+
+pub(crate) fn run_source_metered(
+    src: &str,
+    step_limit: u64,
+    depth_limit: usize,
+    byte_limit: usize,
+    stack_limit: usize,
+    output_limit: usize,
+    executed: &mut u64,
+) -> Result<RunResult, String> {
+    *executed = 0;
     let program = compile_source(src)?;
     let mut machine = vm::Vm::new();
     machine.set_step_limit(step_limit);
@@ -108,9 +129,10 @@ pub fn run_source_limited(
     if output_limit != NO_LIMIT {
         machine.set_output_limit(output_limit);
     }
-    let value = machine.interpret(&program)?;
+    let value = machine.interpret(&program);
+    *executed = machine.steps();
     Ok(RunResult {
-        value: machine.to_outcome(value),
+        value: machine.to_outcome(value?),
         output: machine.take_output(),
     })
 }

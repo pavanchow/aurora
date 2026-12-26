@@ -23,6 +23,7 @@ const STACK_SIZE: usize = 64 * 1024;
 #[allow(dead_code)]
 struct Stack([u8; STACK_SIZE]);
 
+#[export_name = "TASK_STACKS"]
 static mut STACKS: [Stack; TOTAL] = [const { Stack([0; STACK_SIZE]) }; TOTAL];
 
 #[derive(Clone, Copy)]
@@ -163,31 +164,60 @@ pub fn spawn_user_with_caps(
     arg2: usize,
     caps: u32,
 ) -> Option<usize> {
-    if cpu_id() != 0 || aspace_id >= aspace::MAX_ASPACES {
+    let mut x = [0; 31];
+    x[..3].copy_from_slice(&[arg0 as u64, arg1 as u64, arg2 as u64]);
+    install_user(
+        aspace_id,
+        caps,
+        TrapFrame {
+            x,
+            elr: entry as u64,
+            spsr: 0,
+            sp_el0: stack_top as u64,
+            tpidr_el0: 0,
+            padding: 0,
+        },
+    )
+}
+
+pub fn resumable(frame: &TrapFrame) -> bool {
+    let pc = frame.elr as usize;
+    let sp = frame.sp_el0 as usize;
+    (aspace::code_va()..aspace::data_va()).contains(&pc)
+        && pc & 3 == 0
+        && (aspace::stack_page_va()..=aspace::stack_top_va()).contains(&sp)
+        && sp & 15 == 0
+}
+
+pub fn resume_user(aspace_id: usize, mut frame: TrapFrame, caps: u32) -> Option<usize> {
+    if !resumable(&frame) {
+        return None;
+    }
+    // Reconstruct EL0t with interrupts unmasked. Only condition flags cross CPUs.
+    frame.spsr &= 0xf000_0000;
+    install_user(aspace_id, caps, frame)
+}
+
+fn install_user(aspace_id: usize, caps: u32, frame: TrapFrame) -> Option<usize> {
+    if cpu_id() != 0 && !crate::smp::users::active() {
         return None;
     }
     crate::exceptions::without_irqs(|| {
         let mut s = local().lock();
         let id = s.rq.add()?;
+        if !aspace::bind(aspace_id) {
+            s.rq.exit(id);
+            assert!(s.rq.reclaim(id));
+            return None;
+        }
         clear_task_stack(id);
         let top = unsafe { (ptr::addr_of!(STACKS[task_id(cpu_id(), id)]) as usize) + STACK_SIZE };
-        let sp = unsafe { build_initial_frame(top, entry, arg0 as u64) };
-        let f = sp as *mut TrapFrame;
-        unsafe {
-            // EL0t with DAIF unmasked: the timer can preempt user code.
-            (*f).spsr = 0;
-            (*f).sp_el0 = stack_top as u64;
-            (*f).x[0] = arg0 as u64;
-            (*f).x[1] = arg1 as u64;
-            (*f).x[2] = arg2 as u64;
-            // User code is expected to issue SYS_EXIT; returning to a null x30
-            // faults cleanly into the EL0 fault path instead of re-entering EL1.
-            (*f).x[30] = 0;
-        }
+        let sp = (top - TRAP_FRAME_BYTES) & !0xF;
+        unsafe { ptr::write(sp as *mut TrapFrame, frame) };
         s.tcb[id].sp = sp;
         s.tcb[id].aspace = aspace_id;
         s.tcb[id].caps = caps;
-        Some(id)
+        Some(task_id(cpu_id(), id))
     })
 }
 
@@ -201,6 +231,8 @@ unsafe fn build_initial_frame(stack_top: usize, entry: usize, arg: u64) -> usize
             elr: entry as u64,
             spsr: TASK_SPSR,
             sp_el0: 0,
+            tpidr_el0: 0,
+            padding: 0,
         },
     );
     (*f).x[0] = arg;
@@ -245,7 +277,7 @@ pub fn exit_current(current_sp: usize) -> (usize, usize) {
     let cur_aspace = s.tcb[cur].aspace;
     if next != cur {
         if cur_aspace < aspace::MAX_ASPACES {
-            aspace::destroy(cur_aspace);
+            assert!(aspace::reclaim(cur_aspace));
         }
         if cur != 0 {
             s.rq.reclaim(cur);
@@ -320,7 +352,7 @@ pub fn kill_task(id: usize) -> bool {
         let space = s.tcb[id].aspace;
         s.tcb[id] = EMPTY_TCB;
         if space < aspace::MAX_ASPACES {
-            aspace::destroy(space);
+            assert!(aspace::reclaim(space));
         }
         clear_task_stack(id);
         if cpu_id() == 0 {
@@ -339,10 +371,13 @@ pub fn reset_after_wipe() {
         let mut s = local().lock();
         assert_eq!(cpu_id(), 0);
         for other in &SCHED[1..] {
-            // The permanent stop barrier excludes all other owners.
+            // Peers cannot wake until session start publishes the new idle queues.
             let parked = unsafe { other.force_access() };
             parked.rq = RunQueue::new();
             parked.tcb = [EMPTY_TCB; MAX_TASKS];
+            let idle = parked.rq.add().expect("peer idle");
+            parked.rq.set_running(idle);
+            parked.tcb[idle].caps = u32::MAX;
         }
         assert_eq!(s.rq.current(), 0, "normal wipe must run on the boot task");
         s.rq = RunQueue::new();

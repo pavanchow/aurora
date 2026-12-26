@@ -13,6 +13,7 @@ import time
 
 from observer import SIZE, Observer, frame_range, require
 from peer import Peer
+from timing import record_elapsed
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -125,7 +126,7 @@ def wait_exit(guest, metrics):
         pid, status, usage = os.wait4(guest.pid, os.WNOHANG)
         if pid:
             guest.returncode = os.waitstatus_to_exitcode(status)
-            metrics["peak_rss_bytes"] = usage.ru_maxrss  # Darwin
+            metrics["peak_rss_bytes"] = usage.ru_maxrss * (1024 if sys.platform == "linux" else 1)
             metrics["exit"] = guest.returncode
             require(guest.returncode == 0, "T3 failed")
             return
@@ -139,15 +140,15 @@ def exercise(kernel, directory, frames, case, record, fail_observation, initrd, 
     with ExitStack() as stack:
         peer = Peer(directory, token, case)
         stack.callback(peer.close)
-        started = time.monotonic()
+        started = time.monotonic_ns()
         guest, control, monitor = launch(kernel, stack, record, initrd)
         observer = Observer(monitor, directory, frames)
         stack.callback(observer.reader.close)
         def scan(phase, size=SIZE):
-            start = time.monotonic()
+            start = time.monotonic_ns()
             seen, pool, counts = observer.scan(canary, token, peer.marker, size)
             metrics[phase] = counts
-            metrics[phase + "_ms"] = round(1000 * (time.monotonic() - start), 2)
+            record_elapsed(metrics, phase, start)
             metrics[phase + "_bytes"] = seen
             return seen, pool, counts
 
@@ -155,7 +156,7 @@ def exercise(kernel, directory, frames, case, record, fail_observation, initrd, 
                      b"Authorization: Bearer ", b"AH01", token.hex().encode(), canary.hex().encode())
         uart = Uart(guest, forbidden)
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
-        metrics["startup_ms"] = round(1000 * (time.monotonic() - started), 2)
+        record_elapsed(metrics, "startup", started)
         size, _, initial = scan("T0")
         require(size == SIZE and not any(initial), "T0 failed")
         record.append("T0=absent")
@@ -163,19 +164,19 @@ def exercise(kernel, directory, frames, case, record, fail_observation, initrd, 
         control.sendall(packet)
         require(uart.event() == b"SEALED", "seal failed")
         control.close()
-        started = time.monotonic()
+        started = time.monotonic_ns()
         if case == "repeated":
             require(uart.perform() == b"HEALTHY", "initial use failed")
         result = uart.perform()
-        metrics["operation_ms"] = round(1000 * (time.monotonic() - started), 2)
+        record_elapsed(metrics, "operation", started)
         metrics["decision"] = result.decode()
         before, pool, active = scan("T1")
         metrics["aligned"] = pool
         record.append(f"T1=frame:{pool},reply:{active[2]}")
-        started = time.monotonic()
+        started = time.monotonic_ns()
         guest.stdin.write(b"W")
         require(uart.event() == b"SCRUBBED", "no scrub report")
-        metrics["cleanup_ms"] = round(1000 * (time.monotonic() - started), 2)
+        record_elapsed(metrics, "cleanup", started)
         after, _, residual = scan("T2", SIZE - 4096 if fail_observation else SIZE)
         record.append(f"T2=bytes:{after},matches:{sum(residual)}")
         guest.stdin.write(b"X")
@@ -192,16 +193,19 @@ def exercise(kernel, directory, frames, case, record, fail_observation, initrd, 
     require(before == SIZE and pool == 1 and active[0] >= 1, "missing frame control")
     require(bool(active[2]) == bool(expected_calls), "response control")
     require(not any(residual), "memory evidence")
-    require(after == SIZE, "incomplete T2")
+    require(after == SIZE - (4096 if fail_observation else 0), "unexpected T2 length")
+    if fail_observation:
+        return None
     return result
 
 
 def run(kernel, directory, frames, case, fail_observation=False, *, initrd=None, metrics=None):
     metrics = {} if metrics is None else metrics
-    start = time.monotonic()
+    start = time.monotonic_ns()
     record = []
     proc = planner()
     try:
+        failed = False
         try:
             request(proc)
             with tempfile.TemporaryDirectory(dir=directory) as tmp:
@@ -209,13 +213,16 @@ def run(kernel, directory, frames, case, fail_observation=False, *, initrd=None,
                 for name in ("chain.crt", "leaf.key"):
                     (d / name).symlink_to(directory / name)
                 answer = exercise(kernel, d, frames, case, record, fail_observation, initrd, metrics)
-        except Exception as error:
+        except Exception:
+            answer = None
+            failed = True
+        if answer is None:
             proc.stdin.close()
-            reason = str(error) if type(error) is RuntimeError else type(error).__name__
+            reason = "incomplete T2" if fail_observation and not failed else "experiment failure"
             print(case, *record, "WITHHELD", reason, flush=True)
             require(proc.wait(timeout=5) == 10, "planner did not observe EOF")
             metrics.update(withheld=reason, eof=True)
-            require(fail_observation and reason == "incomplete T2", "experiment failed")
+            require(fail_observation and not failed, "experiment failed")
             return
         require(not fail_observation, "missing failure")
         proc.stdin.write(answer + b"\n")
@@ -224,7 +231,7 @@ def run(kernel, directory, frames, case, fail_observation=False, *, initrd=None,
         metrics["released"] = answer.decode()
         print(case, *record, "released=" + answer.decode(), flush=True)
     finally:
-        metrics["total_ms"] = round(1000 * (time.monotonic() - start), 2)
+        record_elapsed(metrics, "total", start)
         terminate(proc)
 
 

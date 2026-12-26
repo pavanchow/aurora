@@ -8,6 +8,8 @@
 //! is the orchestration layer, the cryptographic and storage correctness lives
 //! in `crypto` and `vault` (both host-tested), and the scrub itself in `wipe`.
 
+use core::sync::atomic::{AtomicBool, Ordering};
+
 use crate::broker::Broker;
 use crate::netcap::NetGrants;
 use crate::runqueue::MAX_TASKS;
@@ -130,6 +132,13 @@ fn vault_region() -> &'static mut [u8] {
     unsafe { mem::vault_region_slice() }
 }
 
+// Peers must never acquire SESSION with IRQs masked while CPU 0 initiates a wipe.
+static TIME_GRANTED: AtomicBool = AtomicBool::new(false);
+
+pub fn time_granted() -> bool {
+    TIME_GRANTED.load(Ordering::Acquire)
+}
+
 /// Start a new agent session: fresh key, empty encrypted vault, default caps.
 pub fn start() -> u64 {
     // A fresh session is also an end-of-session boundary. Replacing an active
@@ -142,6 +151,7 @@ pub fn start() -> u64 {
         );
     }
 
+    crate::smp::resume_session();
     let mut key = entropy::session_key();
     {
         // Drop any prior vault (releasing its &'static mut to the region) BEFORE
@@ -157,6 +167,7 @@ pub fn start() -> u64 {
     s.id += 1;
     s.active = true;
     s.caps = DEFAULT_CAPS;
+    TIME_GRANTED.store(s.caps & CAP_TIME != 0, Ordering::Release);
     for mail in s.mails.iter_mut() {
         mail.clear();
     }
@@ -229,7 +240,7 @@ pub fn copy_authorized_secret(
     g.as_ref()?.get(key, out).map(|n| (n, limit))
 }
 
-fn has_cap(cap: u32) -> bool {
+pub(crate) fn has_cap(cap: u32) -> bool {
     let s = SESSION.lock();
     s.active && (s.caps & cap != 0)
 }
@@ -246,6 +257,7 @@ pub fn request_capability(cap: u32) -> bool {
         return false;
     }
     s.caps |= cap;
+    TIME_GRANTED.store(s.caps & CAP_TIME != 0, Ordering::Release);
     println!(
         "[cap] granted {:#07b}, session caps now {:#07b}",
         cap, s.caps
@@ -261,6 +273,7 @@ pub fn revoke_capability(cap: u32) -> bool {
         return false;
     }
     s.caps &= !cap;
+    TIME_GRANTED.store(s.caps & CAP_TIME != 0, Ordering::Release);
     if cap & CAP_NET != 0 {
         // "cap revoke net" means both the broad capability and every scoped
         // host grant. Also drop secret-use grants so regranting net cannot
@@ -624,6 +637,7 @@ pub fn teardown() {
     let mut s = SESSION.lock();
     s.active = false;
     s.caps = 0;
+    TIME_GRANTED.store(false, Ordering::Release);
     for mail in s.mails.iter_mut() {
         mail.clear();
     }
@@ -645,6 +659,7 @@ pub unsafe fn wipe_state_forced() {
     s.active = false;
     s.id = 0;
     s.caps = 0;
+    TIME_GRANTED.store(false, Ordering::Release);
     for mail in s.mails.iter_mut() {
         mail.clear();
     }

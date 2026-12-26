@@ -1266,14 +1266,14 @@ mod tests {
         assert!(seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).is_none());
         assert_eq!(wk.seq, u64::MAX, "rejected seal must not advance the sequence");
         let mut wk = TrafficKeys::from_secret(&secret, TLS_AES_128_GCM_SHA256);
-        let mut at_limit = [0u8; 1 << 14];
+        let at_limit = [0u8; 1 << 14];
         let mut big_rec = [0u8; 5 + MAX_CIPHERTEXT_LEN];
         let at_n = seal_record(&mut wk, CT_APPLICATION_DATA, &at_limit, &mut big_rec)
             .expect("exactly TLSPlaintext limit is allowed");
         let mut rk_limit = TrafficKeys::from_secret(&secret, TLS_AES_128_GCM_SHA256);
         let (ct, plen) = open_record(&mut rk_limit, &mut big_rec[..at_n]).unwrap();
         assert_eq!((ct, plen), (CT_APPLICATION_DATA, 1 << 14), "limit-sized record still opens");
-        let mut over_limit = [0u8; (1 << 14) + 1];
+        let over_limit = [0u8; (1 << 14) + 1];
         assert!(seal_record(&mut wk, CT_APPLICATION_DATA, &over_limit, &mut big_rec).is_none(), "one byte over TLSPlaintext limit");
         let mut over_cipher = [0u8; 5 + MAX_CIPHERTEXT_LEN + 1];
         over_cipher[0] = CT_APPLICATION_DATA;
@@ -1358,7 +1358,7 @@ mod tests {
         let verify = client_hello_extension(&out[..n], 13).unwrap();
         assert_eq!(&verify[..2], &8u16.to_be_bytes());
         let verify_algs: std::vec::Vec<u16> = verify[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         assert!(verify_algs.contains(&SIG_RSA_PSS_RSAE_SHA256));
@@ -1366,7 +1366,7 @@ mod tests {
         let cert = client_hello_extension(&out[..n], 50).unwrap();
         assert_eq!(&cert[..2], &8u16.to_be_bytes());
         let cert_algs: std::vec::Vec<u16> = cert[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         assert_eq!(cert_algs, CERT_SIG_ALGS);

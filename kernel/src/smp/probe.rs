@@ -47,9 +47,7 @@ pub(super) fn idle() -> ! {
         unsafe { core::arch::asm!("wfe", options(nostack)) };
     }
     participate();
-    loop {
-        unsafe { core::arch::asm!("wfi", options(nostack)) };
-    }
+    super::users::idle()
 }
 
 pub(super) fn run(mask: u32) {

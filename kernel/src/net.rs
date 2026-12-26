@@ -1,7 +1,7 @@
 //! A from-scratch virtio-net driver and a minimal network stack: Ethernet, ARP,
 //! IPv4, ICMP, and now the transport and resolver layers an agent needs to pull
 //! real bytes off the internet into the amnesic session: UDP, a DNS resolver, a
-//! one-shot TCP client, and an HTTP/1.1 client behind the `fetch` command.
+//! bounded TCP client, and an HTTP/1.1 client behind the `fetch` command.
 //!
 //! The device is a modern (version 2) virtio-mmio virtio-net NIC on the QEMU
 //! `virt` machine, attached with `-netdev user,... -device virtio-net-device`.
@@ -20,8 +20,7 @@
 //!
 //! Zero external crates. Polling only (no NIC IRQ). Cache maintenance is elided
 //! because QEMU TCG has no cache between the CPU and the emulated DMA; barriers
-//! order the ring updates. Limits: one TCP connection at a time, HTTP/1.1 only,
-//! and no congestion control.
+//! order the ring updates. Limits: two HTTP streams or one TLS stream, HTTP/1.1 only.
 
 use core::ptr::{addr_of, addr_of_mut};
 use core::sync::atomic::{compiler_fence, Ordering};
@@ -38,6 +37,8 @@ use crate::{
 };
 
 mod http;
+#[cfg(feature = "raspi4-genet")]
+pub(crate) mod genet;
 #[cfg(feature = "health-experiment")]
 pub(crate) mod health;
 
@@ -218,9 +219,10 @@ struct NetScratch {
     rxq: Queue,
     txq: Queue,
     rx_bufs: [Buf; QSIZE],
-    tx_buf: Buf,
+    tx_bufs: [Buf; QSIZE],
     rx_scratch: [u8; RX_SCRATCH],
     body: [u8; BODY_MAX],
+    second_body: [u8; BODY_MAX],
     tls: TlsScratch,
 }
 
@@ -236,7 +238,7 @@ struct NetState {
     up: bool,
     rx_used_seen: u16,
     tx_used_seen: u16,
-    tx_avail: u16,
+    tx_busy: u8,
 }
 
 static mut NET: NetState = NetState {
@@ -245,7 +247,7 @@ static mut NET: NetState = NetState {
     up: false,
     rx_used_seen: 0,
     tx_used_seen: 0,
-    tx_avail: 0,
+    tx_busy: 0,
 };
 
 // Static network identity on QEMU user-net (SLIRP).
@@ -272,6 +274,10 @@ fn wr(base: usize, off: usize, val: u32) {
 
 /// Scan the virtio-mmio slots for a virtio-net device.
 fn find_device() -> Option<usize> {
+    // The virt MMIO slots fall in ordinary RAM on BCM2711.
+    if cfg!(feature = "raspi4") {
+        return None;
+    }
     for slot in 0..MMIO_SLOTS {
         let base = MMIO_BASE + slot * MMIO_STRIDE;
         if rd(base, R_MAGIC) == MAGIC && rd(base, R_DEVICE_ID) == DEV_NET {
@@ -349,8 +355,9 @@ pub fn init() -> bool {
     println!("[net] virtio-net at {:#x} (mmio version {})", base, version);
 
     // Reset and start the handshake.
-    wr(base, R_STATUS, 0);
-    mb();
+    if !reset_device(base) {
+        return false;
+    }
     wr(base, R_STATUS, S_ACK);
     wr(base, R_STATUS, S_ACK | S_DRIVER);
 
@@ -389,6 +396,7 @@ pub fn init() -> bool {
         return false;
     }
 
+    unsafe { NET.base = base };
     let (rxq_ptr, txq_ptr) = unsafe { (addr_of_mut!((*nb()).rxq), addr_of_mut!((*nb()).txq)) };
     if !setup_queue(base, 0, rxq_ptr) || !setup_queue(base, 1, txq_ptr) {
         println!("[net] virtqueue setup failed");
@@ -411,12 +419,11 @@ pub fn init() -> bool {
     mb();
 
     unsafe {
-        NET.base = base;
         NET.mac = mac;
         NET.up = true;
         NET.rx_used_seen = 0;
         NET.tx_used_seen = 0;
-        NET.tx_avail = 0;
+        NET.tx_busy = 0;
     }
 
     // Post all receive buffers.
@@ -431,28 +438,48 @@ pub fn init() -> bool {
     true
 }
 
-/// Reset the driver's "up" flag. Called by `wipe`, which zeroes the netbuf region
-/// (including the DMA rings), so the next network use re-initializes the device
-/// from scratch instead of trusting stale, now-zeroed rings.
-pub fn on_wipe() {
+fn reset_device(base: usize) -> bool {
+    crate::virtio_reset::reset(|| wr(base, R_STATUS, 0), mb, || rd(base, R_STATUS))
+}
+
+pub fn on_wipe() -> bool {
     let base = unsafe { NET.base };
+    let stopped = base == 0 || reset_device(base);
     unsafe {
         NET.up = false;
-        NET.base = 0;
-        // Reset the device before its descriptor rings / buffers are scrubbed so
-        // it cannot continue DMA writes into memory that is about to be wiped.
-        if base != 0 {
-            core::ptr::write_volatile((base + R_STATUS) as *mut u32, 0);
+        if stopped {
+            NET.base = 0;
         }
     }
+    stopped
 }
 
 /// Transmit one Ethernet frame (already including dst/src MAC + ethertype).
-fn send_frame(frame: &[u8]) {
+fn send_frame(frame: &[u8]) -> bool {
     let base = unsafe { NET.base };
     unsafe {
         let tx = addr_of_mut!((*nb()).txq);
-        let buf = addr_of_mut!((*nb()).tx_buf.0) as *mut u8;
+        // A buffer remains device-owned until its descriptor appears on the used ring.
+        let used = core::ptr::read_volatile(addr_of!((*tx).used.idx));
+        mb();
+        if used.wrapping_sub(NET.tx_used_seen) as usize > QSIZE {
+            return false;
+        }
+        while NET.tx_used_seen != used {
+            let slot = NET.tx_used_seen as usize % QSIZE;
+            let id = core::ptr::read_volatile(addr_of!((*tx).used.ring[slot].id)) as usize;
+            if id >= QSIZE || NET.tx_busy & (1 << id) == 0 {
+                return false;
+            }
+            NET.tx_busy &= !(1 << id);
+            NET.tx_used_seen = NET.tx_used_seen.wrapping_add(1);
+        }
+        let id = NET.tx_busy.trailing_ones() as usize;
+        if id >= QSIZE || frame.len() > BUF_SIZE - NET_HDR_LEN {
+            return false;
+        }
+        NET.tx_busy |= 1 << id;
+        let buf = addr_of_mut!((*nb()).tx_bufs[id].0) as *mut u8;
         // 12-byte virtio-net header of zeros, then the frame.
         for i in 0..NET_HDR_LEN {
             core::ptr::write_volatile(buf.add(i), 0);
@@ -460,7 +487,7 @@ fn send_frame(frame: &[u8]) {
         for (i, &b) in frame.iter().enumerate() {
             core::ptr::write_volatile(buf.add(NET_HDR_LEN + i), b);
         }
-        (*tx).desc[0] = VqDesc {
+        (*tx).desc[id] = VqDesc {
             addr: buf as u64,
             len: (NET_HDR_LEN + frame.len()) as u32,
             flags: 0,
@@ -468,42 +495,51 @@ fn send_frame(frame: &[u8]) {
         };
         let idx = core::ptr::read_volatile(addr_of!((*tx).avail.idx));
         let slot = (idx as usize) % QSIZE;
-        core::ptr::write_volatile(addr_of_mut!((*tx).avail.ring[slot]), 0u16);
+        core::ptr::write_volatile(addr_of_mut!((*tx).avail.ring[slot]), id as u16);
         mb();
         core::ptr::write_volatile(addr_of_mut!((*tx).avail.idx), idx.wrapping_add(1));
         mb();
     }
     wr(base, R_QUEUE_NOTIFY, 1);
+    true
 }
 
 /// Poll for one received frame into `out`, returning the frame length (excluding
 /// the virtio-net header) or None after a bounded spin.
 fn recv_frame(out: &mut [u8]) -> Option<usize> {
-    let base = unsafe { NET.base };
     for _ in 0..20_000_000u64 {
-        unsafe {
-            let rx = addr_of_mut!((*nb()).rxq);
-            let used_idx = core::ptr::read_volatile(addr_of!((*rx).used.idx));
-            let seen = NET.rx_used_seen;
-            if used_idx != seen {
-                let slot = (seen as usize) % QSIZE;
-                let elem = core::ptr::read_volatile(addr_of!((*rx).used.ring[slot]));
-                let id = elem.id as usize % QSIZE;
-                let total = elem.len as usize;
-                let frame_len = total.saturating_sub(NET_HDR_LEN);
-                let src = addr_of!((*nb()).rx_bufs[id].0) as *const u8;
-                let n =
-                    core::cmp::min(frame_len, out.len()).min(BUF_SIZE.saturating_sub(NET_HDR_LEN));
-                for (i, o) in out.iter_mut().take(n).enumerate() {
-                    *o = core::ptr::read_volatile(src.add(NET_HDR_LEN + i));
-                }
-                NET.rx_used_seen = seen.wrapping_add(1);
-                // Re-post this buffer.
-                rx_post(base, id);
-                return Some(n);
-            }
+        if let Some(n) = recv_frame_now(out) {
+            return Some(n);
         }
         core::hint::spin_loop();
+    }
+    None
+}
+
+fn recv_frame_now(out: &mut [u8]) -> Option<usize> {
+    let base = unsafe { NET.base };
+    unsafe {
+        let rx = addr_of_mut!((*nb()).rxq);
+        let used_idx = core::ptr::read_volatile(addr_of!((*rx).used.idx));
+        let seen = NET.rx_used_seen;
+        if used_idx != seen {
+            mb();
+            let slot = (seen as usize) % QSIZE;
+            let elem = core::ptr::read_volatile(addr_of!((*rx).used.ring[slot]));
+            let id = elem.id as usize % QSIZE;
+            let total = elem.len as usize;
+            let frame_len = total.saturating_sub(NET_HDR_LEN);
+            let src = addr_of!((*nb()).rx_bufs[id].0) as *const u8;
+            let n =
+                core::cmp::min(frame_len, out.len()).min(BUF_SIZE.saturating_sub(NET_HDR_LEN));
+            for (i, o) in out.iter_mut().take(n).enumerate() {
+                *o = core::ptr::read_volatile(src.add(NET_HDR_LEN + i));
+            }
+            NET.rx_used_seen = seen.wrapping_add(1);
+            // Re-post this buffer.
+            rx_post(base, id);
+            return Some(n);
+        }
     }
     None
 }
@@ -648,8 +684,7 @@ fn send_ipv4(dst_mac: [u8; 6], dst_ip: [u8; 4], protocol: u8, payload: &[u8]) ->
     let c = ip_checksum(&f[14..34]);
     f[24..26].copy_from_slice(&c.to_be_bytes());
     f[34..34 + payload.len()].copy_from_slice(payload);
-    send_frame(&f[..frame_len]);
-    true
+    send_frame(&f[..frame_len])
 }
 
 /// Send an ICMP echo request carrying `token` to the gateway and wait for the
@@ -828,7 +863,12 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
     }
 }
 
-// --- TCP one-shot client -----------------------------------------------------
+// --- TCP client -----------------------------------------------------
+
+mod pair;
+mod tcp;
+use proto::transport::{Receiver, Sender};
+use tcp::Input;
 
 /// State for one active outbound TCP connection.
 struct Tcp {
@@ -836,17 +876,17 @@ struct Tcp {
     dst_mac: [u8; 6],
     dst_port: u16,
     src_port: u16,
-    snd_nxt: u32,
-    rcv_nxt: u32,
+    tx: Sender,
+    rx: Receiver,
+    input: Input,
 }
 
-const TCP_WINDOW: u16 = 32768;
 const MAX_FRAMES_PER_POLL: usize = 24;
 
-fn tcp_send(t: &Tcp, flags: u8, payload: &[u8]) -> bool {
+fn tcp_send(t: &Tcp, seq: u32, flags: u8, payload: &[u8]) -> bool {
     let mut seg = [0u8; 20 + 1460];
     let len = match proto::build_tcp(
-        OUR_IP, t.dst_ip, t.src_port, t.dst_port, t.snd_nxt, t.rcv_nxt, flags, TCP_WINDOW, payload,
+        OUR_IP, t.dst_ip, t.src_port, t.dst_port, seq, t.rx.next_seq(), flags, t.rx.window(), payload,
         &mut seg,
     ) {
         Some(l) => l,
@@ -856,12 +896,12 @@ fn tcp_send(t: &Tcp, flags: u8, payload: &[u8]) -> bool {
 }
 
 /// Poll for the next TCP segment of this connection. Copies its payload into
-/// `out` and returns `(seq, ack, flags, payload_len)`, or None on timeout.
+/// `out` and returns its parsed header, or None on timeout.
 fn tcp_poll(
     t: &Tcp,
     out: &mut [u8],
     budget: &mut proto::RecvBudget,
-) -> Option<(u32, u32, u8, usize)> {
+) -> Option<proto::TcpSeg> {
     for _ in 0..MAX_FRAMES_PER_POLL {
         // The absolute per-operation deadline is checked here, at the single
         // point every receive path funnels through, so no amount of dribbled or
@@ -873,45 +913,17 @@ fn tcp_poll(
         let n = recv_frame(rx)?;
         // Charge every received frame, including ones later rejected by the
         // filters below, so unrelated traffic cannot defeat the byte cap.
-        budget.charge(n);
-        if n < 34 || u16::from_be_bytes([rx[12], rx[13]]) != ET_IPV4 {
-            continue;
+        if !budget.charge(n) {
+            return None;
         }
-        if rx[23] != proto::IP_PROTO_TCP || rx[26..30] != t.dst_ip {
+        let Some((ip, seg, payload)) = tcp::parse_frame(&rx[..n]) else {
             continue;
-        }
-        let ihl = ((rx[14] & 0x0f) as usize) * 4;
-        let ip_total = u16::from_be_bytes([rx[16], rx[17]]) as usize;
-        let seg_off = 14 + ihl;
-        let seg_end = 14 + ip_total;
-        if ihl < 20 || seg_end > n || seg_off + 20 > seg_end {
-            continue;
-        }
-        if rx[30..34] != OUR_IP || proto::ipv4_checksum(&rx[14..seg_off]) != 0 {
-            continue;
-        }
-        let src_ip = [rx[26], rx[27], rx[28], rx[29]];
-        let dst_ip = [rx[30], rx[31], rx[32], rx[33]];
-        if proto::transport_checksum(src_ip, dst_ip, proto::IP_PROTO_TCP, &rx[seg_off..seg_end])
-            != 0
-        {
-            continue;
-        }
-        let seg = match proto::parse_tcp(&rx[seg_off..seg_end]) {
-            Some(s) => s,
-            None => continue,
         };
-        if seg.src_port != t.dst_port || seg.dst_port != t.src_port {
+        if !t.matches(ip, &seg) || payload.len() > out.len() {
             continue;
         }
-        // An RST is only credible when its sequence number is exactly next.
-        if seg.flags & proto::TCP_RST != 0 && seg.seq != t.rcv_nxt {
-            continue;
-        }
-        let dlen = core::cmp::min(seg.data_len, out.len());
-        let dstart = seg_off + seg.data_off;
-        out[..dlen].copy_from_slice(&rx[dstart..dstart + dlen]);
-        return Some((seg.seq, seg.ack, seg.flags, dlen));
+        out[..payload.len()].copy_from_slice(payload);
+        return Some(seg);
     }
     None
 }
@@ -922,6 +934,7 @@ fn tcp_connect(
     dst_ip: [u8; 4],
     dst_mac: [u8; 6],
     dst_port: u16,
+    input: Input,
     budget: &mut proto::RecvBudget,
 ) -> Option<Tcp> {
     let iss = rand32();
@@ -931,24 +944,21 @@ fn tcp_connect(
         dst_mac,
         dst_port,
         src_port,
-        snd_nxt: iss,
-        rcv_nxt: 0,
+        tx: Sender::new(iss, 0, cntfrq()),
+        rx: Receiver::new(0, input.capacity()),
+        input,
     };
     let mut scratch = [0u8; 64];
     for _ in 0..6 {
-        // SYN carries one sequence number.
-        t.snd_nxt = iss;
-        tcp_send(&t, proto::TCP_SYN, &[]);
-        if let Some((seq, ack, flags, _)) = tcp_poll(&t, &mut scratch, budget) {
-            if flags & proto::TCP_RST != 0 {
+        if budget.over_budget(cntpct()) {
+            return None;
+        }
+        tcp_send(&t, iss, proto::TCP_SYN, &[]);
+        if let Some(seg) = tcp_poll(&t, &mut scratch, budget) {
+            if seg.flags & proto::TCP_RST != 0 {
                 return None;
             }
-            if flags & (proto::TCP_SYN | proto::TCP_ACK) == (proto::TCP_SYN | proto::TCP_ACK)
-                && ack == iss.wrapping_add(1)
-            {
-                t.rcv_nxt = seq.wrapping_add(1);
-                t.snd_nxt = iss.wrapping_add(1);
-                tcp_send(&t, proto::TCP_ACK, &[]);
+            if t.establish(&seg) {
                 return Some(t);
             }
         }
@@ -956,21 +966,20 @@ fn tcp_connect(
     None
 }
 
-/// Send the FIN teardown and briefly acknowledge the peer's FIN.
 fn tcp_close(t: &mut Tcp, budget: &mut proto::RecvBudget) {
-    tcp_send(t, proto::TCP_FIN | proto::TCP_ACK, &[]);
-    t.snd_nxt = t.snd_nxt.wrapping_add(1);
+    let seq = t.tx.next_seq();
+    tcp_send(t, seq, proto::TCP_FIN | proto::TCP_ACK, &[]);
     let mut scratch = [0u8; 64];
     for _ in 0..4 {
-        match tcp_poll(t, &mut scratch, budget) {
-            Some((seq, _ack, flags, dlen)) => {
-                if flags & proto::TCP_FIN != 0 {
-                    t.rcv_nxt = seq.wrapping_add(dlen as u32).wrapping_add(1);
-                    tcp_send(t, proto::TCP_ACK, &[]);
-                    break;
-                }
-            }
-            None => break,
+        if t.rx.closed() || budget.over_budget(cntpct()) {
+            break;
+        }
+        let Some(seg) = tcp_poll(t, &mut scratch, budget) else {
+            break;
+        };
+        if seg.flags & proto::TCP_FIN != 0 && seg.data_len == 0 {
+            t.rx.accept(seg.seq, 0, true);
+            tcp_send(t, seq.wrapping_add(1), proto::TCP_ACK, &[]);
         }
     }
 }
@@ -1005,7 +1014,7 @@ fn http_request(
 ) -> Option<(u16, usize, usize)> {
     // One absolute budget covers the whole operation: connect, receive, close.
     let mut budget = new_recv_budget();
-    let mut t = tcp_connect(dst_ip, dst_mac, port, &mut budget)?;
+    let mut t = tcp_connect(dst_ip, dst_mac, port, Input::Http, &mut budget)?;
 
     // Build the request. HTTP/1.1 with an explicit close: the server writes the
     // whole body then FINs, which is our clean end-of-body signal.
@@ -1036,71 +1045,23 @@ fn http_request(
         return None;
     }
     let reqlen = w.len();
-    tcp_send(&t, proto::TCP_PSH | proto::TCP_ACK, &req[..reqlen]);
-    t.snd_nxt = t.snd_nxt.wrapping_add(reqlen as u32);
+    let sent = t.write(&req[..reqlen], &mut budget);
     zeroize::bytes(&mut req);
+    sent?;
 
-    let mut total = 0usize;
     let mut idle = 0;
-    let mut got_fin = false;
-    let mut seg = [0u8; 1600];
-    loop {
-        // Absolute deadline / byte cap: bytes arriving never reset it, so a slow
-        // dribble or a flood of out-of-order segments (parse_tcp does no sequence
-        // validation, so the loop would otherwise spin on them) is bounded.
+    while !t.rx.closed() && t.rx.window() > 0 && idle < 6 {
         if budget.over_budget(cntpct()) {
             println!("[net] receive deadline exceeded (connection too slow)");
             break;
         }
-        match tcp_poll(&t, &mut seg, &mut budget) {
-            Some((seq, _ack, flags, dlen)) => {
-                idle = 0;
-                if flags & proto::TCP_RST != 0 {
-                    break;
-                }
-                if dlen > 0 {
-                    // Only in-order data advances the body; an out-of-order
-                    // segment is acknowledged (to prompt retransmit) but dropped,
-                    // and the deadline above bounds any resulting spin.
-                    if seq == t.rcv_nxt {
-                        // In-order data: append to the body region, bounded.
-                        let room = BODY_MAX.saturating_sub(total);
-                        let take = core::cmp::min(dlen, room);
-                        unsafe {
-                            let dst = (*nb()).body.as_mut_ptr().add(total);
-                            core::ptr::copy_nonoverlapping(seg.as_ptr(), dst, take);
-                        }
-                        total += take;
-                        t.rcv_nxt = t.rcv_nxt.wrapping_add(dlen as u32);
-                    }
-                    // Acknowledge (cumulative) either way.
-                    tcp_send(&t, proto::TCP_ACK, &[]);
-                }
-                if flags & proto::TCP_FIN != 0 {
-                    // The FIN consumes one sequence number if it is in order.
-                    if seq.wrapping_add(dlen as u32) == t.rcv_nxt {
-                        t.rcv_nxt = t.rcv_nxt.wrapping_add(1);
-                    }
-                    tcp_send(&t, proto::TCP_ACK, &[]);
-                    got_fin = true;
-                    break;
-                }
-                if total >= BODY_MAX {
-                    break;
-                }
-            }
-            None => {
-                idle += 1;
-                if idle >= 6 {
-                    break;
-                }
-            }
+        let before = t.rx.buffered();
+        if t.receive(&mut budget).is_none() {
+            break;
         }
+        idle = if before == t.rx.buffered() { idle + 1 } else { 0 };
     }
-
-    // Send our FIN. If the peer already FINed we still send ours for a clean
-    // close; otherwise this initiates the teardown.
-    let _ = got_fin;
+    let total = t.rx.buffered();
     tcp_close(&mut t, &mut budget);
 
     http::finish_http_response(total, false)
@@ -1122,62 +1083,11 @@ fn nb_tls() -> *mut TlsScratch {
     unsafe { addr_of_mut!((*nb()).tls) }
 }
 
-/// Pull one TCP segment and append in-order payload to the TLS stream buffer.
-/// Returns `(made_progress, saw_fin)`.
-fn tls_tcp_fill(
-    t: &mut Tcp,
-    stream_len: &mut usize,
-    budget: &mut proto::RecvBudget,
-) -> (bool, bool) {
-    let mut seg = [0u8; 1600];
-    match tcp_poll(t, &mut seg, budget) {
-        Some((seq, _ack, flags, dlen)) => {
-            if flags & proto::TCP_RST != 0 {
-                return (false, true);
-            }
-            let mut progress = false;
-            if dlen > 0 {
-                let ts = unsafe { &mut *nb_tls() };
-                let room = TLS_STREAM_MAX.saturating_sub(*stream_len);
-                if seq == t.rcv_nxt && dlen <= room {
-                    ts.stream[*stream_len..*stream_len + dlen].copy_from_slice(&seg[..dlen]);
-                    *stream_len += dlen;
-                    t.rcv_nxt = t.rcv_nxt.wrapping_add(dlen as u32);
-                    progress = true;
-                }
-                // Acknowledge our current cumulative sequence either way; a drop
-                // (out of order or no room) is recovered by the peer retransmit.
-                tcp_send(t, proto::TCP_ACK, &[]);
-            }
-            let mut fin = false;
-            if flags & proto::TCP_FIN != 0 {
-                if seq.wrapping_add(dlen as u32) == t.rcv_nxt {
-                    t.rcv_nxt = t.rcv_nxt.wrapping_add(1);
-                }
-                tcp_send(t, proto::TCP_ACK, &[]);
-                fin = true;
-                progress = true;
-            }
-            (progress, fin)
-        }
-        None => (false, false),
-    }
-}
-
 /// Read exactly one TLS record into `nb().tls.rec`, consuming it from the stream
 /// buffer. Returns the record length, or None on close/timeout/oversize.
-fn tls_read_record(
-    t: &mut Tcp,
-    stream_len: &mut usize,
-    budget: &mut proto::RecvBudget,
-) -> Option<usize> {
+fn tls_read_record(t: &mut Tcp, budget: &mut proto::RecvBudget) -> Option<usize> {
     let mut idle = 0;
-    let mut fin = false;
     loop {
-        // Absolute per-operation deadline / byte cap. This is what defeats the
-        // slowloris: `tls_tcp_fill` reports progress on every in-order byte, so
-        // the idle counter below never trips while a peer dribbles a record body
-        // that never completes. The deadline does not reset when a byte arrives.
         if budget.over_budget(cntpct()) {
             if budget.bytes_exceeded() {
                 println!("[net] receive byte cap exceeded (connection flooding)");
@@ -1186,46 +1096,30 @@ fn tls_read_record(
             }
             return None;
         }
-        if *stream_len >= 5 {
+        let stream_len = t.rx.buffered();
+        if stream_len >= 5 {
             let ts = unsafe { &mut *nb_tls() };
             let len = ((ts.stream[3] as usize) << 8) | ts.stream[4] as usize;
             let total = 5 + len;
             if total > TLS_REC_MAX {
                 return None;
             }
-            if total <= *stream_len {
+            if total <= stream_len {
                 ts.rec[..total].copy_from_slice(&ts.stream[..total]);
-                ts.stream.copy_within(total..*stream_len, 0);
-                *stream_len -= total;
+                ts.stream.copy_within(total..stream_len, 0);
+                let window = t.rx.window();
+                t.rx.consume(total);
+                if t.rx.window() > window && !t.rx.closed() {
+                    t.ack();
+                }
                 return Some(total);
             }
         }
-        if fin {
+        if t.rx.closed() || idle >= 12 {
             return None;
         }
-        let (prog, f) = tls_tcp_fill(t, stream_len, budget);
-        if f {
-            fin = true;
-        }
-        if prog {
-            idle = 0;
-        } else {
-            idle += 1;
-            if idle >= 12 {
-                return None;
-            }
-        }
-    }
-}
-
-/// Send a byte buffer over TCP as one or more PSH|ACK segments.
-fn tls_tcp_send(t: &mut Tcp, data: &[u8]) {
-    let mut off = 0;
-    while off < data.len() {
-        let n = core::cmp::min(1400, data.len() - off);
-        tcp_send(t, proto::TCP_PSH | proto::TCP_ACK, &data[off..off + n]);
-        t.snd_nxt = t.snd_nxt.wrapping_add(n as u32);
-        off += n;
+        t.receive(budget)?;
+        idle = if stream_len == t.rx.buffered() { idle + 1 } else { 0 };
     }
 }
 
@@ -1329,7 +1223,7 @@ fn tls_process_handshake(
                             }
                         }
                     } else if !insecure {
-                        reject = Some("system clock unavailable: PL031 RTC missing or invalid");
+                        reject = Some("system clock unavailable: RTC missing or invalid");
                     }
                     // The leaf is the first presented certificate; parse it for the
                     // name check, subject display, and the CertificateVerify key.
@@ -1615,8 +1509,7 @@ fn https_request(
     // One wall-clock sample for the whole handshake. Every certificate in the
     // chain is compared with this same instant.
     let cert_now = rtc::now_unix().and_then(x509::DateTime::from_unix);
-    let mut t = tcp_connect(dst_ip, dst_mac, port, &mut deadline)?;
-    let mut stream_len = 0usize;
+    let mut t = tcp_connect(dst_ip, dst_mac, port, Input::Tls, &mut deadline)?;
 
     // ClientHello, as a plaintext handshake record.
     let mut ch = [0u8; 1024];
@@ -1634,7 +1527,7 @@ fn https_request(
     chrec[2] = 0x03;
     chrec[3..5].copy_from_slice(&(chlen as u16).to_be_bytes());
     chrec[5..5 + chlen].copy_from_slice(&ch[..chlen]);
-    tls_tcp_send(&mut t, &chrec[..5 + chlen]);
+    t.write(&chrec[..5 + chlen], &mut deadline)?;
 
     // A single work budget for the whole exchange: a peer cannot make us process
     // an unbounded number of records (for example a ChangeCipherSpec flood that
@@ -1647,7 +1540,7 @@ fn https_request(
     let suite;
     let group;
     loop {
-        let total = tls_read_record(&mut t, &mut stream_len, &mut deadline)?;
+        let total = tls_read_record(&mut t, &mut deadline)?;
         if !budget.charge(total) {
             println!("[tls] handshake exceeded record/byte budget");
             return None;
@@ -1699,7 +1592,7 @@ fn https_request(
     let mut hs_len = 0usize;
     let mut done = false;
     while !done {
-        let total = tls_read_record(&mut t, &mut stream_len, &mut deadline)?;
+        let total = tls_read_record(&mut t, &mut deadline)?;
         if !budget.charge(total) {
             println!("[tls] handshake exceeded record/byte budget");
             return None;
@@ -1753,12 +1646,7 @@ fn https_request(
         s.s_ap = TrafficKeys::from_secret(&sap, suite);
     }
 
-    // Build the whole client flight into one buffer and send it as a single TCP
-    // write: a plaintext ChangeCipherSpec (middlebox compat), the encrypted
-    // client Finished under the client handshake keys, and the encrypted HTTP/1.1
-    // GET under the client application keys. Sending one segment instead of three
-    // shrinks the surface for a dropped segment on the polled, no-data-retransmit
-    // TCP client.
+    // Retain the sealed flight unchanged across TCP retries.
     let mut flight = [0u8; 6 + (5 + 4 + 32 + 1 + 16) + (5 + 1024 + 1 + 16)];
     let mut flen = 0;
     flight[..6].copy_from_slice(&[tls::CT_CHANGE_CIPHER_SPEC, 0x03, 0x03, 0x00, 0x01, 0x01]);
@@ -1809,14 +1697,14 @@ fn https_request(
             &mut flight[flen..],
         )?;
     }
-    tls_tcp_send(&mut t, &flight[..flen]);
     zeroize::bytes(&mut req);
+    t.write(&flight[..flen], &mut deadline)?;
 
     // Read encrypted application records; decrypt into the wiped body region.
     // Post-handshake handshake messages (NewSessionTicket) are ignored.
     let mut total_body = 0usize;
     let mut saw_close_notify = false;
-    while let Some(rlen) = tls_read_record(&mut t, &mut stream_len, &mut deadline) {
+    while let Some(rlen) = tls_read_record(&mut t, &mut deadline) {
         if !budget.charge(rlen) {
             println!("[tls] exceeded post-handshake record/byte budget");
             break;
@@ -2171,6 +2059,9 @@ pub fn shell_send(args: &str) {
 /// `https://` URL runs the from-scratch TLS 1.3 client over TCP 443; `-k` selects
 /// the insecure/pinned mode for the deterministic local self-test.
 pub fn shell_fetch(args: &str) {
+    if let Some(urls) = args.strip_prefix("--pair ") {
+        return pair::fetch(urls);
+    }
     let mut insecure = false;
     let mut follow = false;
     let mut require_ocsp = false;
@@ -2613,9 +2504,6 @@ pub fn shell_netamnesia(args: &str) {
     } else {
         http_get(ip, mac, port, host, path, None)
     };
-    if is_tls {
-        println!("[netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region");
-    }
     let (status, body_off, total) = match result {
         Some(x) => x,
         None => {
@@ -2635,36 +2523,37 @@ pub fn shell_netamnesia(args: &str) {
         );
         return;
     }
-    // Fingerprint the REAL fetched bytes: a contiguous slice of the actual
-    // response body, taken from the netbuf `body` region where it now lives.
-    // Copy it into this (live, above-SP) stack frame so the marker itself
-    // survives the wipe, which only scrubs the stack below the current SP.
-    let fp_len = core::cmp::min(body_len, 32);
-    let mut fp = [0u8; 32];
-    unsafe {
-        let src = (*nb()).body.as_ptr().add(body_off);
-        core::ptr::copy_nonoverlapping(src, fp.as_mut_ptr(), fp_len);
+    if is_tls {
+        println!("[netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region");
     }
-    let fp = &fp[..fp_len];
+    let body = unsafe { &(&(*nb()).body)[body_off..total] };
+    let Some(first) = body.iter().position(|&b| b != 0) else {
+        println!("[netamnesia] no nonzero body sample, wiping without a proof");
+        crate::wipe::handoff(crate::wipe::Next::Shell);
+    };
+    let fp = &body[first..body_len.min(first + 32)];
     let pre = scan_netbuf(fp);
     println!(
         "[netamnesia] fetched {} body bytes (status {}); {}-byte real-body fingerprint present {} time(s) in the network buffers before wipe",
-        body_len, status, fp_len, pre
+        body_len, status, fp.len(), pre
     );
     if pre == 0 {
         println!("[netamnesia] FAIL: real fetched bytes not found in the netbuf region (route/buffer wrong)");
-        return;
+        crate::wipe::handoff(crate::wipe::Next::Shell);
     }
-    crate::wipe::wipe_and_report();
-    let post = scan_netbuf(fp);
-    println!(
-        "[netamnesia] post-wipe scan: real-body fingerprint present {} time(s) in the network buffers",
-        post
-    );
-    if post == 0 {
+    crate::wipe::handoff(crate::wipe::Next::NetworkProof);
+}
+
+pub fn finish_netamnesia() {
+    let (start, end) = mem::netbuf_region_range();
+    let nonzero = (start..end)
+        .filter(|&p| unsafe { core::ptr::read_volatile(p as *const u8) != 0 })
+        .count();
+    println!("[netamnesia] post-wipe scan: {} nonzero bytes in {} network buffer bytes", nonzero, end - start);
+    if nonzero == 0 && end > start {
         println!("[netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone");
     } else {
-        println!("[netamnesia] FAIL: fetched bytes survived the wipe");
+        println!("[netamnesia] FAIL: network region not cleared");
     }
 }
 

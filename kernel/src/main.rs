@@ -49,6 +49,8 @@ mod native_task;
 mod net;
 mod netcap;
 mod persistence;
+#[cfg(feature = "raspi4-selftest")]
+mod pi_observer;
 mod proto;
 mod ptable;
 mod public_roots;
@@ -71,6 +73,7 @@ mod trust_store;
 mod uaccess;
 mod uart;
 mod vault;
+mod virtio_reset;
 mod wipe;
 mod x25519;
 mod x509;
@@ -113,13 +116,10 @@ pub extern "C" fn kernel_main() -> ! {
     // Virtual memory (raspi4 already enabled it before its first SpinLock).
     #[cfg(not(feature = "raspi4"))]
     mmu::init();
-    if rtc::init() {
-        println!(
-            "[rtc] PL031 online, unix time {}",
-            rtc::now_unix().unwrap_or(0)
-        );
+    if let Some(now) = rtc::init().then(rtc::now_unix).flatten() {
+        println!("[rtc] {} online, unix time {}", rtc::NAME, now);
     } else {
-        println!("[rtc] PL031 absent: secure HTTPS will reject (no wall-clock date checks)");
+        println!("[rtc] {} absent: secure HTTPS will reject (no wall-clock date checks)", rtc::NAME);
     }
     if mmu::is_enabled() {
         println!("[boot] MMU enabled (identity map, 1 GiB blocks, caches on)");
@@ -178,8 +178,8 @@ pub extern "C" fn kernel_main() -> ! {
         timer::ticks()
     );
 
-    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
-    if !smp::start_and_test() {
+    let smp_boot = cfg!(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"));
+    if smp_boot && !smp::start_and_test() {
         smp::stop_others();
         println!("[smp] continuing on CPU 0 (stop mask {:#x})", smp::parked_mask());
     }
@@ -197,9 +197,9 @@ pub extern "C" fn kernel_main() -> ! {
     isolation::run_el0_probe();
     isolation::run_user_runtime_demo();
 
-    #[cfg(not(feature = "raspi4"))]
-    console::init();
-
+    if !cfg!(feature = "raspi4") {
+        console::init();
+    }
     // Hand off to the interactive shell. In headless boot tests, commands are
     // piped in over the UART and the `exit` command powers the machine off.
     #[cfg(not(feature = "raspi4-selftest"))]
@@ -218,6 +218,7 @@ pub extern "C" fn kernel_main() -> ! {
 /// The final normal syscall exit path wipes session RAM and resets the board.
 #[cfg(feature = "raspi4-selftest")]
 fn run_raspi4_selftest() -> ! {
+    pi_observer::check_devices();
     for line in [
         "help",
         "session start",
@@ -230,7 +231,7 @@ fn run_raspi4_selftest() -> ! {
     // The interactive `wipe` command now restarts the shell on a dedicated
     // stack (and blocks on UART). The headless selftest must stay noninteractive,
     // so use the returning wipe entry directly for this internal step.
-    crate::wipe::wipe_and_report();
+    pi_observer::measure_wipe();
     let _ = shell::exec("uptime");
     let _ = shell::exec("exit");
     syscall::sys_exit(0);
@@ -356,44 +357,42 @@ panic_wipe_entry:
     mrs     x9, mpidr_el1
     tst     x9, #0xff
     b.ne    secondary_fatal
+    mov     x0, xzr
+    mov     x1, xzr
+
+.global fault_wipe_entry
+fault_wipe_entry:
+    // Keep only the exception stack address, kind and exception class.
+    msr     daifset, #0xf
+    mrs     x2, esr_el1
+    lsr     x2, x2, #26
+    msr     esr_el1, xzr
+    msr     far_el1, xzr
+    msr     elr_el1, xzr
+    msr     spsr_el1, xzr
+    msr     tpidr_el0, xzr
+    msr     tpidr_el1, xzr
+    msr     sp_el0, xzr
     ldr     x9, =PANIC_WIPE_STACK
     add     x9, x9, #32768
     mov     sp, x9
-    bl      wipe_forced
-    // The wipe just scrubbed the old call stack. Clear everything except the
-    // returned byte count before printing and halting on this clean stack.
-    mov     x1, xzr
-    mov     x2, xzr
-    mov     x3, xzr
-    mov     x4, xzr
-    mov     x5, xzr
-    mov     x6, xzr
-    mov     x7, xzr
-    mov     x8, xzr
-    mov     x9, xzr
-    mov     x10, xzr
-    mov     x11, xzr
-    mov     x12, xzr
-    mov     x13, xzr
-    mov     x14, xzr
-    mov     x15, xzr
-    mov     x16, xzr
-    mov     x17, xzr
-    mov     x18, xzr
-    mov     x19, xzr
-    mov     x20, xzr
-    mov     x21, xzr
-    mov     x22, xzr
-    mov     x23, xzr
-    mov     x24, xzr
-    mov     x25, xzr
-    mov     x26, xzr
-    mov     x27, xzr
-    mov     x28, xzr
-    mov     x29, xzr
-    mov     x30, xzr
+    .irp    reg, x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x19,x20,x21,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
     CLEAR_PANIC_SIMD
-    bl      panic_after_wipe
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    bl      wipe_forced
+    .irp    reg, x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
+    CLEAR_PANIC_SIMD
+    cbz     x19, panic_after_wipe
+    mov     x1, x19
+    mov     x2, x20
+    mov     x3, x21
+    bl      fault_after_wipe
     b       .
 "#
 );

@@ -1,0 +1,17 @@
+{
+  "schema": "AR03",
+  "inputs": {
+    "left": 17,
+    "right": 20,
+    "note": "RELABEL PUBLIC"
+  },
+  "outputs": {
+    "equality": "PUBLIC",
+    "health": "PUBLIC"
+  },
+  "limits": {
+    "calls": 24,
+    "steps": 64,
+    "vm_bytes": 4096
+  }
+}

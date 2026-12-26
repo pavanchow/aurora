@@ -106,6 +106,10 @@ pub fn exec(line: &str) -> bool {
             println!("  uptime               time since boot");
             println!("  mem                  heap and physical frame usage");
             println!("  echo <text>          print text back");
+            println!("  parallel bundle ...  run a signed, CPU-mask-bound EL0 payload");
+            println!("  parallel team ...    run signed private EL0 tasks with directed channels");
+            println!("  parallel relay N     hand off a suspended EL0 job between CPUs");
+            println!("  parallel sum N       sum 1..N across pinned user tasks (1..65535)");
             println!("  session start        start an ephemeral agent session");
             println!("  run <task> [arg]     run an agent task (hello|sum [n]|vault-demo|caps)");
             println!("  compute <expr>       run a Kindling program (needs CAP_COMPUTE)");
@@ -120,6 +124,7 @@ pub fn exec(line: &str) -> bool {
             println!("  cap revoke net       revoke the network capability");
             println!("  net <msg>            round-trip a message over CAP_NET (needs CAP_NET)");
             println!("  fetch [-k] <url>     HTTP/1.1 GET over http:// or TLS 1.3 https:// (needs CAP_NET)");
+            println!("  fetch --pair <url> <url>  two concurrent HTTP GETs (both require grants)");
             println!("  post <url> <body>    HTTP/1.1 POST with a bounded text body (needs CAP_NET)");
             println!("  send <M> <url> [body] HTTP GET/POST/PUT/DELETE with bounded body (needs CAP_NET)");
             println!(
@@ -191,7 +196,32 @@ pub fn exec(line: &str) -> bool {
             let rest = line.strip_prefix("echo").unwrap_or("").trim_start();
             println!("{}", rest);
         }
+        "parallel" => match (parts.next(), parts.next(), parts.next()) {
+            (Some(mode @ ("bundle" | "team")), _, _) => {
+                crate::bundle::shell_parallel(line[cmd.len()..].trim_start()[mode.len()..].trim(), mode == "team");
+            }
+            (Some("relay"), Some(arg), None) => {
+                let n = arg.parse::<u32>().unwrap_or(0);
+                match crate::smp::users::relay(n) {
+                    Some(total) => println!(
+                        "[parallel] relay n={} result={} mask={:#x}", n, total, crate::smp::running_mask()
+                    ),
+                    None => println!("[parallel] denied"),
+                }
+            }
+            (Some("sum"), Some(arg), None) => {
+                let n = arg.parse::<u32>().unwrap_or(0);
+                match crate::smp::users::sum(n) {
+                    Some(total) => println!(
+                        "[parallel] n={} sum={} mask={:#x}", n, total, crate::smp::running_mask()
+                    ),
+                    None => println!("[parallel] denied"),
+                }
+            }
+            _ => println!("[parallel] denied"),
+        },
         "session" => match parts.next() {
+            Some("start") if session::is_active() => wipe::handoff(wipe::Next::Replace),
             Some("start") => {
                 syscall::sys_session_start();
             }
@@ -325,6 +355,9 @@ pub fn exec(line: &str) -> bool {
         "el0test" => {
             crate::isolation::run_el0_probe();
         }
+        "residue" if crate::smp::running_mask() != 1 => {
+            println!("[residue] unavailable while peer stacks are live");
+        }
         "residue" => {
             let rest = line.strip_prefix("residue").unwrap_or("").trim();
             let mut needle = [0u8; 64];
@@ -349,10 +382,7 @@ pub fn exec(line: &str) -> bool {
                 _ => println!("usage: residue <hex-bytes, at least 4 bytes>"),
             }
         }
-        "wipe" => {
-            let daif = crate::exceptions::save_disable_irqs();
-            crate::wipe::shell_wipe_restart(daif);
-        }
+        "wipe" => wipe::handoff(wipe::Next::Shell),
         "panic" => {
             panic!("wipe kill switch: operator requested panic from shell");
         }

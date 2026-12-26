@@ -14,8 +14,8 @@
 #
 # The server sends leaf+intermediate (never the root); Aurora anchors the top
 # presented cert to the embedded root by verifying its signature with the root
-# key. No wall-clock is available in Aurora, so -days is set far out and expiry
-# is not enforced on the target (documented in DESIGN.md).
+# key. The long-lived fixtures support the QEMU RTC date checks. Real Pi
+# builds have no trusted wall clock and fail closed on authenticated HTTPS.
 
 set -eu
 
@@ -31,17 +31,19 @@ UROOT_KEY="$HERE/tls-testchain/uroot.key"
 DAYS=36500
 gen_key() { openssl ecparam -name prime256v1 -genkey -noout -out "$1" 2>/dev/null; }
 
-ca_ext() { printf 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n'; }
-leaf_ext() { printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=%s\n' "$1"; }
+ca_ext() { printf 'authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n'; }
+leaf_ext() { printf 'authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=%s\n' "$1"; }
 
 # --- self-signed roots (from the committed keys) ---
 openssl req -x509 -new -key "$ROOT_KEY" -sha256 -days "$DAYS" \
     -subj "/CN=Aurora Test Root CA" \
+    -addext "subjectKeyIdentifier=hash" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -out "$OUT/root.crt" 2>/dev/null
 openssl req -x509 -new -key "$UROOT_KEY" -sha256 -days "$DAYS" \
     -subj "/CN=Aurora Untrusted Root CA" \
+    -addext "subjectKeyIdentifier=hash" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -out "$OUT/uroot.crt" 2>/dev/null

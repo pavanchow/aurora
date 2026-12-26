@@ -328,7 +328,7 @@ mod tests {
 
     fn der_uint(bytes: &[u8]) -> std::vec::Vec<u8> {
         // DER INTEGER is signed: prepend 00 when the high bit is set.
-        if bytes.first().map_or(false, |b| b & 0x80 != 0) {
+        if bytes.first().is_some_and(|b| b & 0x80 != 0) {
             let mut content = std::vec![0];
             content.extend_from_slice(bytes);
             der_tlv(0x02, &content)

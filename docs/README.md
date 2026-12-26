@@ -1,17 +1,32 @@
 # Aurora documentation index
 
-This index points to the v0.4.5 architecture, design, security and test records.
+This index points to the v0.5.0 architecture, design, security and test records.
 
 | Document | Read it for |
 | --- | --- |
+| [Candidate follow-up](V0.5.0-CLOSURE.md) | Three-phase evidence, work split, review corrections and open limits |
+| [Pi clock](PI-RTC.md) | Optional external clock and host controls |
+| [Pi Ethernet](PI-GENET.md) | Optional PHY link probe and packet transport prerequisites |
+| [Pi recovery evidence](PI-TELEMETRY.md) | Independent reset and serial observation requirements |
+| [Session restart review](SESSION-RESTART-REVIEW.md) | Earlier session evidence, review findings and remaining scope |
+| [Pi restart attempt](PI-RESTART.md) | Rejected physical observation and restored setup |
+| [Session jobs](SMP-WORK.md) | Per-CPU execution, grants and restart tests |
+| [EL0 relay](SMP-RELAY.md) | Cooperative checkpoints between private roots |
+| [Two TCP streams](TCP-STREAMS.md) | Congestion control and packet tests |
+| [CCM8 interoperation](CCM8-INTEROP.md) | Mbed TLS fixture and wrong-name control |
+| [Physical capture campaign](CAPTURE-CAMPAIGN.md) | Retention and interruption evidence rules |
+| [Room study](ROOM-RESEARCH.md) | Results and limits of the Linux comparison |
+| [Experimental checks](EXPERIMENTS.md) | Sandbox, fixtures and paired reproduction |
+| [Platform evidence](PLATFORM-EVIDENCE.md) | Physical observations and synthetic contracts |
+| [Round record](ROUND-v0.5.0-REVIEW.md) | Candidate scope, review findings and resolutions |
 | [Architecture](ARCHITECTURE.md) | module owners, connector rules, diagram and migration plan |
 | [Design](../DESIGN.md) | boot flow, vault, wipe, isolation and network internals |
-| [Hardening plan](HARDENING-PLAN.md) | 188 boot gates and the open security work |
+| [Hardening plan](HARDENING-PLAN.md) | 191 boot checks and the open security work |
 | [Follow-up queue 29.1-29.19](ROADMAP-29.md) | the last 19 checklist items and their status |
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, first physical Pi 4B boot and limits |
-| [Test results](../TEST-RESULTS.md) | v0.4.5 record: 282 host tests and 190 gate transcript |
-| [Boot transcript](boot-test.log) | v0.4.5 raw QEMU gate output |
+| [Test results](../TEST-RESULTS.md) | v0.5.0 checks and historical records |
+| [Boot transcript](boot-test.log) | Earlier candidate QEMU output before session restart |
 | [Physical Pi 4B boot log](raspi4-real-boot.log) | headless real-hardware selftest transcript |
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |

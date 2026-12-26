@@ -16,7 +16,7 @@
 //! decrypted secrets or fetched bytes that transited a now-returned frame would
 //! otherwise linger. After `wipe_inner` returns, the wrapper also scrubs that
 //! just-completed frame. The wrapper and its caller frames remain live and are
-//! outside this proof; the code and in-use heap are also not live-stat scrubbed.
+//! outside the returning proof. Terminal paths discard the old execution stack.
 //! A physical attacker with cold-boot or DMA access is out of scope.
 
 use core::sync::atomic::AtomicU64;
@@ -37,9 +37,7 @@ static WIPE_SAVED_DAIF: AtomicU64 = AtomicU64::new(0);
 
 const WIPE_STACK_GUARD: usize = 256;
 
-/// Shell-initiated wipes switch to this stack, zero it, wipe the old main
-/// stack completely, and restart the shell here. It lives in .bss, outside all
-/// wipe-managed regions, and is never used by the normal return path.
+/// Nonreturning wipes abandon the old frames before entering Rust on this stack.
 const SHELL_WIPE_STACK_SIZE: usize = 1_048_576;
 
 extern "C" {
@@ -100,7 +98,15 @@ core::arch::global_asm!(
 
 .global shell_wipe_switch
 shell_wipe_switch:
-    // x0 = saved DAIF (IRQs are already masked).
+    // Only DAIF and the closed continuation tag cross the stack boundary.
+    msr     tpidr_el0, xzr
+    msr     tpidr_el1, xzr
+    msr     sp_el0, xzr
+    msr     far_el1, xzr
+    msr     elr_el1, xzr
+    msr     spsr_el1, xzr
+    msr     esr_el1, xzr
+    clrex
     ldr     x9, =__wipe_stack_bottom
     ldr     x10, =__wipe_stack_top
     mov     sp, x10
@@ -109,8 +115,6 @@ shell_wipe_switch:
     stp     xzr, xzr, [x11], #16
     cmp     x11, x10
     b.lo    1b
-    // The old stack is abandoned. Clear all general registers except x0 (DAIF).
-    mov     x1, xzr
     mov     x2, xzr
     mov     x3, xzr
     mov     x4, xzr
@@ -146,8 +150,6 @@ shell_wipe_switch:
 
 .global shell_wipe_clear_regs
 shell_wipe_clear_regs:
-    // x0 = DAIF to restore after the register clear.
-    mov     x1, xzr
     mov     x2, xzr
     mov     x3, xzr
     mov     x4, xzr
@@ -200,8 +202,8 @@ scrub_stack_range_leaf:
 );
 
 extern "C" {
-    fn shell_wipe_switch(daif: u64) -> !;
-    fn shell_wipe_clear_regs(daif: u64) -> !;
+    fn shell_wipe_switch(daif: u64, next: Next) -> !;
+    fn shell_wipe_clear_regs(daif: u64, next: Next) -> !;
     pub fn scrub_stack_range_leaf(start: usize, end: usize);
 }
 
@@ -210,23 +212,66 @@ pub fn current_sp() -> usize {
     sp_now()
 }
 
-pub fn shell_wipe_restart(daif: u64) -> ! {
-    unsafe { shell_wipe_switch(daif) }
+#[derive(Clone, Copy)]
+#[repr(u64)]
+pub enum Next {
+    Shell,
+    NetworkProof,
+    Replace,
+    Shutdown,
+    #[cfg(feature = "health-experiment")]
+    Scrubbed,
+    #[cfg(feature = "health-experiment")]
+    Abort,
+}
+
+pub fn handoff(next: Next) -> ! {
+    let daif = crate::exceptions::save_disable_irqs();
+    unsafe { shell_wipe_switch(daif, next) }
 }
 
 #[no_mangle]
-extern "C" fn shell_wipe_entry(daif: u64) -> ! {
-    let _ = wipe_and_report();
-    unsafe { shell_wipe_clear_regs(daif) }
+extern "C" fn shell_wipe_entry(daif: u64, next: Next) -> ! {
+    match next {
+        Next::Replace => {
+            let r = wipe();
+            println!(
+                "[wipe] prior session scrubbed before restart: {} bytes in {} cycles",
+                r.bytes, r.cycles
+            );
+        }
+        #[cfg(feature = "health-experiment")]
+        Next::Scrubbed | Next::Abort => {
+            wipe();
+        }
+        Next::Shell | Next::NetworkProof | Next::Shutdown => {
+            wipe_and_report();
+        }
+    }
+    unsafe { shell_wipe_clear_regs(daif, next) }
 }
 
 #[no_mangle]
-extern "C" fn shell_wipe_finish(daif: u64) -> ! {
+extern "C" fn shell_wipe_finish(daif: u64, next: Next) -> ! {
     crate::exceptions::restore_irqs(daif);
-    println!(
-        "[wipe] shell restarted on dedicated wipe stack ({} bytes)",
-        SHELL_WIPE_STACK_SIZE
-    );
+    match next {
+        Next::Shell => println!(
+            "[wipe] shell restarted on dedicated wipe stack ({} bytes)",
+            SHELL_WIPE_STACK_SIZE
+        ),
+        Next::Replace => {
+            crate::syscall::sys_session_start();
+        }
+        Next::NetworkProof => net::finish_netamnesia(),
+        Next::Shutdown => crate::syscall::shutdown(),
+        #[cfg(feature = "health-experiment")]
+        Next::Scrubbed => crate::one_shot::finish(),
+        #[cfg(feature = "health-experiment")]
+        Next::Abort => {
+            println!("[health] ABORT");
+            crate::syscall::shutdown()
+        }
+    }
     crate::shell::run()
 }
 
@@ -357,13 +402,17 @@ fn wipe_inner() -> WipeReport {
     // fetched HTTP body, so no byte pulled off the network survives a wipe. The
     // NIC is marked down first so a later network use re-initializes cleanly
     // instead of trusting the now-zeroed rings.
-    net::on_wipe();
+    let net_stopped = net::on_wipe();
     let (ns, ne) = mem::netbuf_region_range();
-    scrub(ns, ne);
+    if net_stopped {
+        scrub(ns, ne);
+    }
 
-    crate::console::on_wipe();
+    let console_stopped = crate::console::on_wipe();
     let (cs, ce) = crate::console::scratch_range();
-    scrub(cs, ce);
+    if console_stopped {
+        scrub(cs, ce);
+    }
 
     // 4. The free part of the kernel stack, below the current stack pointer.
     // Decrypted vault plaintext and other secrets that transited a now-returned
@@ -376,7 +425,7 @@ fn wipe_inner() -> WipeReport {
     let sp = sp_now();
     // Scrub the free part below the current live stack. The other two stacks are
     // inactive and are scrubbed in full. After a shell wipe moves the shell to
-    // the dedicated stack, a later `session start` or `netamnesia` wipe runs
+    // the dedicated stack, a later returning selftest wipe can run
     // there, so the dedicated stack must get the same below-SP treatment.
     let on_main = sp > sb && sp <= st;
     let on_wipe = sp > ws && sp <= wt;
@@ -433,7 +482,9 @@ fn wipe_inner() -> WipeReport {
     // 5. Push the zeros past the cache into RAM.
     clean_invalidate(vs, ve);
     clean_invalidate(fs, fe);
-    clean_invalidate(ns, ne);
+    if net_stopped {
+        clean_invalidate(ns, ne);
+    }
     clean_invalidate(hs, he);
     if stack_bytes > 0 {
         clean_invalidate(sb, main_end);
@@ -464,6 +515,10 @@ fn wipe_inner() -> WipeReport {
     #[cfg(feature = "raspi4-rng200")]
     crate::rng200::on_wipe();
     clean_invalidate(bs, be);
+    if !net_stopped || !console_stopped {
+        // Never return a wipe report or recycle memory still owned by a device.
+        crate::syscall::shutdown();
+    }
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
@@ -518,12 +573,16 @@ pub extern "C" fn wipe_forced() -> usize {
     scrub(vs, ve);
     let (fs, fe) = mem::frame_pool_range();
     scrub(fs, fe);
-    net::on_wipe();
+    let net_stopped = net::on_wipe();
     let (ns, ne) = mem::netbuf_region_range();
-    scrub(ns, ne);
-    crate::console::on_wipe();
+    if net_stopped {
+        scrub(ns, ne);
+    }
+    let console_stopped = crate::console::on_wipe();
     let (cs, ce) = crate::console::scratch_range();
-    scrub(cs, ce);
+    if console_stopped {
+        scrub(cs, ce);
+    }
     // The static shell history is secret-bearing too. This path cannot take the
     // history lock (the fault may have interrupted it), so bypass it.
     unsafe { shell::scrub_history_forced() };
@@ -573,7 +632,9 @@ pub extern "C" fn wipe_forced() -> usize {
 
     clean_invalidate(vs, ve);
     clean_invalidate(fs, fe);
-    clean_invalidate(ns, ne);
+    if net_stopped {
+        clean_invalidate(ns, ne);
+    }
     clean_invalidate(hs, he);
     if stack_bytes > 0 {
         clean_invalidate(sb, se);
@@ -593,6 +654,10 @@ pub extern "C" fn wipe_forced() -> usize {
     #[cfg(feature = "raspi4-rng200")]
     crate::rng200::on_wipe();
     clean_invalidate(bs, be);
+    if !net_stopped || !console_stopped {
+        // Never return a wipe report or recycle memory still owned by a device.
+        crate::syscall::shutdown();
+    }
     GENERATION.fetch_add(1, Ordering::SeqCst);
     let bytes = key_bytes
         + (ve - vs)

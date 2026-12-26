@@ -22,7 +22,7 @@ checks.
 - Encrypted session vault in RAM. Secrets are stored as authenticated ciphertext,
   never as plaintext at rest in the vault region.
 - A measured scrub. A wipe zeros the session key first, then the vault, then the
-  frame pool, and then flushes the cache. The duration is measured in CPU cycles.
+  frame pool, and then flushes the cache. The duration is measured in generic timer ticks.
 - A proof. The boot test plants a sentinel, wipes, and asserts the sentinel is
   gone from all managed session RAM.
 
@@ -90,9 +90,9 @@ There are two live handlers. The IRQ handler from EL1h saves context, calls the
 Rust IRQ dispatcher, switches to the stack pointer that dispatcher returns, then
 restores and returns. The synchronous handler from EL1h reads `ESR_EL1`, routes
 an `SVC` to the syscall dispatcher, and treats anything else as a fault. The
-fault path decodes the exception class, prints `ESR_EL1`, `FAR_EL1`, `ELR`, and
-`SPSR`, then scrubs before it stops. All other vector slots route to that same
-fault printer.
+fault path retains the class, vector kind and original frame address for
+diagnostics on CPU 0. It abandons the fault context before wiping and
+prints no fault register dump. Secondary faults signal CPU 0 and park.
 
 An unrecoverable EL1 fault is treated as a kill-switch trigger. Before the fault
 handler halts, it calls the lock-free forced wipe path, so the
@@ -108,7 +108,7 @@ mapped regions, never the guard page.
 The fault edge is closed with a dedicated exception stack. The linker reserves a
 separate 128 KiB region, and the vector entries switch `SP` to the top of that
 region on entry to a CPU fault, before the trap frame is pushed. So even a fault
-taken while the main kernel stack is exhausted saves its 272-byte frame on the
+taken while the main kernel stack is exhausted saves its 288-byte frame on the
 exception stack, never below the stack guard page in the heap. The synchronous
 EL1h vector distinguishes the two cases by peeking `ESR_EL1` before it saves any
 register (stashing `x0` in `tpidr_el1` so no syscall argument is disturbed): an
@@ -117,9 +117,8 @@ returning a different frame pointer and that frame must live on the task's own
 stack, while a fault switches to the exception stack. IRQ entry is unchanged for
 the same reason. The three always-fatal vectors switch unconditionally. The fault
 handler then reports the trap-frame address and confirms it lies in the exception
-stack and not in the heap, and because the wipe now runs from the exception
-stack, it scrubs the entire main kernel stack rather than only the part below the
-live frames. The key and vault also live in reserved regions above the stack that
+stack. A separate panic stack lets the wipe clear the complete exception
+and main stacks. The key and vault also live in reserved regions above the stack that
 a downward overflow never reaches and that the wipe zeros regardless.
 
 ### Stack guard page
@@ -397,11 +396,10 @@ The layers are:
 - UDP and DNS. `resolve` builds an A-record query, sends it to a nameserver over
   UDP (default 10.0.2.3, the QEMU built-in DNS, overridable), and parses the
   response, following compression pointers, into an IPv4 address.
-- A one-shot TCP client. It performs the SYN, SYN-ACK, ACK handshake, tracks the
-  send and receive sequence numbers, sends a request, reassembles a segmented
-  response, and closes with a FIN. It supports one active outbound connection at a
-  time and retransmits the SYN and re-ACKs a bounded number of times so a lost
-  packet cannot hang the client forever.
+- A polled TCP client. [Paired GETs](docs/TCP-STREAMS.md) share one NIC
+  and have separate senders, receivers and timeouts. ACKs grow a bounded
+  congestion window. Timeouts reduce it and allow two retransmissions of
+  a stalled prefix. Local windows track remaining receive capacity.
 - An HTTP/1.1 client. Given a host and path it opens TCP to port 80, sends
   `GET <path> HTTP/1.1` with a Host header and `Connection: close`, reads the
   status line, headers, and body, and exposes the body. A response carrying
@@ -420,27 +418,24 @@ The layers are:
 Every network buffer, the virtio DMA rings, the per-frame receive scratch, and the
 fetched HTTP body, lives in a dedicated reserved region (`__netbuf_start` to
 `__netbuf_end`, see the linker script and `mem::netbuf_region_range`). The wipe
-scrubs that whole region and marks the NIC down, so fetched bytes never survive a
-teardown and a later network use re-initializes the device cleanly. The
-`netamnesia <url>` command proves this for any real URL: it fetches the page, takes
-a fingerprint of the actual fetched bytes (a contiguous slice of the real response
-body), confirms that exact fingerprint is present in the network region, wipes,
-then confirms the fingerprint is gone. Because the marker is the real fetched
-content rather than a planted string, the proof holds against a real site like
-`http://example.com/` driven interactively, not only the deterministic local
-server. The boot test runs it against the local server and, best-effort, against
-`example.com` over the live internet.
+resets the device and checks status before scrubbing its memory.
+For a successful fetch with a nonzero body sample, `netamnesia` finds that
+sample in network memory and abandons its caller stack. After the wipe it
+checks every byte of the network region for zero. Empty responses and
+failed fetches return without a wipe. An all-zero body triggers a wipe
+without claiming a positive control. The boot gate requires the controls
+and zero scan in the same command for local HTTP and, when available, TLS.
 
-Honest limits: one TCP connection at a time, HTTP/1.1, polling rather than
-interrupts, no congestion control, and only minimal retransmit. It is enough to
-fetch bytes over a real handshake, not a general socket layer.
+[Paired HTTP](docs/TCP-STREAMS.md) polls two connections with bounded
+congestion windows and retransmission. Name resolution and TLS stay serial.
 
 Network access is gated by CAP_NET, which is grantable and revocable rather than a
 hard no. It is off by default, so the trace-free posture holds unless a session
 runs `cap net`, and `cap revoke net` turns it off again. A narrower grant is
 `cap net host <host[:port]>` (CAP_NET_SCOPED plus a bounded exact host/port
-allowlist, matched ASCII-case-insensitively). It permits only `fetch` to that
-destination; DNS/net/tlsinfo stay behind broad CAP_NET. Revocation clears broad
+allowlist, matched ASCII-case-insensitively). The scoped check applies to each
+endpoint, including both URLs of a paired fetch. Explicit DNS server
+selection checks the resolver address and port. Revocation clears broad
 and scoped grants together, and the QEMU gate proves deny, grant, allow, wrong-
 port deny, revoke, deny.
 
@@ -463,21 +458,20 @@ The pieces, all from scratch with zero external crates.
   HMAC-SHA256 are from scratch in `kernel/src/sha2.rs`. All of this lives in
   `kernel/src/tls.rs` and is checked on the host against the RFC 8448 worked TLS
   1.3 handshake trace, end to end, secret by secret.
-- The client offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256.
+- The client offers TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256.
   The record AEAD is the in-tree RFC 8439 ChaCha20-Poly1305 or the in-tree
-  AES-128-GCM (FIPS-197/NIST SP 800-38D) implementation. The record
+  AES-128-GCM (FIPS-197/NIST SP 800-38D) or AES-128-CCM implementation. The record
   layer builds TLS 1.3 records with the section 5 nonce construction (the static
   IV XOR the record sequence number) and the record header as the AEAD associated
   data, with separate sequence counters per direction and per key epoch.
-- The handshake state machine sends a ClientHello offering both suites, x25519
+- The handshake state machine sends a ClientHello offering the four suites, x25519
   supported_groups and key_share, a signature_algorithms list, and the SNI
   server_name, parses the ServerHello, derives the handshake keys, then decrypts
   EncryptedExtensions, Certificate, CertificateVerify, and the server Finished,
   verifies the server Finished MAC against the transcript, sends the client
   Finished, and switches to application data. The whole client second flight
-  (ChangeCipherSpec, Finished, and the HTTP request) is sent as a single TCP
-  segment so a polled client with no data retransmit has the smallest possible
-  surface for a dropped segment.
+  (ChangeCipherSpec, Finished, and the HTTP request) uses the same bounded TCP
+  sender as the HTTP client.
 - Certificate handling parses each X.509 certificate as ASN.1 DER in
   `kernel/src/x509.rs`, pulling the public key, subject CN, subject alternative
   names, validity dates, issuer and subject DER Names, and the basicConstraints CA
@@ -571,9 +565,9 @@ arriving does NOT reset it, unlike an idle timer, so a dribble that never
 completes anything still trips it. A second bound caps the total wire bytes
 received in one fetch (4 MiB), charging every byte pulled off the wire, including
 bytes accumulating inside an as-yet-incomplete record, so even a fast flood that
-completes nothing is bounded. Both bounds are checked at the single lowest-level
-receive point every path funnels through (`tcp_poll`), so they cover the TLS
-handshake, TLS application-data, and the plain HTTP receive alike; the plain HTTP
+completes nothing is bounded. For serial fetches, `tcp_poll` checks both bounds
+during the handshake, TLS application reads and plain HTTP. The paired
+driver has separate per-stream budgets and a noise bound. The plain HTTP
 loop also drops out-of-order segments so it cannot spin. When either bound trips
 the fetch aborts with a clean `receive deadline exceeded (connection too slow)`
 or `receive byte cap exceeded` error that propagates up, so `fetch` and `tlsinfo`
@@ -606,7 +600,7 @@ every one of them. The boot test proves it: it fetches a sentinel-carrying paylo
 over TLS, confirms the decrypted sentinel is present in the network region, wipes,
 and asserts the sentinel is gone.
 
-Honest limits: TLS 1.3 only with no TLS 1.2 fallback, two cipher suites and
+Honest limits: TLS 1.3 only with no TLS 1.2 fallback, four cipher suites and
 one key-exchange group (x25519; P-384 ECDHE was withdrawn after review), one connection at a time, no session resumption or 0-RTT
 (tickets received after the handshake are ignored), and the certificate-validation
 scope described above.
@@ -614,11 +608,16 @@ scope described above.
 ## The wipe
 
 `kernel/src/wipe.rs` is the kill switch and the headline feature. A `wipe()` runs
-in a fixed order. It zeros the session key first, so even an interrupted wipe
-loses the ability to decrypt anything. Then it overwrites the vault region with
-zeros. Then it overwrites the physical frame pool with zeros. Then it resets the
-NIC and overwrites the network scratch region, the virtio rings and all receive
-buffers and the fetched HTTP body, so no byte pulled off the network survives.
+in a fixed order. Every admitted peer must acknowledge its stop first.
+A missing acknowledgement blocks the wipe. The kernel then zeros the key,
+vault and frame pool. A loss of power before the key overwrite completes
+has no erasure guarantee. Network and console queues require a reset,
+a zero device status read and a barrier before scrub or reuse. A failed
+reset after 65,536 polls leaves that device's memory unverified. The
+kernel clears the other regions and powers off without a completion report.
+This assumes compliant virtio devices and responsive MMIO. See the
+[reset contract](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html).
+
 It overwrites the free part of the main stack, the per-task kernel stacks, the
 exception stack, static history, bundle replay state and the whole heap. The
 wrapper scrubs the just-completed `wipe_inner` stack frame after return. The small
@@ -628,11 +627,12 @@ network tables; the lock-free forced path clears those statics through forced
 access without taking their locks.
 Then it cleans and invalidates the data cache, so the zeros reach memory and no
 stale ciphertext lingers in a cache line. The wipe reads the generic timer counter
-before and after and prints the duration in CPU cycles.
+before and after and prints the duration in generic timer ticks.
 
-A wipe can be triggered four ways: the shell `wipe` command, a wipe syscall, a
-kernel panic, and a normal shutdown. Whatever ends the session, the session RAM
-ends up zero.
+Shell wipe, network proof, active session replacement, experiment teardown and shutdown
+move to a clean stack and discard prior caller frames. Internal returning
+wipes retain their live callers. Fatal paths halt after a lock-free scrub.
+Every path stops admitted peers before reusing their memory.
 
 ## Interrupts and the timer
 
@@ -668,10 +668,13 @@ filled in on the first switch away from it.
 A task ID is 16 times the CPU number plus the local slot. Slot zero is
 the CPU's boot or idle context. Counts describe the local queue, as do
 shell listings. Foreign IDs cannot be killed or reclaimed locally. There
-is no migration. Only the owner allocates slots, with local IRQs masked,
+is no live kernel stack migration. Only the owner allocates slots with IRQs masked,
 so dropping the queue lock before the assembly restore cannot expose a
 still-live outgoing stack to reuse on another CPU. A normal wipe discards
-the other queues only after [permanent stop](docs/HARDWARE-SECURITY.md#smp).
+the other queues only after [acknowledged stop](docs/HARDWARE-SECURITY.md#smp).
+Only boot-qualified peers may restart in a fresh session. The
+[cooperative relay](docs/SMP-RELAY.md) moves a fixed user continuation
+between new tasks after retiring the old one.
 
 A context switch is a stack-pointer swap. On a timer IRQ the handler saves the
 outgoing task's context onto its stack, calls the run-queue to pick the next
@@ -686,8 +689,12 @@ interrupt can never deadlock against a lock the interrupted task holds.
 `kernel/src/syscall.rs` defines the `SVC` interface. A task issues `svc #0` with
 the syscall number in `x8` and arguments in `x0` and up. The synchronous handler
 routes it here. The base syscalls are `write`, `yield`, `gettime`, and `exit`.
-The agent syscalls are `session_start`, `run_task`, `msg_send`, `msg_recv`,
-`request_capability`, and `wipe`. `write` copies bytes to the UART and returns
+The kernel also dispatches `session_start`, `run_task`, `msg_send`,
+`msg_recv`, `request_capability`, `compute` and `wipe`. Ordinary EL0
+can use only the base calls and the two message calls, subject to grants.
+The cohort filter instead allows yield, exit and granted time. A signed
+[team](docs/SMP-WORK.md#signed-teams) gets no time grant. Its extra
+calls are directed send, receive and one voluntary move. `write` copies bytes to the UART and returns
 the length. `gettime` returns the tick count. `yield` switches tasks. `exit`
 marks the task exited and switches away, and if the boot task exits it wipes and
 powers the machine off. User-side wrappers issue the `svc` and read the result
@@ -815,15 +822,15 @@ recycle exited slots, and pass a syscall allowlist. The original one-shot probe
 remains as a boundary test. There is no general ELF loader yet. Kindling values
 live on the kernel heap during a run,
 which the wipe covers but which is not zeroed the instant a value drops. The
-network stack is polled and drives one TCP connection at a time over HTTP/1.1 (or
-TLS 1.3 for `https://`), with no congestion control and only minimal retransmit.
-The ordinary wipe now covers the
-whole kernel heap and the static shell history, and rebuilds the heap before the
-shell continues; it still does not scrub the live kernel stack frames it is running
-on or CPU registers. Only pinned kernel tasks run on secondary CPUs, until the first wipe.
+network stack is polled and can service two HTTP streams or a single
+TLS connection. The returning wipe retains live caller frames. Peers park
+at wipe and restart only on a fresh session after successful boot admission.
+Ordinary signed workers remain pinned. [Teams](docs/SMP-WORK.md#signed-teams)
+can move private user state and directed endpoint grants once after all
+source tasks retire. A fixed EL0 program
+can [move at a checkpoint](docs/SMP-RELAY.md).
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
-P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256
-and TLS_AES_128_GCM_SHA256 with x25519 (P-384 is signature-only); there is no
+P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256 with x25519 (P-384 is signature-only); there is no
 default revocation check (see the opt-in stapled-OCSP policy) and no TLS 1.2 fallback. Its real RTC date check
 uses a 32-bit PL031 counter that wraps in 2106. `docs/HARDENING-PLAN.md` separates
 what is landed from the remaining work.

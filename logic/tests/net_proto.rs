@@ -2,6 +2,7 @@
 //! the kernel runs: UDP, DNS (with name compression), TCP, and HTTP parsing, and
 //! the Internet checksum. These exercise the exact `kernel/src/proto.rs` source.
 
+use aurora_logic::proto::transport::{Action, Receiver, Sender};
 use aurora_logic::proto::{
     self, build_dns_query, build_tcp, build_udp, decode_chunked_in_place, http_content_length,
     http_header_value, ipv4_checksum, is_chunked_transfer, parse_dns_response, parse_http_response,
@@ -422,4 +423,198 @@ fn http_url_policy_rejects_header_injection_and_bad_parts() {
     assert!(parse_http_url(&format!("https://{}/", max_host)).is_some());
     let over_host = format!("{}.{}.{}.{}", "a".repeat(63), "a".repeat(63), "a".repeat(63), "a".repeat(62));
     assert!(parse_http_url(&format!("https://{}/", over_host)).is_none());
+}
+
+#[test]
+fn tcp_lost_segment_and_lost_ack_deliver_exactly_once() {
+    let mut tx = Sender::new(50, 4, 1000);
+    let mut rx = Receiver::new(50, 8);
+    let mut data = &b"abcdefgh"[..];
+    let mut delivered = Vec::new();
+    let mut trace = Vec::new();
+    for now in [0, 999, 1000, 2999, 3000, 3001] {
+        let Action::Send { seq, len } = tx.poll(now, data.len()) else {
+            continue;
+        };
+        trace.push((now, seq, len));
+        if now == 0 {
+            continue; // First data segment lost.
+        }
+        let take = rx.accept(seq, len, false);
+        delivered.extend_from_slice(&data[..take]);
+        if now == 1000 {
+            continue; // First ACK lost.
+        }
+        let acked = tx.acknowledge(now, rx.next_seq(), rx.window()).unwrap();
+        data = &data[acked..];
+    }
+    assert_eq!(
+        trace,
+        [(0, 50, 4), (1000, 50, 4), (3000, 50, 4), (3001, 54, 4)]
+    );
+    assert_eq!(delivered, b"abcdefgh");
+    assert!(data.is_empty());
+    assert_eq!(rx.window(), 0);
+}
+
+#[test]
+fn tcp_partial_ack_wrap_and_peer_window_reopen() {
+    let mut tx = Sender::new(u32::MAX - 1, 4, 1000);
+    assert_eq!(
+        tx.poll(0, 9),
+        Action::Send {
+            seq: u32::MAX - 1,
+            len: 4
+        }
+    );
+    assert_eq!(tx.next_seq(), 2);
+    assert_eq!(tx.acknowledge(5, 3, 0), None);
+    assert_eq!(tx.acknowledge(6, u32::MAX - 2, 0), None);
+    assert_eq!(tx.acknowledge(7, 0, 0), Some(2));
+    assert_eq!(tx.poll(1200, 7), Action::Wait);
+    assert_eq!(tx.acknowledge(1201, 0, 1), Some(0));
+    assert_eq!(tx.poll(1201, 7), Action::Send { seq: 0, len: 1 });
+    assert_eq!(tx.next_seq(), 2);
+    assert_eq!(tx.acknowledge(1202, 2, 0), Some(2));
+    assert_eq!(tx.poll(1203, 5), Action::Wait);
+    assert_eq!(tx.acknowledge(1204, 2, 3), Some(0));
+    assert_eq!(tx.poll(1204, 5), Action::Send { seq: 2, len: 3 });
+}
+
+#[test]
+fn tcp_one_segment_and_bounded_retry_backoff() {
+    let mut tx = Sender::new(42, 65535, 1000);
+    let first = Action::Send { seq: 42, len: 1400 };
+    assert_eq!(tx.poll(0, 8000), first);
+    assert_eq!(tx.poll(999, 8000), Action::Wait);
+    assert_eq!(tx.poll(1000, 8000), first);
+    assert_eq!(tx.acknowledge(2500, 42, 65535), Some(0));
+    assert_eq!(tx.poll(2999, 8000), Action::Wait);
+    assert_eq!(tx.poll(3000, 8000), first);
+    assert_eq!(tx.poll(6999, 8000), Action::Wait);
+    assert_eq!(tx.poll(7000, 8000), Action::Timeout);
+}
+
+#[test]
+fn tcp_rto_tracks_rtt_without_sampling_retries() {
+    let mut tx = Sender::new(0, 8, 1000);
+    assert_eq!(tx.poll(0, 1), Action::Send { seq: 0, len: 1 });
+    assert_eq!(tx.acknowledge(500, 1, 8), Some(1));
+    assert_eq!(tx.poll(500, 1), Action::Send { seq: 1, len: 1 });
+    assert_eq!(tx.poll(1999, 1), Action::Wait);
+    assert_eq!(tx.poll(2000, 1), Action::Send { seq: 1, len: 1 });
+    assert_eq!(tx.acknowledge(2001, 2, 8), Some(1));
+    assert_eq!(tx.poll(2001, 1), Action::Send { seq: 2, len: 1 });
+    assert_eq!(tx.poll(5000, 1), Action::Wait);
+    assert_eq!(tx.poll(5001, 1), Action::Send { seq: 2, len: 1 });
+}
+
+#[test]
+fn tcp_receive_rejects_reordered_fin_and_reopens_after_consumption() {
+    let mut rx = Receiver::new(u32::MAX, 3);
+    assert_eq!(rx.accept(1, 1, true), 0);
+    assert!(!rx.closed());
+    assert_eq!(rx.accept(u32::MAX, 5, true), 3);
+    assert_eq!(rx.next_seq(), 2);
+    assert_eq!(rx.window(), 0);
+    assert_eq!(rx.accept(2, 0, true), 0);
+    assert!(!rx.closed());
+    rx.consume(3);
+    assert_eq!(rx.window(), 3);
+    assert_eq!(rx.accept(2, 2, true), 2);
+    assert!(rx.closed());
+    assert_eq!(rx.next_seq(), 5);
+    assert_eq!(rx.accept(5, 1, false), 0);
+    assert_eq!(rx.buffered(), 2);
+}
+
+#[test]
+fn tcp_flight_growth_timeout_collapse_and_additive_recovery() {
+    let mut tx = Sender::new(0, u16::MAX, 1000);
+    let packet = |seq| Action::Send { seq, len: 1400 };
+    assert_eq!(tx.poll(0, 20000), packet(0));
+    assert_eq!(tx.poll(1, 20000), Action::Wait);
+    assert_eq!(tx.acknowledge(5, 1400, u16::MAX), Some(1400));
+    assert_eq!(tx.poll(5, 18600), packet(1400));
+    assert_eq!(tx.poll(5, 18600), packet(2800));
+    assert_eq!(tx.poll(5, 18600), Action::Wait);
+    assert_eq!(tx.acknowledge(10, 2800, u16::MAX), Some(1400));
+    assert_eq!(tx.acknowledge(10, 4200, u16::MAX), Some(1400));
+    for seq in [4200, 5600, 7000, 8400] {
+        assert_eq!(tx.poll(10, 15800), packet(seq));
+    }
+    assert_eq!(tx.poll(10, 15800), Action::Wait);
+    assert_eq!(tx.poll(1010, 15800), packet(4200));
+    assert_eq!(tx.next_seq(), 9800);
+    assert_eq!(tx.poll(1011, 15800), Action::Wait);
+    assert_eq!(tx.acknowledge(1012, 9800, u16::MAX), Some(5600));
+    assert_eq!(tx.poll(1013, 10200), packet(9800));
+    assert_eq!(tx.poll(1013, 10200), packet(11200));
+    assert_eq!(tx.poll(1013, 10200), Action::Wait);
+    assert_eq!(tx.acknowledge(1014, 11200, u16::MAX), Some(1400));
+    assert_eq!(tx.poll(1015, 8800), packet(12600));
+    assert_eq!(tx.poll(1015, 8800), Action::Wait);
+    assert_eq!(tx.acknowledge(1016, 12600, u16::MAX), Some(1400));
+    assert_eq!(tx.poll(1017, 7400), packet(14000));
+    assert_eq!(tx.poll(1017, 7400), packet(15400));
+    assert_eq!(tx.poll(1017, 7400), Action::Wait);
+}
+
+#[test]
+fn tcp_zero_window_persist_recovers_lost_update_without_overcredit() {
+    let mut tx = Sender::new(u32::MAX, 0, 1000);
+    assert_eq!(tx.poll(1, 10), Action::Wait);
+    assert_eq!(tx.poll(2000, 10), Action::Wait);
+    let probe = Action::Send {
+        seq: u32::MAX,
+        len: 1,
+    };
+    assert_eq!(tx.poll(2001, 10), probe);
+    assert_eq!(tx.acknowledge(2002, 1, 80), None);
+    assert_eq!(tx.acknowledge(2003, u32::MAX, 0), Some(0));
+    assert_eq!(tx.poll(4000, 10), Action::Wait);
+    assert_eq!(tx.poll(4001, 10), probe);
+    assert_eq!(tx.next_seq(), 0);
+    assert_eq!(tx.acknowledge(4002, 0, 3), Some(1));
+    assert_eq!(tx.poll(4003, 9), Action::Send { seq: 0, len: 3 });
+    assert_eq!(tx.poll(4004, 9), Action::Wait);
+}
+
+#[test]
+fn tcp_concurrent_loss_reorder_and_window_caps_are_per_sender() {
+    let initial = u32::MAX - 2000;
+    let mut a = Sender::new(initial, 65535, 1000);
+    let mut b = Sender::new(76, 0, 1000);
+    let mut rx = Receiver::new(initial, 5000);
+    let request: Vec<_> = (0..5000).map(|i| (i % 251) as u8).collect();
+    let mut got = Vec::new();
+    for now in [0, 1, 2, 1001, 3001, 3002] {
+        let pending = &request[got.len()..];
+        let Action::Send { seq, len } = a.poll(now, pending.len()) else {
+            panic!("missing data at {now}");
+        };
+        let offset = a.offset(seq);
+        let payload = &pending[offset..offset + len];
+        if now == 1 {
+            assert_eq!(offset, 0);
+            continue;
+        }
+        let accepted = rx.accept(seq, len, false);
+        if now == 2 {
+            assert_eq!(offset, 1400);
+            assert_eq!(accepted, 0);
+            assert_eq!(b.poll(now, 8), Action::Wait);
+            assert_eq!(b.acknowledge(3, 76, 8), Some(0));
+            assert_eq!(b.poll(4, 8), Action::Send { seq: 76, len: 8 });
+            assert_eq!(b.acknowledge(5, 84, 0), Some(8));
+        }
+        got.extend_from_slice(&payload[..accepted]);
+        assert_eq!(
+            a.acknowledge(now, rx.next_seq(), rx.window()),
+            Some(accepted)
+        );
+    }
+    assert_eq!(got, request);
+    assert_eq!(rx.window(), 0);
+    assert_eq!(b.next_seq(), 84);
 }

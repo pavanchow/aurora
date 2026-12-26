@@ -22,6 +22,9 @@ pub const SYS_MSG_SEND: u64 = 7;
 pub const SYS_MSG_RECV: u64 = 8;
 pub const SYS_REQUEST_CAP: u64 = 9;
 pub const SYS_COMPUTE: u64 = 10;
+const SYS_TEAM_SEND: u64 = 11;
+const SYS_TEAM_RECV: u64 = 12;
+const SYS_TEAM_MOVE: u64 = 13;
 
 /// Error returned to EL0 when a supplied (ptr, len) fails validation. A large
 /// sentinel value, distinct from any legitimate byte count.
@@ -70,6 +73,24 @@ fn el0_range_ok(num: u64, ptr: usize, len: usize) -> bool {
 pub fn dispatch(sp: usize, from_el0: bool) -> usize {
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
+    if from_el0 && crate::smp::users::active() {
+        match num {
+            SYS_TEAM_MOVE if crate::smp::users::move_task(frame) => return sched::exit_current(sp).0,
+            SYS_TEAM_SEND | SYS_TEAM_RECV => {
+                let word = (num == SYS_TEAM_SEND).then_some(frame.x[1]);
+                frame.x[0] = crate::smp::users::exchange(frame.x[0], word);
+                return sp;
+            }
+            SYS_YIELD if crate::smp::users::checkpoint(frame) => return sched::exit_current(sp).0,
+            SYS_YIELD => {}
+            SYS_GETTIME if session::time_granted() && sched::current_caps() & session::CAP_TIME != 0 => {}
+            SYS_EXIT => crate::smp::users::observe_exit(frame.x[0]),
+            _ => {
+                frame.x[0] = EPERM;
+                return sp;
+            }
+        }
+    }
     if crate::smp::cpu_id() != 0 && !matches!(num, SYS_YIELD | SYS_GETTIME | SYS_EXIT) {
         frame.x[0] = EPERM;
         return sp;
@@ -138,8 +159,7 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
                 // The boot/shell task exiting means the demo is done. Leave no
                 // trace: wipe the session RAM before powering off.
                 println!("[shutdown] powering off (exit code {})", frame.x[0]);
-                wipe::wipe_and_report();
-                shutdown();
+                wipe::handoff(wipe::Next::Shutdown);
             }
             next_sp
         }

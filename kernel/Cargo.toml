@@ -1,6 +1,6 @@
 [package]
 name = "aurora-kernel"
-version = "0.4.5"
+version = "0.5.0"
 edition = "2021"
 description = "Aurora: a real bootable aarch64 (ARM64) operating-system kernel"
 license = "MIT"
@@ -16,6 +16,8 @@ default = []
 # the local QEMU TLS gate. Never enable this for a build that should trust the
 # public web PKI as its identity.
 test-anchors = []
+# QEMU-only forced stop triggers while the initial EL0 cohort is live.
+smp-stop-test = ["test-anchors"]
 # QEMU-only synthetic health peer. Never part of a release.
 health-experiment = ["test-anchors"]
 room-experiment = ["health-experiment"]
@@ -23,6 +25,8 @@ room-experiment = ["health-experiment"]
 raspi4 = []
 # Real BCM2711 RNG200. QEMU raspi4b does not map this device.
 raspi4-rng200 = ["raspi4"]
+# Dedicated GPIO2/3 bus with an externally provisioned UTC clock.
+raspi4-ds3231 = ["raspi4"]
 # Mirror the UART output into the DT-reserved 0x50000000 window for headless boot logs.
 raspi4-bootlog = ["raspi4"]
 # Run the raspi4 smoke command sequence without UART input, then reset.
@@ -33,6 +37,8 @@ raspi4-reboot = ["raspi4"]
 raspi4-early-watchdog = ["raspi4"]
 # Real-Pi aggregate: RNG200 + reserved log window + automatic selftest/exit.
 raspi4-hw-selftest = ["raspi4-rng200", "raspi4-bootlog", "raspi4-selftest", "raspi4-reboot", "raspi4-early-watchdog"]
+# Physical-board PHY link check only. No packet DMA.
+raspi4-genet = ["raspi4-hw-selftest"]
 
 [profile.dev]
 panic = "abort"
