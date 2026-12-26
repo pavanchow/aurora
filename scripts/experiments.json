@@ -42,6 +42,8 @@
     "examples/room/workloads/newer.json": "f4fb9d67c6c3095e7deb4c6caf85b5845639e52d84671ba07ebf6241ed86c0bf",
     "scripts/tls-testchain/bundle.key": "c02ceff013baaad2f6437ed160851057ddc5a42f67cb7577bc7561a41ddbce3d",
     "examples/room/learned_actor.py": "e8c8a7cb85899284ca441ac1ee3ce7151a2222528db678f2c0d75d8612ff92ea",
-    "examples/room/AR04-PROTOCOL.md": "67bf74faee8b8e65d63cc90c481277a90f6312f2d92a52c808e8accc74a9999b"
+    "examples/room/AR04-PROTOCOL.md": "67bf74faee8b8e65d63cc90c481277a90f6312f2d92a52c808e8accc74a9999b",
+    "examples/room/observations/ar04/rows.jsonl": "6f8979c188c3a0d94b32499653fd6a652dc0db9b30f2a59751d659813f22e9c4",
+    "examples/room/observations/ar04/provenance.json": "b8189de3d00908849f8301dcc162c4f88358fd5e30c520d61300b657f1163f21"
   }
 }

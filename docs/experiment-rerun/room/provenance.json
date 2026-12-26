@@ -1,0 +1,21 @@
+{
+  "protocol": "AR03",
+  "source_commit": "597efd475da541c24ce3eb95a77b0e0576a90279",
+  "tracked_changes": false,
+  "source_scope": "trusted build receipt",
+  "aurora_elf_sha256": "c7ec6fbfa2c0d3cf4364005d5520e871421dc3716068f24da3e61e54635c83e6",
+  "linux_image_sha256": "d71f8b8df1f3d1c8bb83d232db328975bbd54d0036723f444f7c88c7c8af5e48",
+  "linux_initrd_sha256": "1ca916bfd9a7b85944aa68e96bc75d4598471267a83daa12c39190be97d5ce67",
+  "host_os": "Darwin",
+  "host_arch": "arm64",
+  "hardware_model": "Mac14,2",
+  "qemu": "QEMU emulator version 11.1.2",
+  "compiler": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "compiler_scope": "trusted build receipt",
+  "python": "3.15.0",
+  "declared_features": [
+    "room-experiment",
+    "health-experiment",
+    "test-anchors"
+  ]
+}

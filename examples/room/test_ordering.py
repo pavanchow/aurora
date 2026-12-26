@@ -1,4 +1,5 @@
 import io
+import json
 import mmap
 from pathlib import Path
 import runpy
@@ -61,6 +62,18 @@ class Ordering(unittest.TestCase):
                 self.assertEqual(emitted, [b"UNPROVISIONED", b"SEALED"] + [a for _, a in trace])
                 self.assertEqual(emitted[-1].decode(), outcome)
                 self.assertEqual(query.call_count, int(case != "exhausted"))
+
+    def test_recorded_ordering_collection(self):
+        base = HERE / "observations/ar04"
+        paired.validate(paired.read_rows(base / "rows.jsonl"), ordering=True)
+        meta = json.loads((base / "provenance.json").read_text(), object_pairs_hook=paired.unique)
+        self.assertEqual(meta["protocol"], "AR04")
+        self.assertIs(meta["tracked_changes"], False)
+        self.assertEqual(meta["source_scope"], "trusted build receipt")
+        self.assertEqual(meta["compiler_scope"], "trusted build receipt")
+        self.assertRegex(meta["source_commit"], r"^[a-f0-9]{40}$")
+        for name in ("aurora_elf", "linux_image", "linux_initrd"):
+            self.assertRegex(meta[name + "_sha256"], r"^[a-f0-9]{64}$")
 
     def test_exact_order_and_legacy_separation(self):
         ordered = list(rows())

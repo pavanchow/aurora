@@ -41,7 +41,7 @@ The batch exercises four document proposals, two fixed predicates, three
 budget denials and seven stale-handle checks. A second batch withholds
 the middle result between two accepted ones. A separate [learned actor](examples/room/LEARNED.md)
 runs five trials including one withheld control. The [study](docs/ROOM-RESEARCH.md)
-reports the 42-session pilot and six additional AR03 observations.
+reports the 42-session pilot, six AR03 observations and eight AR04 observations.
 The Linux guest matched the monitored wipe and result controls.
 [Platform evidence](docs/PLATFORM-EVIDENCE.md) distinguishes physical Pi
 readback at EL2 from synthetic quote, DMA and power-interruption fixtures.

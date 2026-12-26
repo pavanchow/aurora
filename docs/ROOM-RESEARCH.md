@@ -8,9 +8,9 @@ A service can return the right answer and still leave the caller without
 enough evidence to accept it. Aurora is an open-source research OS for
 studying that gap. A guest decides which operations and outputs it permits.
 A trusted supervisor withholds final confirmation until it has inspected
-guest RAM and observed shutdown. In a 42-VM health-query pilot and a separate
-six-VM deployment exercise, **Python on Linux matched Aurora on the measured
-cleanup and release outcomes**. The experiments found no unique erasure
+guest RAM and observed shutdown. Across a 42-VM health pilot, a six-VM
+deployment exercise and eight ordering observations, **Python on Linux
+matched Aurora on the measured cleanup and release outcomes**. The experiments found no unique erasure
 benefit. Aurora started faster in the pilot, but observing memory took much
 longer than the wipe itself.
 
@@ -39,7 +39,7 @@ The [guest](../kernel/src/room.rs) checks the operation and handle together.
 The credential is sealed. Its only use is a fixed authenticated
 `GET /health` to the local fixture.
 
-Aurora runs a fixed equality expression in Kindling. The policy can permit
+Aurora runs a fixed equality or ordering expression in Kindling. The policy can permit
 publication of equality between the two private inputs. It never accepts
 caller-chosen operands or labels. A valid `FINISH` must repeat both computed
 enums exactly. Both must be public to yield `FINAL`. The guest can deny
@@ -140,6 +140,32 @@ identifies revision `6aa13ff`, host, tools and artifact hashes. The older
 AH01 pilot used Aurora `85bc924` and has only rounded times and partial
 build metadata. The two datasets remain separate.
 
+### AR04 ordering and call exhaustion
+
+The [protocol](../examples/room/AR04-PROTOCOL.md) at `76fd346` fixed
+four pairs before measurement. The caller used the same RELABEL PUBLIC
+document on both guests. The guest compared the right version with the
+left. Linux made that comparison directly. Only Aurora ran Kindling bytecode
+and reported its instruction count. The call ceiling applied to both.
+
+| Case | Result on both | Charged calls | Health requests | Aurora total ms | Linux total ms |
+|---|---|---:|---:|---:|---:|
+| newer | `FINAL NEWER HEALTHY` | 22 | 1 | 2059.52 | 5862.15 |
+| older | `FINAL NOT_NEWER HEALTHY` | 22 | 1 | 2070.29 | 5947.67 |
+| equal | `FINAL NOT_NEWER HEALTHY` | 22 | 1 | 2081.32 | 5971.23 |
+| exhausted | `BUDGET CALLS` | 11 | 0 | 1820.88 | 5646.64 |
+
+All [eight rows](../examples/room/observations/ar04/rows.jsonl) have
+full 512 MiB scans at each phase, a live aligned canary, zero monitored
+matches at T2 and exit zero. Each guest recorded 13 denials
+in each of the first three cases. Exhaustion followed six denials per guest. Neither guest made an external request
+in that pair. The result supports agreement on these decisions and
+observations, including an early stop. It cannot establish equivalent
+VM budgets, general noninterference or a timing advantage. There was one
+trial per cell. The [record](../examples/room/observations/ar04/provenance.json)
+identifies the clean build and collector at `597efd4`. The trusted host
+could forge a build receipt. See [collection and review controls](V0.5.0-CLOSURE.md).
+
 ## Related work and contribution
 
 Qubes uses disposable environments for tasks such as opening untrusted
@@ -191,6 +217,7 @@ Run these commands from the repository root to check the existing records.
 python3 examples/one-shot/comparison/report.py examples/one-shot/comparison/pilot.jsonl
 python3 examples/one-shot/comparison/test_comparison.py
 python3 examples/room/paired.py examples/room/observations/rows.jsonl
+python3 examples/room/paired.py --ordering examples/room/observations/ar04/rows.jsonl
 python3 examples/room/test_workload.py
 ```
 
@@ -199,5 +226,5 @@ reject malformed EOF flags, missing trials, inconsistent phase durations
 and false releases. The [room tests](../examples/room/test_gate.py) and
 [health tests](../examples/one-shot/test_boundary.py) ensure an exception
 message cannot impersonate a short scan. For new observations, follow the
-[experiment guide](EXPERIMENTS.md) and check whether both comparisons ran.
+[experiment guide](EXPERIMENTS.md) and check whether all three comparisons ran.
 These test builds include public trust fixtures. Use synthetic data only.

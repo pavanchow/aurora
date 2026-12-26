@@ -36,7 +36,7 @@ Research candidate. No tag or release has been published for this candidate.
 - Linux seccomp and macOS confinement, typed equality and ordering workloads,
   four untrusted document proposals, independent rooms, operation and VM
   budgets, timing validation, run metadata and a separate experimental CI job.
-  Six further paired observations also matched on monitored cleanup.
+  Six equality and eight ordering observations also matched on monitored cleanup.
 - Restricted per-core EL0 execution with local roots, a timer and fault gate
   and measured peer retirement. The Pi selftest counts a seeded 32 MiB
   frame pool at EL2 and reads the NIC revision without enabling DMA.

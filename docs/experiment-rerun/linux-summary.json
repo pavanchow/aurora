@@ -1,0 +1,29 @@
+{
+  "mode": "full",
+  "checks": {
+    "prerequisites and fixtures": "passed",
+    "one-shot/test_boundary": "passed",
+    "one-shot/test_sandbox": "passed",
+    "one-shot/comparison/test_comparison": "passed",
+    "room/test_gate": "passed",
+    "room/test_workload": "passed",
+    "room/test_ordering": "passed",
+    "room/test_learned": "passed",
+    "SMP observer controls": "passed",
+    "historical pilot": "passed",
+    "recorded room pairs": "passed",
+    "health-experiment": "passed",
+    "room-experiment": "passed",
+    "health": "passed",
+    "room": "passed",
+    "multi": "passed",
+    "learned actor": "passed",
+    "SMP teams": "passed",
+    "SMP EL0": "passed",
+    "SMP forced stop": "passed",
+    "SMP session restart": "passed",
+    "SMP relay": "passed",
+    "signed parallel jobs": "passed",
+    "TCP streams": "passed"
+  }
+}

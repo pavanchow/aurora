@@ -243,3 +243,9 @@ decisions, denied the proposed action and had zero monitored matches at T2.
 One sample per guest per case, with other tests running on the host, cannot
 establish relative performance. Linux uses direct equality for these fixed
 limits. It has no Kindling budget implementation. See the [reproduction guide](../../docs/EXPERIMENTS.md).
+
+The [ordering protocol](AR04-PROTOCOL.md) adds [four pairs](observations/ar04/rows.jsonl)
+from a [clean collection](observations/ar04/provenance.json). Both guests
+agreed on NEWER, both NOT_NEWER cases and the early BUDGET CALLS stop.
+Each had four full T2 scans with zero monitored matches. Recheck with
+`python3 examples/room/paired.py --ordering examples/room/observations/ar04/rows.jsonl`.
