@@ -271,6 +271,7 @@ pub fn revoke_capability(cap: u32) -> bool {
     }
     s.caps &= !cap;
     TASK_CAPS.store(s.caps & USER_CAPS, Ordering::Release);
+    crate::smp::tasks::revoke_services(cap);
     if cap & CAP_NET != 0 {
         // "cap revoke net" means both the broad capability and every scoped
         // host grant. Also drop secret-use grants so regranting net cannot

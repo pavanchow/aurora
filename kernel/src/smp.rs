@@ -333,6 +333,8 @@ pub fn start_and_test() -> bool {
 }
 
 mod probe;
+mod service_state;
+mod services;
 pub(crate) mod task_state;
 pub mod tasks;
 pub mod user_probe;
@@ -395,6 +397,7 @@ extern "C" fn smp_secondary_resume() -> ! {
 }
 
 pub fn stop_others() {
+    tasks::revoke_services(u32::MAX);
     let peers = ADMISSION.close();
     if peers == 0 || SHUTDOWN_MASK.load(Ordering::Acquire) & peers == peers {
         users::close();

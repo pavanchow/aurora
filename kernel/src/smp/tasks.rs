@@ -2,7 +2,7 @@
 use super::task_state::{
     index, token, Endpoint, Launch, Owner, View, BUSY, DENIED, HEADER, MAX, MAX_EPOCH,
 };
-use super::{cpu_id, running_mask, users};
+use super::{cpu_id, running_mask, service_state::Mailbox, services, users};
 use crate::aspace::mobile;
 use crate::exceptions::TrapFrame;
 use crate::{aspace, exceptions, mem, mmu, ptable, sched, session, syscall, timer, zeroize};
@@ -23,6 +23,7 @@ const CANCELLED: u32 = 4;
 struct Task {
     frame: UnsafeCell<TrapFrame>,
     endpoint: Endpoint,
+    services: Mailbox,
     start: AtomicU64,
     budget: AtomicU64,
     caps: AtomicU32,
@@ -45,6 +46,7 @@ impl Task {
                 padding: 0,
             }),
             endpoint: Endpoint::new(),
+            services: Mailbox::new(),
             start: AtomicU64::new(0),
             budget: AtomicU64::new(0),
             caps: AtomicU32::new(0),
@@ -84,6 +86,7 @@ impl Task {
             });
         }
         self.endpoint.open(id);
+        self.services.open(id, services::grants(launch.caps));
         self.caps.store(launch.caps, Ordering::Relaxed);
         self.budget.store(
             timer::read_cntfrq() * u64::from(launch.ticks) / timer::TICK_HZ,
@@ -95,6 +98,7 @@ impl Task {
     fn clear(&self) {
         self.endpoint.close();
         self.endpoint.bind(0);
+        self.services.clear();
         self.start.store(0, Ordering::Relaxed);
         self.budget.store(0, Ordering::Relaxed);
         self.caps.store(0, Ordering::Relaxed);
@@ -172,7 +176,28 @@ pub fn spawn(image: crate::bundle::VerifiedTask<'_>) -> Option<u64> {
 }
 
 pub fn request(id: u64, target: Option<usize>) -> bool {
-    index(id).is_some_and(|i| OWNERS[i].request(id, running_mask(), target))
+    let Some(i) = index(id) else { return false };
+    if target.is_some() {
+        return OWNERS[i].request(id, running_mask(), target);
+    }
+    cpu_id() == 0
+        && exceptions::without_irqs(|| {
+            if !OWNERS[i].request(id, running_mask(), None) {
+                return false;
+            }
+            with(|tasks| tasks[i].services.revoke([true; 2]));
+            true
+        })
+}
+
+pub(crate) fn revoke_services(caps: u32) {
+    if cpu_id() == 0 && active() {
+        with(|tasks| {
+            for task in tasks {
+                task.services.revoke(services::grants(caps));
+            }
+        });
+    }
 }
 
 pub fn link(a: u64, b: u64) -> bool {
@@ -254,6 +279,7 @@ pub fn status(id: u64, reap: bool) -> Option<Status> {
 }
 
 fn retire(i: usize, space: usize, owner: View, outcome: u32, result: u64) {
+    with(|tasks| tasks[i].services.clear());
     mobile::release(space, true);
     with(|tasks| {
         let task = &tasks[i];
@@ -273,6 +299,13 @@ pub fn admit() {
     let cpu = cpu_id();
     if cpu != 0 && super::ADMISSION.stopping() {
         return;
+    }
+    if cpu == 0 {
+        with(|tasks| {
+            for task in tasks {
+                services::issue(&task.services);
+            }
+        });
     }
     for (i, owner) in OWNERS.iter().enumerate() {
         let Some(held) = owner.take(cpu) else {
@@ -379,7 +412,8 @@ fn message(i: usize, id: u64, num: u64, peer: u64, word: u64) -> u64 {
 pub fn dispatch(i: usize, sp: usize) -> usize {
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
-    let id = OWNERS[i].view().id();
+    let owner = OWNERS[i].view();
+    let id = owner.id();
     let caps = sched::current_caps() & session::task_caps();
     frame.x[0] = match num {
         syscall::SYS_YIELD => return reschedule(i, sp, false),
@@ -390,6 +424,11 @@ pub fn dispatch(i: usize, sp: usize) -> usize {
         }
         MIGRATE if request(id, Some(frame.x[0] as usize)) => return reschedule(i, sp, false),
         CPU => cpu_id() as u64,
+        services::CLOCK..=services::CANCEL if owner.live() => with(|tasks| {
+            tasks[i]
+                .services
+                .call(id, services::grants(caps), num, frame.x[0])
+        }),
         _ => DENIED,
     };
     sp

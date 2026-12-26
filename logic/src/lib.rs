@@ -188,3 +188,7 @@ mod genet;
 #[cfg(test)]
 #[path = "../../kernel/src/smp/task_state.rs"]
 mod task_state;
+
+#[cfg(test)]
+#[path = "../../kernel/src/smp/service_state.rs"]
+mod service_state;

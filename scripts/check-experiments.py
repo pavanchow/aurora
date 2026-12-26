@@ -155,6 +155,7 @@ def main():
     check("multi", python, "examples/room/multi.py", room)
     check("learned actor", python, "examples/room/learned.py", room)
     check("Independent SMP tasks", python, "scripts/check-smp-tasks.py")
+    check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
     check("Terminal stack retirement", python, "scripts/check-wipe-boundary.py")
