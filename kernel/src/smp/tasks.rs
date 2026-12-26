@@ -19,6 +19,7 @@ const EXITED: u32 = 1;
 const FAULT: u32 = 2;
 const TIMEOUT: u32 = 3;
 const CANCELLED: u32 = 4;
+const EXHAUSTED: u32 = 5;
 
 struct Task {
     frame: UnsafeCell<TrapFrame>,
@@ -26,6 +27,9 @@ struct Task {
     services: Mailbox,
     start: AtomicU64,
     budget: AtomicU64,
+    elapsed: AtomicU64,
+    calls: AtomicU32,
+    limit: AtomicU32,
     caps: AtomicU32,
     visited: AtomicU32,
     ticks: AtomicU32,
@@ -49,6 +53,9 @@ impl Task {
             services: Mailbox::new(),
             start: AtomicU64::new(0),
             budget: AtomicU64::new(0),
+            elapsed: AtomicU64::new(0),
+            calls: AtomicU32::new(0),
+            limit: AtomicU32::new(0),
             caps: AtomicU32::new(0),
             visited: AtomicU32::new(0),
             ticks: AtomicU32::new(0),
@@ -58,9 +65,25 @@ impl Task {
         }
     }
 
-    fn expired(&self) -> bool {
+    fn elapsed(&self) -> u64 {
         timer::counter().wrapping_sub(self.start.load(Ordering::Relaxed))
-            >= self.budget.load(Ordering::Relaxed)
+    }
+
+    fn expired(&self) -> bool {
+        self.elapsed() >= self.budget.load(Ordering::Relaxed)
+    }
+
+    fn charge(&self) -> Option<u32> {
+        if self.expired() {
+            return Some(TIMEOUT);
+        }
+        let calls = self.calls.load(Ordering::Relaxed);
+        if calls >= self.limit.load(Ordering::Relaxed) {
+            return Some(EXHAUSTED);
+        }
+        // The sole owner publishes the count with the frame on migration.
+        self.calls.store(calls + 1, Ordering::Relaxed);
+        None
     }
 
     fn clear_frame(&self) {
@@ -87,6 +110,7 @@ impl Task {
         }
         self.endpoint.open(id);
         self.services.open(id, services::grants(launch.caps));
+        self.limit.store(launch.calls, Ordering::Relaxed);
         self.caps.store(launch.caps, Ordering::Relaxed);
         self.budget.store(
             timer::read_cntfrq() * u64::from(launch.ticks) / timer::TICK_HZ,
@@ -101,6 +125,9 @@ impl Task {
         self.services.clear();
         self.start.store(0, Ordering::Relaxed);
         self.budget.store(0, Ordering::Relaxed);
+        self.elapsed.store(0, Ordering::Relaxed);
+        self.calls.store(0, Ordering::Relaxed);
+        self.limit.store(0, Ordering::Relaxed);
         self.caps.store(0, Ordering::Relaxed);
         self.visited.store(0, Ordering::Relaxed);
         self.ticks.store(0, Ordering::Relaxed);
@@ -233,6 +260,11 @@ pub struct Status {
     pub result: u64,
     pub caps: u32,
     pub peer: u64,
+    pub start: u64,
+    pub budget: u64,
+    pub elapsed: u64,
+    pub calls: u32,
+    pub limit: u32,
 }
 
 pub fn status(id: u64, reap: bool) -> Option<Status> {
@@ -249,6 +281,7 @@ pub fn status(id: u64, reap: bool) -> Option<Status> {
                 FAULT => "fault",
                 TIMEOUT => "timeout",
                 CANCELLED => "cancelled",
+                EXHAUSTED => "exhausted",
                 _ => panic!("missing task outcome"),
             }
         } else {
@@ -267,6 +300,15 @@ pub fn status(id: u64, reap: bool) -> Option<Status> {
             },
             caps: task.caps.load(Ordering::Acquire),
             peer: task.endpoint.peer(),
+            start: task.start.load(Ordering::Acquire),
+            budget: task.budget.load(Ordering::Acquire),
+            elapsed: if owner.ended() {
+                task.elapsed.load(Ordering::Acquire)
+            } else {
+                task.elapsed()
+            },
+            calls: task.calls.load(Ordering::Acquire),
+            limit: task.limit.load(Ordering::Acquire),
         }
     });
     if reap {
@@ -287,6 +329,7 @@ fn retire(i: usize, space: usize, owner: View, outcome: u32, result: u64) {
         task.clear_frame();
         task.result.store(result, Ordering::Relaxed);
         task.outcome.store(outcome, Ordering::Relaxed);
+        task.elapsed.store(task.elapsed(), Ordering::Relaxed);
     });
     OWNERS[i].finish(owner);
 }
@@ -410,6 +453,9 @@ fn message(i: usize, id: u64, num: u64, peer: u64, word: u64) -> u64 {
 }
 
 pub fn dispatch(i: usize, sp: usize) -> usize {
+    if let Some(reason) = with(|tasks| tasks[i].charge()) {
+        return leave(i, sp, reason, 0);
+    }
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
     let owner = OWNERS[i].view();

@@ -4,13 +4,16 @@ use core::sync::atomic::{AtomicU64, Ordering};
 pub const MAX: usize = 8;
 pub const DENIED: u64 = u64::MAX - 1;
 pub const BUSY: u64 = u64::MAX - 2;
-pub const HEADER: usize = 8;
+pub const HEADER: usize = 12;
+pub const PAGES: u8 = 3;
+const MAX_CALLS: u32 = 1 << 24;
 pub const MAX_EPOCH: u32 = 0x7fff_ffff;
 
 pub struct Launch {
     pub cpu: usize,
     pub ticks: u16,
     pub caps: u32,
+    pub calls: u32,
 }
 
 impl Launch {
@@ -19,14 +22,21 @@ impl Launch {
         let cpu = header[0] as usize;
         let ticks = u16::from_le_bytes([header[2], header[3]]);
         let caps = u32::from_le_bytes(header[4..8].try_into().ok()?);
-        if header[1] != 0
+        let calls = u32::from_le_bytes(header[8..12].try_into().ok()?);
+        if header[1] != PAGES
+            || !(1..=MAX_CALLS).contains(&calls)
             || !admitted(online, cpu)
             || !(1..=6000).contains(&ticks)
             || caps & !grants != 0
         {
             return None;
         }
-        Some(Self { cpu, ticks, caps })
+        Some(Self {
+            cpu,
+            ticks,
+            caps,
+            calls,
+        })
     }
 }
 
@@ -260,9 +270,14 @@ mod tests {
 
     #[test]
     fn signed_header_is_bounded_and_subset_of_active_grants() {
-        let good = [2, 0, 112, 23, 12, 0, 0, 0];
-        let Launch { cpu, ticks, caps } = Launch::parse(&good, 5, 14).unwrap();
-        assert_eq!((cpu, ticks, caps), (2, 6000, 12));
+        let good = [2, 3, 112, 23, 12, 0, 0, 0, 0, 0, 0, 1];
+        let Launch {
+            cpu,
+            ticks,
+            caps,
+            calls,
+        } = Launch::parse(&good, 5, 14).unwrap();
+        assert_eq!((cpu, ticks, caps, calls), (2, 6000, 12, MAX_CALLS));
         for n in 0..HEADER {
             assert!(Launch::parse(&good[..n], 5, 14).is_none());
         }
@@ -270,10 +285,13 @@ mod tests {
             (0, 1),
             (0, 4),
             (0, 255),
-            (1, 1),
+            (1, 2),
+            (1, 4),
             (2, 113),
             (4, 15),
             (7, 128),
+            (8, 1),
+            (11, 0),
         ] {
             let mut bad = good;
             bad[i] = v;
@@ -281,6 +299,16 @@ mod tests {
         }
         assert!(Launch::parse(&[0; 8], 1, 14).is_none());
         assert!(Launch::parse(&good, 5, 8).is_none());
+    }
+
+    #[test]
+    fn task_limits_do_not_depend_on_private_payload() {
+        let mut bytes = [0xff; HEADER + 12];
+        bytes[..HEADER].copy_from_slice(&[0, 3, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
+        let launch = Launch::parse(&bytes, 1, 0).unwrap();
+        assert_eq!((launch.calls, launch.ticks, launch.caps), (1, 1, 0));
+        bytes[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(Launch::parse(&bytes, 1, 0).is_none());
     }
 
     #[test]

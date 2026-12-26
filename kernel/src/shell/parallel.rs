@@ -21,9 +21,9 @@ pub(super) fn grant(name: &str) -> u32 {
 
 fn status(id: u64, reap: bool) {
     if let Some(s) = tasks::status(id, reap) {
-        println!("[task] {} id={} state={} cpu={} visited={:#x} preemptions={} moves={} result={} caps={:#x} peer={}",
+        println!("[task] {} id={} state={} cpu={} visited={:#x} preemptions={} moves={} result={} caps={:#x} peer={} start={} budget={} elapsed={} calls={}/{} pages={}",
             if reap { "reaped" } else { "status" }, id, s.state, s.cpu, s.visited,
-            s.preemptions, s.moves, s.result, s.caps, s.peer);
+            s.preemptions, s.moves, s.result, s.caps, s.peer, s.start, s.budget, s.elapsed, s.calls, s.limit, crate::smp::task_state::PAGES);
     } else {
         println!("[task] denied");
     }

@@ -88,9 +88,9 @@ def collect(ticket, dest):
     """
 
 
-def spawn(proc, source, cpu, caps, *, payload=b"", ticks=6000):
+def spawn(proc, source, cpu, caps, *, payload=b"", ticks=6000, calls=1 << 24):
     program = FIXTURE["assemble"](source + "\n9: udf #0")
-    return launch(proc, FIXTURE["signed"](program, cpu, caps=caps, payload=payload, ticks=ticks))
+    return launch(proc, FIXTURE["signed"](program, cpu, caps=caps, payload=payload, ticks=ticks, calls=calls))
 
 
 EXIT = """
@@ -222,7 +222,16 @@ def cancellation(proc, observer, areas):
                            n=45000 + len(state))
         if state == "cancelled":
             FIXTURE["cancel"](proc, ident)
-        elif state != "timeout":
+        elif state == "timeout":
+            before = status(proc, ident)
+            after = FIXTURE["move"](proc, ident, 3)
+            require(word in table(observer, areas), "lost claim on move")
+            expired = wait(proc, ident, state="timeout", cpu=3, moves=1, visited=10, calls=1)
+            require(all(len({before[k], after[k], expired[k]}) == 1 for k in ("start", "budget", "limit"))
+                    and before["elapsed"] < after["elapsed"] < expired["budget"] <= expired["elapsed"],
+                    "deadline changed across migration")
+            print("QMP pending service moved 1->3, original deadline expired, one call charged")
+        else:
             migrate(proc, ident)
         wait(proc, ident, state=state)
         require(word not in table(observer, areas), state + " retained request")
@@ -234,6 +243,22 @@ def cancellation(proc, observer, areas):
     migrate(proc, ident)
     finish(proc, ident, result=42)
     print("QMP issued work cancelled after migration, retry, operator cancel, fault, exit, timeout and revoke")
+
+
+def budgets(proc, observer, areas):
+    first = pl031(observer)
+    sibling = spawn(proc, submit(16, 0, "x19") + WAIT_MOVE + collect("x19", "x20") + EXIT, 2, TIME)
+    prefix, (clock,) = ready(observer, areas, sibling, 1)
+    require(first <= clock - prefix <= pl031(observer), "missing sibling clock")
+    body = expect(16, "#0") + expect(13, "#3", 3) + EXIT
+    for limit, state, result in ((2, "exhausted", 0), (3, "exited", 42)):
+        ident = spawn(proc, body, 1, 0, calls=limit)
+        finish(proc, ident, state, cpu=3, visited=10, moves=1, result=result, calls=limit, limit=limit)
+        require(clock in table(observer, areas), "sibling lost reply on independent expiry")
+    migrate(proc, sibling)
+    finish(proc, sibling, cpu=3, moves=1, result=42)
+    require(exit_frame(observer, areas, 3)[20] == clock - prefix, "sibling clock not collected")
+    print("QMP denied SVC + migration charged, third SVC refused at limit 2, allowed at 3, sibling intact")
 
 
 def stop(proc, observer, areas, action):
@@ -311,6 +336,8 @@ def check():
         proc.stdin.write(b"S")
         proc.stdin.flush()
         until(proc, PROMPT)
+        command(proc, "session start")
+        budgets(proc, observer, areas)
         command(proc, "session start")
         cancellation(proc, observer, areas)
         old = stop_with_claim(proc, observer, areas, "wipe")

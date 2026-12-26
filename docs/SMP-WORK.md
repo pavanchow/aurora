@@ -205,16 +205,17 @@ the signed image and input.
 
 The [loader](../kernel/src/bundle.rs) uses the parallel bundle envelope
 with magic `AURTASK1`, the exact running CPU mask and the same validity,
-replay and size limits. Each signature covers one image. The first eight
+replay and size limits. Each signature covers one image. The first twelve
 data bytes declare the launch parameters. Integers are little-endian.
 
 | Offset | Type | Meaning |
 | --- | --- | --- |
 | 0 | u8 | Initial CPU index in the admitted mask |
-| 1 | u8 | Reserved, must be zero |
+| 1 | u8 | Exactly three user pages for code, data and stack |
 | 2 | u16 | Elapsed budget in hundredths of a second, 1 through 6000 |
 | 4 | u32 | Task capability subset of the current session |
-| 8 | bytes | Private payload, 0 through 504 bytes |
+| 8 | u32 | SVC call limit, 1 through 16,777,216 |
+| 12 | bytes | Private payload, 0 through 500 bytes |
 
 At entry x0 points to the private payload, x1 holds its length, x2 the
 logical ID and x3 the initial CPU. The rest of the data page and the
@@ -247,6 +248,7 @@ operations and unrestricted UART writes are unavailable to these tasks.
 | 14 | None | Current physical CPU index |
 | 15 | None | Linked peer ID |
 
+[CPU 0 services](SMP-SERVICES.md) use SVCs 16 through 19.
 Calls 11, 12 and 15 require the message grant. The trusted operator
 can link two distinct, live, unpaired tasks with that grant. One word
 can wait in each direction. Full sends, empty reads and querying a
@@ -283,12 +285,19 @@ resume in EL0t with exceptions unmasked. The exclusive monitor clears.
 FP/SIMD still traps. Privileged stacks, spin guards and kernel workers
 never migrate.
 
-The physical counter budget starts at publication and includes queue
-time. Admission, timer preemption and yield check it. Scheduling and
+The status line exposes start, budget and elapsed in physical counter
+cycles. The budget starts just before publication and includes queue
+time. Admission, timer preemption and SVC entry check it. Scheduling and
 interrupt latency can delay enforcement. Exit, fault, cancellation
 and timeout retire on the owning CPU. It clears the user pages, tables,
 pending input and saved transfer frame before releasing the result.
-Fault results hold the exception class. Cancellation and timeout return
+Every admitted SVC, including a denied operation, migration request,
+poll, yield or exit, charges the signed call limit. The next SVC after
+the limit retires the task as `exhausted` before dispatch. A time
+limit still covers code issuing no calls. Status includes charged calls,
+the original call limit and the three-page user reservation. Kernel
+stacks, page tables and service storage are separate. The reported
+elapsed cycles freeze at retirement. Fault results hold the exception class. Cancellation and timeout return
 zero with distinct states. As on pinned jobs, a retired kernel stack
 can retain trap data until reuse or wipe.
 

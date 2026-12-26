@@ -23,7 +23,8 @@ TOP = CODE + 4 * PAGE
 MSG, TIME = 4, 8
 STATUS = re.compile(
     r"\[task\] (status|reaped) id=(\d+) state=([a-z]+) cpu=(\d) visited=(0x[0-9a-f]+) "
-    r"preemptions=(\d+) moves=(\d+) result=(\d+) caps=(0x[0-9a-f]+) peer=(\d+)"
+    r"preemptions=(\d+) moves=(\d+) result=(\d+) caps=(0x[0-9a-f]+) peer=(\d+) "
+    r"start=(\d+) budget=(\d+) elapsed=(\d+) calls=(\d+)/(\d+) pages=(\d+)"
 )
 
 
@@ -41,8 +42,9 @@ def assemble(source):
         return image.read_bytes()
 
 
-def signed(code, cpu, *, caps=0, ticks=6000, payload=b"", mask=15, magic=b"AURTASK1"):
-    data = struct.pack("<BBHI", cpu, 0, ticks, caps) + payload
+def signed(code, cpu, *, caps=0, ticks=6000, payload=b"", mask=15, magic=b"AURTASK1",
+           calls=1 << 24, pages=3):
+    data = struct.pack("<BBHII", cpu, pages, ticks, caps, calls) + payload
     start, end = NOW - 300, NOW + 300
     message = magic + struct.pack("<IIIQQ", len(code), len(data), mask, start, end) + code + data
     with tempfile.NamedTemporaryFile() as f:
@@ -79,8 +81,12 @@ def status(proc, ident, reap=False):
     m = STATUS.fullmatch(reply)
     require(m and int(m[2]) == ident and m[1] == ("reaped" if reap else "status"),
             f"bad task observation: {reply}")
+    require(int(m[11]) > 0 and int(m[12]) > 0 and 0 <= int(m[14]) <= int(m[15]) <= 1 << 24
+            and int(m[16]) == 3, "invalid task accounting")
     return dict(state=m[3], cpu=int(m[4]), visited=int(m[5], 0), ticks=int(m[6]),
-                moves=int(m[7]), result=int(m[8]), caps=int(m[9], 0), peer=int(m[10]))
+                moves=int(m[7]), result=int(m[8]), caps=int(m[9], 0), peer=int(m[10]),
+                start=int(m[11]), budget=int(m[12]), elapsed=int(m[13]),
+                calls=int(m[14]), limit=int(m[15]), pages=int(m[16]))
 
 
 def wait(proc, ident, *, minimum=0, **wanted):
@@ -248,6 +254,10 @@ def lifecycle(proc, observer, areas):
         command(proc, signed(programs[0], 0, **spec), BAD_SIGNATURE)
     for cpu, caps, ticks in [(4, 0, 30), (0, 0, 0), (0, 1, 100), (1, 16, 100)]:
         command(proc, signed(programs[0], cpu, caps=caps, ticks=ticks), DENIED)
+    for spec in (dict(calls=0), dict(calls=(1 << 24) + 1), dict(pages=2), dict(pages=4)):
+        command(proc, signed(programs[0], 0, **spec), DENIED)
+    limited = signed(programs[0], 0, calls=3)
+    command(proc, limited[:-8] + "04000000", BAD_SIGNATURE)
     images = [signed(code, cpu) for cpu, code in enumerate(programs)]
     command(proc, "cap revoke compute")
     command(proc, images[0], DENIED)

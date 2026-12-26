@@ -93,3 +93,14 @@ physical task table. It then checks parked peer registers, the stop
 mask, the table pointer, frame pool and selected stacks. Neither build
 is a release artifact. This test covers emulated hardware and the
 specified RAM ranges.
+
+## Budget controls
+
+The gate moves a task with a CPU 0 claim still outstanding. It requires
+the start counter and duration to stay fixed through migration, an
+elapsed time at least as long as the original budget at timeout and the
+claim absent from the task table before reaping. A separate task uses
+a denied clock read and a migration as its first two SVCs. An exit on
+the third call must fail with a two-call grant and succeed with a
+three-call grant. A sibling's unread clock reply must survive both
+outcomes and be delivered after that sibling moves.
