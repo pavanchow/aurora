@@ -34,6 +34,7 @@ macOS with Homebrew, Git and rustup installed
 ```sh
 brew install python@3.13 openssl@3 qemu llvm pkgconf
 export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix openssl@3)/bin:$(brew --prefix llvm)/bin:$PATH"
+export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 ```
 
 The TLS key-update fixture requires a C compiler, OpenSSL development
@@ -41,6 +42,8 @@ headers and libraries, and the `openssl` pkg-config entry. The commands
 above supply these dependencies. Record both `openssl version` and
 `pkg-config --modversion openssl` because the command and linked library
 can come from different installations.
+The explicit pkg-config path selects Homebrew's keg-only OpenSSL 3
+development files even when an unrelated linked OpenSSL is installed.
 
 Install the pinned toolchain on either platform
 
@@ -121,7 +124,10 @@ Neither fixture establishes confinement of the ordinary network driver.
 ## Reading the results
 
 The [workflow](../.github/workflows/experiments.yml) runs the default checks
-on relevant pull requests on Linux and macOS. Weekly and manual runs also
+on relevant pull requests on Ubuntu and the Intel macOS 15 runner.
+The initial ARM macOS job was cancelled before runner allocation because
+GitHub reported capacity constraints. Local ARM Mac evidence remains
+separate. Weekly and manual runs also
 try the paired comparisons. Manual runs can disable that option. For each
 host, CI retains only `target/experiment_ci/report.json` as an artifact for
 14 days. It records the mode, named check statuses and, for successful fresh

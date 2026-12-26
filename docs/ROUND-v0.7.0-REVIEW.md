@@ -159,3 +159,20 @@ documentation issues. Continuity now names the exact public equality bit.
 The evidence log labels its older ACVP and 512-pair P-384 excerpts as
 97e1e95 checks. Those primitive files are unchanged at af4454a. The final
 debug/release, peer and compiled-code checks retain their own source.
+
+Hosted CI and the x86-64/ARM64 release reproducibility checks passed at
+c08c2c9. The first hosted experimental Ubuntu job passed with 45 checks
+and one capability skip for its older OpenSSL group peer. The full
+three-group peer ran locally on both hosts. GitHub cancelled
+its ARM macOS peer without allocating a runner or running any steps,
+reporting hosted-runner capacity constraints. The experimental matrix
+now selects the supported Intel macOS 15 label. The original cancellation
+remains recorded in workflow run 51990277587. This changes neither the
+release workflow nor the local ARM Mac measurements.
+The follow-up also sets the selected Homebrew OpenSSL 3 pkg-config path
+explicitly. Its keg-only development metadata otherwise depends on the
+runner's preinstalled libraries. The focused peer was repeated with
+that selected library.
+A separate reproduction recheck verified the runner label, dynamic
+Homebrew paths and restricted OpenSSL 3 metadata selection. Actionlint,
+links, diff checks and all three archive tests passed before push.

@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -62,8 +62,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install python@3.13 openssl@3 qemu llvm mbedtls pkgconf
-          echo "AURORA_REQUIRE_HYBRID=1" >> "$GITHUB_ENV"
-          echo "MBEDTLS_SERVER=$(brew --prefix mbedtls)/bin/ssl_server2" >> "$GITHUB_ENV"
+          {
+            echo "AURORA_REQUIRE_HYBRID=1"
+            echo "MBEDTLS_SERVER=$(brew --prefix mbedtls)/bin/ssl_server2"
+            echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          } >> "$GITHUB_ENV"
           {
             echo "$(brew --prefix python@3.13)/libexec/bin"
             echo "$(brew --prefix openssl@3)/bin"
