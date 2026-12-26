@@ -3,7 +3,7 @@
 use crate::{
     ecdh_p384, mlkem,
     tls::{
-        ClientShares, KeySchedule, GROUP_SECP384R1, GROUP_X25519, GROUP_X25519_MLKEM768,
+        Alert, ClientShares, KeySchedule, GROUP_SECP384R1, GROUP_X25519, GROUP_X25519_MLKEM768,
         HYBRID_SERVER_LEN,
     },
     x25519,
@@ -82,40 +82,49 @@ impl Exchange {
     }
 
     /// Consume the entire offer even for a malformed or unsolicited share.
-    pub fn finish(&mut self, group: u16, peer: &[u8], schedule: &mut KeySchedule) -> bool {
+    pub fn finish(
+        &mut self,
+        group: u16,
+        peer: &[u8],
+        schedule: &mut KeySchedule,
+    ) -> Result<(), Alert> {
         let mut ikm = Zeroizing::new([0; 64]);
         let len = self.agree(group, peer, &mut ikm);
         self.clear();
-        if let Some(n) = len {
-            schedule.derive_handshake(&ikm[..n]);
-            true
-        } else {
-            schedule.clear();
-            false
-        }
+        let n = len.inspect_err(|_| schedule.clear())?;
+        schedule.derive_handshake(&ikm[..n]);
+        Ok(())
     }
 
-    fn agree(&self, group: u16, peer: &[u8], out: &mut [u8; 64]) -> Option<usize> {
+    fn agree(&self, group: u16, peer: &[u8], out: &mut [u8; 64]) -> Result<usize, Alert> {
+        use Alert::{IllegalParameter, InternalError};
         if !self.ready {
-            return None;
+            return Err(InternalError);
         }
         match group {
             GROUP_SECP384R1 => {
-                ecdh_p384::shared_secret(&self.scalar, peer, (&mut out[..48]).try_into().ok()?)
+                let secret = (&mut out[..48]).try_into().map_err(|_| InternalError)?;
+                ecdh_p384::shared_secret(&self.scalar, peer, secret)
                     .then_some(48)
+                    .ok_or(IllegalParameter)
             }
             GROUP_X25519 => {
-                x_shared(&self.x, peer, &mut out[..32])?;
-                Some(32)
+                x_shared(&self.x, peer, &mut out[..32]).ok_or(IllegalParameter)?;
+                Ok(32)
             }
             GROUP_X25519_MLKEM768 if peer.len() == HYBRID_SERVER_LEN => {
                 let (ct, x) = peer.split_at(1088);
                 let (kem, shared) = out.split_at_mut(32);
-                x_shared(&self.hybrid_x, x, shared)?;
-                mlkem::decapsulate(&self.dk, ct.try_into().ok()?, kem.try_into().ok()?)
-                    .then_some(64)
+                x_shared(&self.hybrid_x, x, shared).ok_or(IllegalParameter)?;
+                mlkem::decapsulate(
+                    &self.dk,
+                    ct.try_into().map_err(|_| IllegalParameter)?,
+                    kem.try_into().map_err(|_| InternalError)?,
+                )
+                .then_some(64)
+                .ok_or(InternalError)
             }
-            _ => None,
+            _ => Err(IllegalParameter),
         }
     }
 }
@@ -180,10 +189,47 @@ mod tests {
             };
             let mut ks = KeySchedule::new();
             ks.handshake.fill(1);
-            assert!(!ex.finish(group, &[0; 1120][..len], &mut ks));
+            assert_eq!(
+                ex.finish(group, &[0; 1120][..len], &mut ks),
+                Err(Alert::IllegalParameter)
+            );
             assert_eq!(ks.handshake, [0; 32]);
             cleared(&ex);
-            assert!(!ex.finish(29, &x25519::BASEPOINT, &mut ks));
+            assert_eq!(
+                ex.finish(29, &x25519::BASEPOINT, &mut ks),
+                Err(Alert::InternalError)
+            );
+        }
+    }
+
+    #[test]
+    fn implicit_rejection_derives_keys_but_a_damaged_local_key_is_fatal() {
+        let mut share = [0; HYBRID_SERVER_LEN];
+        share[1088..].copy_from_slice(&x25519::BASEPOINT);
+        for damaged in [false, true] {
+            let mut ex = Exchange::default();
+            let mut draw = 1;
+            ex.prepare(|buf| {
+                buf.fill(draw);
+                draw += 1;
+                true
+            })
+            .unwrap();
+            let mut ks = KeySchedule::new();
+            ks.handshake.fill(42);
+            if damaged {
+                ex.dk[2336] ^= 1;
+            }
+            let result = ex.finish(GROUP_X25519_MLKEM768, &share, &mut ks);
+            cleared(&ex);
+            if damaged {
+                assert_eq!(result, Err(Alert::InternalError));
+                assert_eq!(ks.handshake, [0; 32]);
+            } else {
+                assert_eq!(result, Ok(()));
+                assert_ne!(ks.handshake, [0; 32]);
+                assert_ne!(ks.handshake, [42; 32]);
+            }
         }
     }
 
@@ -233,7 +279,7 @@ mod tests {
         );
         peer[1088..].copy_from_slice(&bob);
         let mut ks = KeySchedule::new();
-        assert!(ex.finish(4588, &peer, &mut ks));
+        assert_eq!(ex.finish(4588, &peer, &mut ks), Ok(()));
         cleared(&ex);
         assert_eq!(
             ks.handshake,
@@ -244,6 +290,6 @@ mod tests {
             ks.client_hs_traffic(&th),
             h("eeb8ee87ba3a0b23455cd2210371f267a8b087073f19460e74d101dac8e185e9")
         );
-        assert!(!ex.finish(4588, &peer, &mut ks));
+        assert_eq!(ex.finish(4588, &peer, &mut ks), Err(Alert::InternalError));
     }
 }

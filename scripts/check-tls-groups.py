@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Require single-group TLS 1.3 peers, authenticated bodies and fail-closed controls."""
+from concurrent.futures import ThreadPoolExecutor
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
 import re
 import select
 import socket
+import ssl
 import subprocess
 import tempfile
 import time
@@ -54,7 +56,7 @@ def trial(directory, host, openssl_group, group, code, wrong=False):
             if peer.poll() is None:
                 peer.kill()
     log = trace.read_text()
-    require(log.count("ClientHello") == 1, "missing initial handshake or attempted fallback")
+    require(log.count("ClientHello") == 1, "expected one ClientHello on the accepted connection")
     if wrong or group is None:
         require("[fetch] request failed " in result and "[fetch] HTTP" not in result
                 and marker not in result and "[fetch] body:" not in result
@@ -66,7 +68,7 @@ def trial(directory, host, openssl_group, group, code, wrong=False):
         else:
             require(b"no suitable key share" in output.lower() and "ServerHello" not in log,
                     "peer did not refuse unsupported group")
-            print(f"{openssl_group} no common group, no retry")
+            print(f"{openssl_group} no common group, one ClientHello on the accepted connection")
         return
     require(peer.returncode == 0 and log.count("ServerHello") == 1
             and re.search(r"^<<< .*Finished", log, re.M) and re.search(r"^>>> .*Finished", log, re.M), "OpenSSL did not complete the handshake")
@@ -85,6 +87,103 @@ def trial(directory, host, openssl_group, group, code, wrong=False):
     print(f"{group} 0x{code:04x} authenticated HTTP 200, both Finished messages")
 
 
+def record(kind, payload):
+    return bytes([kind, 3, 3]) + len(payload).to_bytes(2) + payload
+
+
+def read_exact(sock, size):
+    data = bytearray()
+    while len(data) < size:
+        block = sock.recv(size - len(data))
+        require(block, "truncated peer record")
+        data.extend(block)
+    return bytes(data)
+
+
+def read_record(sock):
+    header = read_exact(sock, 5)
+    return header + read_exact(sock, int.from_bytes(header[3:], "big"))
+
+
+def bad_share(sock, hello, length):
+    sid = hello[38:71]
+    require(len(sid) == 33 and sid[0] == 32, "unexpected legacy session ID")
+    key = b"\x11\xec" + length.to_bytes(2) + bytes(length)
+    exts = bytes.fromhex("002b000203040033") + len(key).to_bytes(2) + key
+    body = b"\x03\x03" + bytes(32) + sid + b"\x13\x01\x00" + len(exts).to_bytes(2) + exts
+    sock.sendall(record(20, b"\x01") + record(22, b"\x02" + len(body).to_bytes(3) + body))
+    require(read_record(sock) == record(21, bytes([2, 47])), "expected illegal_parameter")
+
+
+def misplaced_ccs(sock, hello, directory, late):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    context.num_tickets = 0
+    context.load_cert_chain(directory / "chain.trusted.crt", directory / "leaf.key")
+    names = []
+    context.sni_callback = lambda _, name, ctx: names.append(name)
+    source, sink = ssl.MemoryBIO(), ssl.MemoryBIO()
+    peer = context.wrap_bio(source, sink, server_side=True)
+    source.write(hello)
+    try:
+        peer.do_handshake()
+    except ssl.SSLWantReadError:
+        pass
+    flight = sink.read()
+    require(names == [None] and flight[:1] == b"\x16", "unexpected IP SNI or handshake")
+    if late:
+        sock.sendall(flight)
+        while True:
+            source.write(read_record(sock))
+            try:
+                peer.do_handshake()
+                break
+            except ssl.SSLWantReadError:
+                pass
+        source.write(read_record(sock))
+        require(peer.read(4096).startswith(b"GET /probe "), "missing authenticated request")
+        sock.sendall(record(20, b"\x01"))
+    else:
+        end = 5 + int.from_bytes(flight[3:5], "big")
+        require(end < len(flight), "no encrypted flight")
+        sock.sendall(flight[:end] + record(20, b"\x02"))
+    alert = read_record(sock)
+    require(alert[0] == 23, "expected protected alert")
+    source.write(alert)
+    try:
+        peer.read(4096) if late else peer.do_handshake()
+    except ssl.SSLError as exc:
+        require(exc.reason in ("SSLV3_ALERT_UNEXPECTED_MESSAGE", "TLS_ALERT_UNEXPECTED_MESSAGE"),
+                "incorrect protected alert")
+        return
+    raise RuntimeError("missing fatal alert")
+
+
+def alert_trial(directory, host, case):
+    with socket.socket() as listener, ThreadPoolExecutor(1) as executor:
+        listener.bind((str(IPv4Address(socket.INADDR_LOOPBACK)), 0))
+        listener.listen()
+        listener.settimeout(15)
+        task = executor.submit(fetch, ELF, host, listener.getsockname()[1], "probe")
+        conn, _ = listener.accept()
+        with conn:
+            conn.settimeout(10)
+            hello = read_record(conn)
+            require(hello[0] == 22 and hello[5] == 1, "expected ClientHello")
+            if case == "invalid compatibility value":
+                conn.sendall(record(20, b"\x00"))
+                require(read_record(conn) == record(21, bytes([2, 10])), "expected unexpected_message")
+            elif case in ("short hybrid", "all-zero X25519"):
+                bad_share(conn, hello[5:], 1119 if case == "short hybrid" else 1120)
+            else:
+                misplaced_ccs(conn, hello, directory, case == "after Finished")
+        result = task.result()
+        require("[fetch] request failed " in result and "[fetch] HTTP" not in result
+                and "[fetch] body:" not in result, "released a response on protocol error")
+        require(not select.select([listener], [], [], 0)[0], "additional connection")
+    print(f"{case}: peer verified fatal alert, no response or second connection")
+
+
 def main():
     subprocess.run(["openssl", "version"], check=True)
     subprocess.run(["cargo", "build", "--locked", "--release", "--features", "test-anchors",
@@ -101,6 +200,9 @@ def main():
             trial(directory, IPv4Address(host), peer, group, code)
             trial(directory, IPv4Address(host), peer, group, code, wrong=True)
         trial(directory, IPv4Address(host), "P-256", None, 23)
+        for case in ("short hybrid", "all-zero X25519", "invalid compatibility value",
+                     "after ServerHello", "after Finished"):
+            alert_trial(directory, IPv4Address(host), case)
     print("TLS GROUP INTEROP PASSED")
 
 

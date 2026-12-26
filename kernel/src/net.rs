@@ -28,7 +28,7 @@ use core::sync::atomic::{compiler_fence, Ordering};
 use alloc::string::String;
 use alloc::format;
 
-use crate::proto::{self, DnsResult};
+use crate::proto::{self, parse_ipv4, DnsResult};
 use crate::tls::{self, TrafficKeys};
 use crate::vault::MAX_VAL;
 use crate::{
@@ -1095,6 +1095,18 @@ fn nb_tls() -> *mut TlsScratch {
     unsafe { addr_of_mut!((*nb()).tls) }
 }
 
+fn tls_fatal(t: &mut Tcp, deadline: &mut proto::RecvBudget, keys: Option<&mut TrafficKeys>, alert: tls::Alert) {
+    let code = alert as u8;
+    if let Some(keys) = keys {
+        let mut record = [0; 24];
+        if let Some(n) = tls::seal_record(keys, tls::CT_ALERT, &[2, code], &mut record) {
+            let _ = t.write(&record[..n], deadline);
+        }
+    } else {
+        let _ = t.write(&[tls::CT_ALERT, 3, 3, 0, 2, 2, code], deadline);
+    }
+}
+
 /// Read exactly one TLS record into `nb().tls.rec`, consuming it from the stream
 /// buffer. Returns the record length, or None on close/timeout/oversize.
 fn tls_read_record(t: &mut Tcp, budget: &mut proto::RecvBudget) -> Option<usize> {
@@ -1182,11 +1194,9 @@ fn tls_process_handshake(
         }
         match mtype {
             tls::HS_ENCRYPTED_EXTENSIONS => {
-                // Parse the extension list rather than accepting ignored bytes:
-                // only the offered supported_groups extension is legal here for
-                // this client. Unknown or duplicate extensions abort.
                 let ts = unsafe { &*nb_tls() };
-                if !tls::validate_encrypted_extensions(&ts.hs_buf[..msg_total]) {
+                let sent_sni = parse_ipv4(host).is_none();
+                if !tls::validate_encrypted_extensions(&ts.hs_buf[..msg_total], sent_sni) {
                     println!("[tls] refusing invalid EncryptedExtensions");
                     return None;
                 }
@@ -1540,7 +1550,7 @@ fn https_request(
     // charged, so no record type can be used to spin the core.
     let mut budget = tls::HandshakeBudget::new();
 
-    // ServerHello (plaintext handshake record; skip any ChangeCipherSpec).
+    // Only the one-byte compatibility record can be skipped before Finished.
     let suite;
     loop {
         let total = tls_read_record(&mut t, &mut deadline)?;
@@ -1549,20 +1559,28 @@ fn https_request(
             return None;
         }
         let ts = unsafe { &mut *nb_tls() };
-        if ts.rec[0] == tls::CT_CHANGE_CIPHER_SPEC {
+        if tls::dummy_ccs(&ts.rec[..total]) {
             continue;
         }
         if ts.rec[0] != tls::CT_HANDSHAKE {
+            if ts.rec[0] != tls::CT_ALERT {
+                tls_fatal(&mut t, &mut deadline, None, tls::Alert::UnexpectedMessage);
+            }
             return None;
         }
-        let len = ((ts.rec[3] as usize) << 8) | ts.rec[4] as usize;
-        ts.session.transcript.update(&ts.rec[5..5 + len]);
-        let sh = tls::parse_server_hello(&ts.rec[5..5 + len], &session_id)?;
+        let sh = match tls::parse_server_hello(&ts.rec[5..total], &session_id) {
+            Ok(sh) => sh,
+            Err(alert) => {
+                tls_fatal(&mut t, &mut deadline, None, alert);
+                return None;
+            }
+        };
+        ts.session.transcript.update(&ts.rec[5..total]);
         ts.session.cipher_suite = sh.cipher_suite;
         ts.session.group = sh.group;
         suite = sh.cipher_suite;
-        if !exchange.finish(sh.group, sh.server_pub, &mut ts.session.ks) {
-            let _ = t.write(&[tls::CT_ALERT, 3, 3, 0, 2, 2, 47], &mut deadline);
+        if let Err(alert) = exchange.finish(sh.group, sh.server_pub, &mut ts.session.ks) {
+            tls_fatal(&mut t, &mut deadline, None, alert);
             return None;
         }
         break;
@@ -1589,14 +1607,18 @@ fn https_request(
         {
             let ts = unsafe { &mut *nb_tls() };
             match ts.rec[0] {
-                tls::CT_CHANGE_CIPHER_SPEC => continue,
+                tls::CT_CHANGE_CIPHER_SPEC if tls::dummy_ccs(&ts.rec[..total]) => continue,
                 tls::CT_APPLICATION_DATA => {
-                    let (ct, plen) = tls::open_record(&mut ts.session.s_hs, &mut ts.rec[..total])?;
+                    let (ct, plen) = tls::open_record(&mut ts.session.s_hs, &mut ts.rec[..total])
+                        .inspect_err(|&alert| {
+                            tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_hs), alert);
+                        }).ok()?;
                     if ct == tls::CT_ALERT {
                         return None;
                     }
                     if ct != tls::CT_HANDSHAKE {
-                        continue;
+                        tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_hs), tls::Alert::UnexpectedMessage);
+                        return None;
                     }
                     if hs_len + plen > TLS_HS_MAX {
                         return None;
@@ -1606,7 +1628,10 @@ fn https_request(
                     ts.hs_buf[a..b].copy_from_slice(src);
                     hs_len = b;
                 }
-                _ => return None,
+                _ => {
+                    tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_hs), tls::Alert::UnexpectedMessage);
+                    return None;
+                }
             }
         }
         done = tls_process_handshake(&mut hs_len, host, cert_now, policy)?;
@@ -1701,12 +1726,11 @@ fn https_request(
         }
         let ts = unsafe { &mut *nb_tls() };
         match ts.rec[0] {
-            tls::CT_CHANGE_CIPHER_SPEC => continue,
             tls::CT_APPLICATION_DATA => {
-                let (ct, plen) = match tls::open_record(&mut ts.session.s_ap, &mut ts.rec[..rlen]) {
-                    Some(x) => x,
-                    None => break,
-                };
+                let (ct, plen) = tls::open_record(&mut ts.session.s_ap, &mut ts.rec[..rlen])
+                    .inspect_err(|&alert| {
+                        tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_ap), alert);
+                    }).ok()?;
                 match ct {
                     tls::CT_APPLICATION_DATA => {
                         let room = BODY_MAX.saturating_sub(total_body);
@@ -1726,13 +1750,18 @@ fn https_request(
                         // HTTP framing when the response has no Content-Length.
                         if plen == 2 && ts.rec[5] == 1 && ts.rec[6] == 0 {
                             saw_close_notify = true;
+                        } else {
+                            return None;
                         }
                         break;
                     }
                     _ => { /* NewSessionTicket / KeyUpdate: ignore */ }
                 }
             }
-            _ => break,
+            _ => {
+                tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_ap), tls::Alert::UnexpectedMessage);
+                return None;
+            }
         }
     }
 
@@ -1798,23 +1827,6 @@ fn print_tls_info() {
 }
 
 // --- Shell entry points ------------------------------------------------------
-
-/// Parse `dotted` as an IPv4 address, e.g. "10.0.2.2".
-fn parse_ipv4(dotted: &str) -> Option<[u8; 4]> {
-    let mut out = [0u8; 4];
-    let mut parts = dotted.split('.');
-    for o in out.iter_mut() {
-        let p = parts.next()?;
-        if p.is_empty() || p.len() > 3 {
-            return None;
-        }
-        *o = p.parse::<u8>().ok()?;
-    }
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(out)
-}
 
 /// Split `scheme://host[:port]/path` for http and https. The host-testable
 /// parser also enforces host syntax and request-target byte policy.

@@ -54,6 +54,23 @@ pub const CT_ALERT: u8 = 21;
 pub const CT_HANDSHAKE: u8 = 22;
 pub const CT_APPLICATION_DATA: u8 = 23;
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Alert {
+    UnexpectedMessage = 10,
+    BadRecordMac = 20,
+    RecordOverflow = 22,
+    IllegalParameter = 47,
+    DecodeError = 50,
+    InternalError = 80,
+    MissingExtension = 109,
+    UnsupportedExtension = 110,
+}
+
+pub fn dummy_ccs(record: &[u8]) -> bool {
+    matches!(record, [CT_CHANGE_CIPHER_SPEC, _, _, 0, 1, 1])
+}
+
 // Handshake message types.
 pub const HS_CLIENT_HELLO: u8 = 1;
 pub const HS_SERVER_HELLO: u8 = 2;
@@ -505,16 +522,20 @@ pub fn seal_record(
 /// Decrypt one TLS 1.3 record in place. `record` is the full record starting at
 /// the 5-byte header. On success returns `(content_type, plaintext_len)` where
 /// the recovered inner content is `record[5..5+plaintext_len]`. Increments seq.
-pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usize)> {
-    let tag_len = record_tag_len(keys.suite)?;
+pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Result<(u8, usize), Alert> {
+    let tag_len = record_tag_len(keys.suite).ok_or(Alert::InternalError)?;
     if record.len() < 5 + tag_len + 1 {
-        return None;
+        return Err(Alert::BadRecordMac);
     }
     let cipher_len = u16::from_be_bytes([record[3], record[4]]) as usize;
-    if keys.seq == u64::MAX || cipher_len > MAX_CIPHERTEXT_LEN
-        || 5 + cipher_len > record.len() || cipher_len < tag_len + 1
-    {
-        return None;
+    if keys.seq == u64::MAX {
+        return Err(Alert::InternalError);
+    }
+    if cipher_len > MAX_CIPHERTEXT_LEN || cipher_len > MAX_PLAINTEXT_LEN + 1 + tag_len {
+        return Err(Alert::RecordOverflow);
+    }
+    if 5 + cipher_len > record.len() || cipher_len < tag_len + 1 {
+        return Err(Alert::BadRecordMac);
     }
     let mut aad = [0u8; 5];
     aad.copy_from_slice(&record[..5]);
@@ -543,23 +564,26 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
         _ => crypto::aead_open(&keys.key, &nonce, &aad, &mut record[5..5 + inner_len], &tag),
     };
     if !ok {
-        return None;
+        return Err(Alert::BadRecordMac);
     }
-    keys.seq = keys.seq.checked_add(1)?;
+    keys.seq += 1;
     // Strip trailing zero padding, then the one content-type byte.
     let mut end = inner_len;
     while end > 0 && record[5 + end - 1] == 0 {
         end -= 1;
     }
     if end == 0 {
-        return None;
+        return Err(Alert::UnexpectedMessage);
     }
     let content_type = record[5 + end - 1];
     let plaintext_len = end - 1;
-    if plaintext_len > MAX_PLAINTEXT_LEN {
-        return None;
+    match content_type {
+        CT_APPLICATION_DATA => {}
+        CT_ALERT if plaintext_len == 2 => {}
+        CT_HANDSHAKE if plaintext_len > 0 => {}
+        _ => return Err(Alert::UnexpectedMessage),
     }
-    Some((content_type, plaintext_len))
+    Ok((content_type, plaintext_len))
 }
 
 // --- CertificateVerify signed content (RFC 8446 4.4.3) -----------------------
@@ -646,7 +670,9 @@ pub fn build_client_hello(
     out: &mut [u8],
 ) -> Option<usize> {
     // 255 bytes of SNI plus the fixed extension list fits in this buffer.
-    if out.len() < CLIENT_HELLO_MAX || sni_host.len() > 255 {
+    if out.len() < CLIENT_HELLO_MAX || sni_host.is_empty() || sni_host.len() > 255
+        || sni_host.contains(':')
+    {
         return None;
     }
     let mut c = Cursor::new(out);
@@ -724,14 +750,15 @@ pub fn build_client_hello(
     c.close16(list_at);
     c.close16(shares_at);
 
-    // server_name / SNI (0).
-    let host = sni_host.as_bytes();
-    c.u16(0);
-    c.u16((2 + 1 + 2 + host.len()) as u16);
-    c.u16((1 + 2 + host.len()) as u16); // server_name_list length
-    c.u8(0); // name_type = host_name
-    c.u16(host.len() as u16);
-    c.bytes(host);
+    if crate::proto::parse_ipv4(sni_host).is_none() {
+        let host = sni_host.as_bytes();
+        c.u16(0);
+        c.u16((5 + host.len()) as u16);
+        c.u16((3 + host.len()) as u16);
+        c.u8(0);
+        c.u16(host.len() as u16);
+        c.bytes(host);
+    }
 
     c.close16(ext_len_at);
 
@@ -754,25 +781,27 @@ pub struct ServerHello<'a> {
 }
 
 /// Borrow the share until key agreement, before the next record overwrites it.
-pub fn parse_server_hello<'a>(msg: &'a [u8], expected_session_id: &[u8]) -> Option<ServerHello<'a>> {
-    if msg.len() < 4 || msg[0] != HS_SERVER_HELLO {
-        return None;
+pub fn parse_server_hello<'a>(
+    msg: &'a [u8],
+    expected_session_id: &[u8],
+) -> Result<ServerHello<'a>, Alert> {
+    use Alert::{DecodeError, IllegalParameter, MissingExtension};
+    if msg.len() < 4 {
+        return Err(DecodeError);
+    }
+    if msg[0] != HS_SERVER_HELLO {
+        return Err(Alert::UnexpectedMessage);
     }
     let body_len = ((msg[1] as usize) << 16) | ((msg[2] as usize) << 8) | msg[3] as usize;
-    if 4 + body_len != msg.len() {
-        return None;
+    let body = &msg[4..];
+    if body_len != body.len() || body_len < 35 {
+        return Err(DecodeError);
     }
-    let body = msg.get(4..4 + body_len)?;
-    let mut p = 0usize;
-    // legacy_version must be 0x0303 even for TLS 1.3; the real version is
-    // confirmed by the supported_versions extension below.
-    let legacy = u16::from_be_bytes([*body.get(p)?, *body.get(p + 1)?]);
-    if legacy != LEGACY_VERSION {
-        return None;
+    if body[..2] != LEGACY_VERSION.to_be_bytes() {
+        return Err(IllegalParameter);
     }
-    p += 2;
-    let random = body.get(p..p + 32)?;
-    // RFC 8446's HelloRetryRequest sentinel. This client does not support HRR.
+    // A retry would require another offer. This client sends all three shares once.
+    let random = &body[2..34];
     if random
         == [
             0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65,
@@ -780,98 +809,66 @@ pub fn parse_server_hello<'a>(msg: &'a [u8], expected_session_id: &[u8]) -> Opti
             0xc8, 0xa8, 0x33, 0x9c,
         ]
     {
-        return None;
+        return Err(IllegalParameter);
     }
-    p += 32;
-    // legacy_session_id_echo must exactly match what ClientHello sent.
-    let sid_len = *body.get(p)? as usize;
-    p += 1;
-    let sid = body.get(p..p + sid_len)?;
-    if sid != expected_session_id {
-        return None;
+    let sid_end = 35 + body[34] as usize;
+    let sid = body.get(35..sid_end).ok_or(DecodeError)?;
+    let [ch, cl, compression, eh, el, rest @ ..] = &body[sid_end..] else {
+        return Err(DecodeError);
+    };
+    let cipher_suite = u16::from_be_bytes([*ch, *cl]);
+    if sid != expected_session_id || *compression != 0 || record_tag_len(cipher_suite).is_none() {
+        return Err(IllegalParameter);
     }
-    p += sid_len;
-    // cipher_suite(2) + legacy_compression_method(1).
-    let cipher_suite = u16::from_be_bytes([*body.get(p)?, *body.get(p + 1)?]);
-    p += 2;
-    if *body.get(p)? != 0 {
-        return None;
+    if u16::from_be_bytes([*eh, *el]) as usize != rest.len() {
+        return Err(DecodeError);
     }
-    p += 1;
-    let ext_total = u16::from_be_bytes([*body.get(p)?, *body.get(p + 1)?]) as usize;
-    p += 2;
-    let ext_end = p.checked_add(ext_total)?;
-    if ext_end != body.len() {
-        return None;
-    }
-    let mut group = 0u16;
-    let mut server_pub = None;
-    let mut supported_version = 0u16;
-    let mut seen_exts = [0u16; 32];
-    let mut seen_n = 0usize;
-    while p < ext_end {
-        if p + 4 > ext_end {
-            return None;
-        }
-        let etype = u16::from_be_bytes([body[p], body[p + 1]]);
-        let elen = u16::from_be_bytes([body[p + 2], body[p + 3]]) as usize;
-        p += 4;
-        let edata = body.get(p..p.checked_add(elen)?)?;
-        if p + elen > ext_end {
-            return None;
-        }
-        if seen_exts[..seen_n].contains(&etype) || seen_n >= seen_exts.len() {
-            return None;
-        }
-        seen_exts[seen_n] = etype;
-        seen_n += 1;
-        if etype == 43 {
-            if elen != 2 {
-                return None;
+    let mut share = None;
+    let mut version = false;
+    let mut extensions = rest;
+    while !extensions.is_empty() {
+        let [th, tl, hi, lo, data @ ..] = extensions else {
+            return Err(DecodeError);
+        };
+        let length = u16::from_be_bytes([*hi, *lo]) as usize;
+        let (ext, tail) = data.split_at_checked(length).ok_or(DecodeError)?;
+        match u16::from_be_bytes([*th, *tl]) {
+            43 => {
+                if ext.len() != 2 {
+                    return Err(DecodeError);
+                }
+                if version || ext != TLS_VERSION_13.to_be_bytes() {
+                    return Err(IllegalParameter);
+                }
+                version = true;
             }
-            supported_version = u16::from_be_bytes([edata[0], edata[1]]);
-        } else if etype == 51 {
-            // key_share: group(2) + key_exchange_len(2) + key (exact length).
-            if edata.len() < 4 {
-                return None;
+            51 => {
+                let [gh, gl, kh, kl, key @ ..] = ext else {
+                    return Err(DecodeError);
+                };
+                let group = u16::from_be_bytes([*gh, *gl]);
+                let expected = match group {
+                    GROUP_X25519 => 32,
+                    GROUP_SECP384R1 if key.first() == Some(&4) => 97,
+                    GROUP_X25519_MLKEM768 => HYBRID_SERVER_LEN,
+                    _ => return Err(IllegalParameter),
+                };
+                if share.is_some() || u16::from_be_bytes([*kh, *kl]) as usize != expected
+                    || key.len() != expected
+                {
+                    return Err(IllegalParameter);
+                }
+                share = Some((group, key));
             }
-            group = u16::from_be_bytes([edata[0], edata[1]]);
-            let klen = u16::from_be_bytes([edata[2], edata[3]]) as usize;
-            let share = &edata[4..];
-            let expected = match group {
-                GROUP_X25519 => 32,
-                GROUP_SECP384R1 if share.first() == Some(&4) => 97,
-                GROUP_X25519_MLKEM768 => HYBRID_SERVER_LEN,
-                _ => return None,
-            };
-            if klen != expected || share.len() != expected {
-                return None;
-            }
-            server_pub = Some(share);
-        } else {
-            // This ClientHello offered only supported_versions(43) and
-            // key_share(51); an unsolicited ServerHello extension must abort.
-            return None;
+            _ => return Err(Alert::UnsupportedExtension),
         }
-        p += elen;
+        extensions = tail;
     }
-    if p != ext_end
-        || supported_version != TLS_VERSION_13
-        || !matches!(
-            cipher_suite,
-            TLS_CHACHA20_POLY1305_SHA256
-                | TLS_AES_128_GCM_SHA256
-                | TLS_AES_128_CCM_SHA256
-                | TLS_AES_128_CCM_8_SHA256
-        )
-    {
-        return None;
+    if !version {
+        return Err(MissingExtension);
     }
-    Some(ServerHello {
-        cipher_suite,
-        group,
-        server_pub: server_pub?,
-    })
+    let (group, server_pub) = share.ok_or(MissingExtension)?;
+    Ok(ServerHello { cipher_suite, group, server_pub })
 }
 
 /// Iterate over the handshake messages packed in a decrypted plaintext buffer.
@@ -907,11 +904,8 @@ impl<'a> Iterator for HandshakeIter<'a> {
     }
 }
 
-/// Validate EncryptedExtensions against this client's ClientHello. The only
-/// extension from our offer that is legal there is supported_groups(10), and
-/// its body must be a well-formed 2-byte-length list of group IDs. Unknown,
-/// duplicate or non-empty server_name acknowledgements abort the handshake.
-pub fn validate_encrypted_extensions(msg: &[u8]) -> bool {
+/// Accept a group list and an empty SNI acknowledgement only when offered.
+pub fn validate_encrypted_extensions(msg: &[u8], sent_sni: bool) -> bool {
     if msg.len() < 6 || msg[0] != HS_ENCRYPTED_EXTENSIONS {
         return false;
     }
@@ -945,17 +939,11 @@ pub fn validate_encrypted_extensions(msg: &[u8]) -> bool {
                     return false;
                 }
                 let gl = u16::from_be_bytes([body[p], body[p + 1]]) as usize;
-                if gl + 2 != elen || !gl.is_multiple_of(2) {
+                if gl == 0 || gl + 2 != elen || !gl.is_multiple_of(2) {
                     return false;
                 }
             }
-            // RFC 8446 4.2.11: an empty server_name extension acknowledges the
-            // SNI sent in ClientHello. Nothing else is allowed here.
-            0 => {
-                if elen != 0 {
-                    return false;
-                }
-            }
+            0 if sent_sni && elen == 0 => {}
             _ => return false,
         }
         p += elen;
@@ -1227,7 +1215,7 @@ mod tests {
         assert_eq!(rec, [0; 64]);
         let mut valid = TrafficKeys::from_secret(&[1; 32], TLS_CHACHA20_POLY1305_SHA256);
         let n = seal_record(&mut valid, CT_APPLICATION_DATA, b"test", &mut rec).unwrap();
-        assert!(open_record(&mut unknown, &mut rec[..n]).is_none());
+        assert!(open_record(&mut unknown, &mut rec[..n]).is_err());
         assert_eq!(unknown.seq, 0);
     }
 
@@ -1282,7 +1270,47 @@ mod tests {
     }
 
     #[test]
-    fn oversized_inner_plaintext_is_rejected_after_decryption() {
+    fn compatibility_record_is_one_byte_and_never_encrypted() {
+        assert!(dummy_ccs(&[20, 3, 3, 0, 1, 1]));
+        for bad in [&[20, 3, 3, 0, 0][..], &[20, 3, 3, 0, 1, 0], &[20, 3, 3, 0, 2, 1, 1]] {
+            assert!(!dummy_ccs(bad));
+        }
+        for suite in [TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256,
+                      TLS_AES_128_CCM_SHA256, TLS_AES_128_CCM_8_SHA256] {
+            let mut wk = TrafficKeys::from_secret(&[7; 32], suite);
+            let mut rk = TrafficKeys::from_secret(&[7; 32], suite);
+            let mut rec = [0u8; 64];
+            let n = seal_record(&mut wk, CT_CHANGE_CIPHER_SPEC, &[1], &mut rec).unwrap();
+            assert_eq!(open_record(&mut rk, &mut rec[..n]), Err(Alert::UnexpectedMessage));
+        }
+    }
+
+    #[test]
+    fn padding_counts_toward_the_full_inner_plaintext_bound() {
+        for extra in 0..=1 {
+            let mut keys = TrafficKeys::from_secret(&[extra as u8; 32], TLS_CHACHA20_POLY1305_SHA256);
+            let len = MAX_PLAINTEXT_LEN + 1 + extra;
+            let mut rec = vec![0; 5 + len + crypto::TAG_LEN];
+            let (header, body) = rec.split_at_mut(5);
+            header[0] = CT_APPLICATION_DATA;
+            header[1..3].copy_from_slice(&LEGACY_VERSION.to_be_bytes());
+            header[3..].copy_from_slice(&(body.len() as u16).to_be_bytes());
+            body[..2].copy_from_slice(&[42, CT_APPLICATION_DATA]);
+            let tag = crypto::aead_seal(&keys.key, &keys.nonce(), header, &mut body[..len]).unwrap();
+            body[len..].copy_from_slice(&tag);
+            let opened = open_record(&mut keys, &mut rec);
+            if extra == 0 {
+                assert_eq!(opened, Ok((CT_APPLICATION_DATA, 1)));
+                assert_eq!(rec[5], 42);
+            } else {
+                assert_eq!(opened, Err(Alert::RecordOverflow));
+                assert_eq!(keys.seq, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn oversized_inner_plaintext_is_rejected() {
         let secret = arr32("b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38");
         let mut keys = TrafficKeys::from_secret(&secret, TLS_CHACHA20_POLY1305_SHA256);
         let inner_len = (1 << 14) + 2; // max TLSPlaintext + one content-type byte
@@ -1299,7 +1327,7 @@ mod tests {
         let (header, rest) = rec.split_at_mut(5);
         let tag = crypto::aead_seal(&keys.key, &nonce, header, &mut rest[..inner_len]).unwrap();
         rest[inner_len..cipher_len].copy_from_slice(&tag);
-        assert!(open_record(&mut keys, &mut rec[..5 + cipher_len]).is_none());
+        assert!(open_record(&mut keys, &mut rec[..5 + cipher_len]).is_err());
     }
 
     #[test]
@@ -1311,7 +1339,7 @@ mod tests {
         let mut rec = [0u8; 128];
         let n = seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).unwrap();
         rk.seq = u64::MAX;
-        assert!(open_record(&mut rk, &mut rec[..n]).is_none(), "sequence must not wrap");
+        assert!(open_record(&mut rk, &mut rec[..n]).is_err(), "sequence must not wrap");
         wk.seq = u64::MAX;
         assert!(seal_record(&mut wk, CT_APPLICATION_DATA, msg, &mut rec).is_none());
         assert_eq!(wk.seq, u64::MAX, "rejected seal must not advance the sequence");
@@ -1329,7 +1357,7 @@ mod tests {
         over_cipher[0] = CT_APPLICATION_DATA;
         over_cipher[1..3].copy_from_slice(&LEGACY_VERSION.to_be_bytes());
         over_cipher[3..5].copy_from_slice(&((MAX_CIPHERTEXT_LEN + 1) as u16).to_be_bytes());
-        assert!(open_record(&mut rk, &mut over_cipher).is_none(), "ciphertext over RFC limit");
+        assert!(open_record(&mut rk, &mut over_cipher).is_err(), "ciphertext over RFC limit");
     }
 
     // Parse the exact ServerHello from RFC 8448 (section 3).
@@ -1358,6 +1386,19 @@ mod tests {
             x25519: [0x42; 32],
             p384: [4; 97],
         }
+    }
+
+    #[test]
+    fn ipv4_identity_uses_ip_san_without_sending_sni() {
+        let mut out = [0; CLIENT_HELLO_MAX];
+        let ip = core::net::Ipv4Addr::LOCALHOST.to_string();
+        let shares = sample_shares();
+        let n = build_client_hello(&[1; 32], &[2; 32], &shares, &ip, &mut out).unwrap();
+        assert!(client_hello_extension(&out[..n], 0).is_none());
+        assert!(client_hello_extension(&out[..n], 51).is_some());
+        let n = build_client_hello(&[1; 32], &[2; 32], &shares, "example.org", &mut out).unwrap();
+        assert_eq!(&client_hello_extension(&out[..n], 0).unwrap()[5..], b"example.org");
+        assert!(build_client_hello(&[1; 32], &[2; 32], &shares, "::1", &mut out).is_none());
     }
 
     #[test]
@@ -1405,14 +1446,20 @@ mod tests {
             let good = server_share(group, len, &bytes);
             assert_eq!(parse_server_hello(&good, &[]).unwrap().server_pub, bytes);
             for size in [len - 1, len + 1] {
-                assert!(parse_server_hello(&server_share(group, size, &bytes), &[]).is_none());
+                assert_eq!(
+                    parse_server_hello(&server_share(group, size, &bytes), &[]),
+                    Err(Alert::IllegalParameter)
+                );
                 bytes.resize(size as usize, 4);
-                assert!(parse_server_hello(&server_share(group, size, &bytes), &[]).is_none());
+                assert_eq!(
+                    parse_server_hello(&server_share(group, size, &bytes), &[]),
+                    Err(Alert::IllegalParameter)
+                );
             }
         }
-        assert!(parse_server_hello(&server_share(24, 97, &[2; 97]), &[]).is_none());
-        assert!(parse_server_hello(&server_share(23, 65, &[4; 65]), &[]).is_none());
-        assert!(parse_server_hello(&server_share(0x6399, 1120, &[0; 1120]), &[]).is_none());
+        assert!(parse_server_hello(&server_share(24, 97, &[2; 97]), &[]).is_err());
+        assert!(parse_server_hello(&server_share(23, 65, &[4; 65]), &[]).is_err());
+        assert!(parse_server_hello(&server_share(0x6399, 1120, &[0; 1120]), &[]).is_err());
     }
 
     #[test]
@@ -1614,8 +1661,8 @@ mod tests {
         );
         let mut trailing_sh = sh.clone();
         trailing_sh.push(0);
-        assert!(parse_server_hello(&sh, &[]).is_some());
-        assert!(parse_server_hello(&trailing_sh, &[]).is_none());
+        assert!(parse_server_hello(&sh, &[]).is_ok());
+        assert!(parse_server_hello(&trailing_sh, &[]).is_err());
 
         let mut cv = Vec::new();
         cv.extend_from_slice(&[HS_CERTIFICATE_VERIFY, 0, 0, 5, 0, 0x12, 0, 1, 0xaa]);
@@ -1650,23 +1697,24 @@ mod tests {
         let mut msg = vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, ee.len() as u8];
         // len is 30, one-byte length field is enough for this fixture.
         msg.append(&mut ee);
-        assert!(validate_encrypted_extensions(&msg));
+        assert!(validate_encrypted_extensions(&msg, true));
         let mut sn = std::vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, 6];
         sn.extend_from_slice(&[0, 4, 0, 0, 0, 0]);
-        assert!(validate_encrypted_extensions(&sn));
+        assert!(validate_encrypted_extensions(&sn, true));
+        assert!(!validate_encrypted_extensions(&sn, false));
         let mut bad_sn = std::vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, 7];
         bad_sn.extend_from_slice(&[0, 5, 0, 0, 0, 0, 1]);
-        assert!(!validate_encrypted_extensions(&bad_sn));
+        assert!(!validate_encrypted_extensions(&bad_sn, true));
         // An unoffered extension type must abort.
         let mut bad = msg.clone();
         bad[8] = 0x00;
         bad[9] = 0x00;
-        assert!(!validate_encrypted_extensions(&bad));
+        assert!(!validate_encrypted_extensions(&bad, true));
         // A non-empty server_name acknowledgement is not accepted.
         let e = hex("000300000001ff");
         let mut m = vec![HS_ENCRYPTED_EXTENSIONS, 0, 0, e.len() as u8];
         m.extend_from_slice(&e);
-        assert!(!validate_encrypted_extensions(&m));
+        assert!(!validate_encrypted_extensions(&m, true));
     }
 
 }
