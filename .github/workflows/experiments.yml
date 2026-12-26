@@ -11,6 +11,8 @@ on:
       - "scripts/check-smp-*.py"
       - "scripts/check-wipe-boundary.py"
       - "scripts/check-measured-launch.py"
+      - "scripts/check-smmu.py"
+      - "scripts/fixtures/smmu.rs"
       - "scripts/measured_launch.py"
       - "scripts/test_measured_launch.py"
       - "scripts/smp_observer.py"

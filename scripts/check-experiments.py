@@ -168,6 +168,7 @@ def main():
     check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
+    check("SMMUv3 confinement fixture", python, "scripts/check-smmu.py")
     check("Supervised launch", python, "scripts/check-measured-launch.py")
     check("Terminal stack retirement", python, "scripts/check-wipe-boundary.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
