@@ -147,6 +147,7 @@ def main():
                    "room/test_ordering", "room/test_learned", "room/test_concurrent_rooms",
                    "room/test_continuity"):
         check(script, python, "examples/" + script + ".py")
+    check("Launch controls", python, "scripts/test_measured_launch.py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
     check("recorded room pairs", python, "examples/room/paired.py", "examples/room/observations/rows.jsonl")
@@ -164,6 +165,7 @@ def main():
     check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
+    check("Supervised launch", python, "scripts/check-measured-launch.py")
     check("Terminal stack retirement", python, "scripts/check-wipe-boundary.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
     check("SMP session restart", python, "scripts/check-smp-restart.py")
