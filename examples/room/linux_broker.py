@@ -13,24 +13,32 @@ def read_exact(length):
 
 def serve(packet, reply):
     magic, inspect, reserved, port = struct.unpack_from(">4sBBH", packet)
-    check(magic == b"AR03" and inspect == 1 and not reserved and port)
+    check(magic in (b"AR03", b"AR04") and inspect == 1 and not reserved and port)
+    newer = magic == b"AR04"
+    names = (*NAMES[:3], b"newer", *NAMES[4:]) if newer else NAMES
     check(packet[176:180] == bytes((1, 1, 0, 2)) and max(packet[180:182]) <= 1)
-    check(struct.unpack_from(">BBH", packet, 182) == (24, 64, 4096))
+    calls, steps, memory = struct.unpack_from(">BBH", packet, 182)
+    check((calls == 24 or (newer and calls == 11)) and (steps, memory) == (64, 4096))
     ids = [packet[i:i+16].hex().encode() for i in range(64, 160, 16)]
     check(len(set(ids)) == 6 and b"0" * 32 not in ids)
     check(all(32 <= c < 127 for c in packet[162:176]))
     emit(b"SEALED")
     comparison = health = None
-    for _ in range(24):
+    for spent in range(calls + 1 if newer else calls):
         check(read_exact(1) == b"P")
         count = read_exact(1)[0]
         check(1 <= count <= 64)
         line = read_exact(count)
+        if spent == calls:
+            ids.clear()
+            emit(b"BUDGET CALLS")
+            check(read_exact(1) == b"W")
+            return
         fields = line.split(b" ", 2)
         answer = b"DENIED"
         if line == b"INSPECT":
             answer = b"CAPS" + b"".join(b" " + k + b"=" + v
-                                         for k, v in zip(NAMES, ids) if v)
+                                         for k, v in zip(names, ids) if v)
         elif len(fields) >= 2 and fields[1] in ids:
             slot = ids.index(fields[1])
             if fields[0] == b"READ" and len(fields) == 2 and slot < 3:
@@ -39,7 +47,10 @@ def serve(packet, reply):
                           else b"VERSION %d" % packet[160 + slot])
             elif slot == 3 and fields[0] == b"COMPUTE" and len(fields) == 2 and not any(ids[:2]):
                 ids[3] = None
-                comparison = b"MATCH" if packet[160] == packet[161] else b"DIFFER"
+                if newer:
+                    comparison = b"NEWER" if packet[160] < packet[161] else b"NOT_NEWER"
+                else:
+                    comparison = b"MATCH" if packet[160] == packet[161] else b"DIFFER"
                 answer = b"KINDLING " + comparison
             elif slot == 4 and line == b"REQUEST " + ids[4] + b" HEALTH":
                 ids[4] = None
