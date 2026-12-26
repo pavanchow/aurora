@@ -1,7 +1,7 @@
 //! A from-scratch virtio-net driver and a minimal network stack: Ethernet, ARP,
 //! IPv4, ICMP, and now the transport and resolver layers an agent needs to pull
 //! real bytes off the internet into the amnesic session: UDP, a DNS resolver, a
-//! one-shot TCP client, and an HTTP/1.1 client behind the `fetch` command.
+//! bounded TCP client, and an HTTP/1.1 client behind the `fetch` command.
 //!
 //! The device is a modern (version 2) virtio-mmio virtio-net NIC on the QEMU
 //! `virt` machine, attached with `-netdev user,... -device virtio-net-device`.
@@ -20,8 +20,7 @@
 //!
 //! Zero external crates. Polling only (no NIC IRQ). Cache maintenance is elided
 //! because QEMU TCG has no cache between the CPU and the emulated DMA; barriers
-//! order the ring updates. Limits: one TCP connection at a time, HTTP/1.1 only,
-//! and no congestion control.
+//! order the ring updates. Limits: two HTTP streams or one TLS stream, HTTP/1.1 only.
 
 use core::ptr::{addr_of, addr_of_mut};
 use core::sync::atomic::{compiler_fence, Ordering};
@@ -218,9 +217,10 @@ struct NetScratch {
     rxq: Queue,
     txq: Queue,
     rx_bufs: [Buf; QSIZE],
-    tx_buf: Buf,
+    tx_bufs: [Buf; QSIZE],
     rx_scratch: [u8; RX_SCRATCH],
     body: [u8; BODY_MAX],
+    second_body: [u8; BODY_MAX],
     tls: TlsScratch,
 }
 
@@ -236,7 +236,7 @@ struct NetState {
     up: bool,
     rx_used_seen: u16,
     tx_used_seen: u16,
-    tx_avail: u16,
+    tx_busy: u8,
 }
 
 static mut NET: NetState = NetState {
@@ -245,7 +245,7 @@ static mut NET: NetState = NetState {
     up: false,
     rx_used_seen: 0,
     tx_used_seen: 0,
-    tx_avail: 0,
+    tx_busy: 0,
 };
 
 // Static network identity on QEMU user-net (SLIRP).
@@ -420,7 +420,7 @@ pub fn init() -> bool {
         NET.up = true;
         NET.rx_used_seen = 0;
         NET.tx_used_seen = 0;
-        NET.tx_avail = 0;
+        NET.tx_busy = 0;
     }
 
     // Post all receive buffers.
@@ -452,11 +452,31 @@ pub fn on_wipe() {
 }
 
 /// Transmit one Ethernet frame (already including dst/src MAC + ethertype).
-fn send_frame(frame: &[u8]) {
+fn send_frame(frame: &[u8]) -> bool {
     let base = unsafe { NET.base };
     unsafe {
         let tx = addr_of_mut!((*nb()).txq);
-        let buf = addr_of_mut!((*nb()).tx_buf.0) as *mut u8;
+        // A buffer remains device-owned until its descriptor appears on the used ring.
+        let used = core::ptr::read_volatile(addr_of!((*tx).used.idx));
+        mb();
+        if used.wrapping_sub(NET.tx_used_seen) as usize > QSIZE {
+            return false;
+        }
+        while NET.tx_used_seen != used {
+            let slot = NET.tx_used_seen as usize % QSIZE;
+            let id = core::ptr::read_volatile(addr_of!((*tx).used.ring[slot].id)) as usize;
+            if id >= QSIZE || NET.tx_busy & (1 << id) == 0 {
+                return false;
+            }
+            NET.tx_busy &= !(1 << id);
+            NET.tx_used_seen = NET.tx_used_seen.wrapping_add(1);
+        }
+        let id = NET.tx_busy.trailing_ones() as usize;
+        if id >= QSIZE || frame.len() > BUF_SIZE - NET_HDR_LEN {
+            return false;
+        }
+        NET.tx_busy |= 1 << id;
+        let buf = addr_of_mut!((*nb()).tx_bufs[id].0) as *mut u8;
         // 12-byte virtio-net header of zeros, then the frame.
         for i in 0..NET_HDR_LEN {
             core::ptr::write_volatile(buf.add(i), 0);
@@ -464,7 +484,7 @@ fn send_frame(frame: &[u8]) {
         for (i, &b) in frame.iter().enumerate() {
             core::ptr::write_volatile(buf.add(NET_HDR_LEN + i), b);
         }
-        (*tx).desc[0] = VqDesc {
+        (*tx).desc[id] = VqDesc {
             addr: buf as u64,
             len: (NET_HDR_LEN + frame.len()) as u32,
             flags: 0,
@@ -472,42 +492,51 @@ fn send_frame(frame: &[u8]) {
         };
         let idx = core::ptr::read_volatile(addr_of!((*tx).avail.idx));
         let slot = (idx as usize) % QSIZE;
-        core::ptr::write_volatile(addr_of_mut!((*tx).avail.ring[slot]), 0u16);
+        core::ptr::write_volatile(addr_of_mut!((*tx).avail.ring[slot]), id as u16);
         mb();
         core::ptr::write_volatile(addr_of_mut!((*tx).avail.idx), idx.wrapping_add(1));
         mb();
     }
     wr(base, R_QUEUE_NOTIFY, 1);
+    true
 }
 
 /// Poll for one received frame into `out`, returning the frame length (excluding
 /// the virtio-net header) or None after a bounded spin.
 fn recv_frame(out: &mut [u8]) -> Option<usize> {
-    let base = unsafe { NET.base };
     for _ in 0..20_000_000u64 {
-        unsafe {
-            let rx = addr_of_mut!((*nb()).rxq);
-            let used_idx = core::ptr::read_volatile(addr_of!((*rx).used.idx));
-            let seen = NET.rx_used_seen;
-            if used_idx != seen {
-                let slot = (seen as usize) % QSIZE;
-                let elem = core::ptr::read_volatile(addr_of!((*rx).used.ring[slot]));
-                let id = elem.id as usize % QSIZE;
-                let total = elem.len as usize;
-                let frame_len = total.saturating_sub(NET_HDR_LEN);
-                let src = addr_of!((*nb()).rx_bufs[id].0) as *const u8;
-                let n =
-                    core::cmp::min(frame_len, out.len()).min(BUF_SIZE.saturating_sub(NET_HDR_LEN));
-                for (i, o) in out.iter_mut().take(n).enumerate() {
-                    *o = core::ptr::read_volatile(src.add(NET_HDR_LEN + i));
-                }
-                NET.rx_used_seen = seen.wrapping_add(1);
-                // Re-post this buffer.
-                rx_post(base, id);
-                return Some(n);
-            }
+        if let Some(n) = recv_frame_now(out) {
+            return Some(n);
         }
         core::hint::spin_loop();
+    }
+    None
+}
+
+fn recv_frame_now(out: &mut [u8]) -> Option<usize> {
+    let base = unsafe { NET.base };
+    unsafe {
+        let rx = addr_of_mut!((*nb()).rxq);
+        let used_idx = core::ptr::read_volatile(addr_of!((*rx).used.idx));
+        let seen = NET.rx_used_seen;
+        if used_idx != seen {
+            mb();
+            let slot = (seen as usize) % QSIZE;
+            let elem = core::ptr::read_volatile(addr_of!((*rx).used.ring[slot]));
+            let id = elem.id as usize % QSIZE;
+            let total = elem.len as usize;
+            let frame_len = total.saturating_sub(NET_HDR_LEN);
+            let src = addr_of!((*nb()).rx_bufs[id].0) as *const u8;
+            let n =
+                core::cmp::min(frame_len, out.len()).min(BUF_SIZE.saturating_sub(NET_HDR_LEN));
+            for (i, o) in out.iter_mut().take(n).enumerate() {
+                *o = core::ptr::read_volatile(src.add(NET_HDR_LEN + i));
+            }
+            NET.rx_used_seen = seen.wrapping_add(1);
+            // Re-post this buffer.
+            rx_post(base, id);
+            return Some(n);
+        }
     }
     None
 }
@@ -652,8 +681,7 @@ fn send_ipv4(dst_mac: [u8; 6], dst_ip: [u8; 4], protocol: u8, payload: &[u8]) ->
     let c = ip_checksum(&f[14..34]);
     f[24..26].copy_from_slice(&c.to_be_bytes());
     f[34..34 + payload.len()].copy_from_slice(payload);
-    send_frame(&f[..frame_len]);
-    true
+    send_frame(&f[..frame_len])
 }
 
 /// Send an ICMP echo request carrying `token` to the gateway and wait for the
@@ -832,8 +860,9 @@ pub fn resolve(name: &str, ns_ip: [u8; 4], ns_port: u16) -> Option<[u8; 4]> {
     }
 }
 
-// --- TCP one-shot client -----------------------------------------------------
+// --- TCP client -----------------------------------------------------
 
+mod pair;
 mod tcp;
 use proto::transport::{Receiver, Sender};
 use tcp::Input;
@@ -881,46 +910,16 @@ fn tcp_poll(
         let n = recv_frame(rx)?;
         // Charge every received frame, including ones later rejected by the
         // filters below, so unrelated traffic cannot defeat the byte cap.
-        budget.charge(n);
-        if n < 34 || u16::from_be_bytes([rx[12], rx[13]]) != ET_IPV4 {
-            continue;
+        if !budget.charge(n) {
+            return None;
         }
-        if rx[23] != proto::IP_PROTO_TCP || rx[26..30] != t.dst_ip {
+        let Some((ip, seg, payload)) = tcp::parse_frame(&rx[..n]) else {
             continue;
-        }
-        let ihl = ((rx[14] & 0x0f) as usize) * 4;
-        let ip_total = u16::from_be_bytes([rx[16], rx[17]]) as usize;
-        let seg_off = 14 + ihl;
-        let seg_end = 14 + ip_total;
-        if ihl < 20 || seg_end > n || seg_off + 20 > seg_end {
-            continue;
-        }
-        if rx[30..34] != OUR_IP || proto::ipv4_checksum(&rx[14..seg_off]) != 0 {
-            continue;
-        }
-        let src_ip = [rx[26], rx[27], rx[28], rx[29]];
-        let dst_ip = [rx[30], rx[31], rx[32], rx[33]];
-        if proto::transport_checksum(src_ip, dst_ip, proto::IP_PROTO_TCP, &rx[seg_off..seg_end])
-            != 0
-        {
-            continue;
-        }
-        let seg = match proto::parse_tcp(&rx[seg_off..seg_end]) {
-            Some(s) => s,
-            None => continue,
         };
-        if seg.src_port != t.dst_port || seg.dst_port != t.src_port {
+        if !t.matches(ip, &seg) || payload.len() > out.len() {
             continue;
         }
-        // An RST is only credible when its sequence number is exactly next.
-        if seg.flags & proto::TCP_RST != 0 && seg.seq != t.rx.next_seq() {
-            continue;
-        }
-        if seg.data_len > out.len() {
-            continue;
-        }
-        let dstart = seg_off + seg.data_off;
-        out[..seg.data_len].copy_from_slice(&rx[dstart..dstart + seg.data_len]);
+        out[..payload.len()].copy_from_slice(payload);
         return Some(seg);
     }
     None
@@ -956,13 +955,7 @@ fn tcp_connect(
             if seg.flags & proto::TCP_RST != 0 {
                 return None;
             }
-            if seg.flags & (proto::TCP_SYN | proto::TCP_ACK | proto::TCP_FIN)
-                == (proto::TCP_SYN | proto::TCP_ACK)
-                && seg.ack == iss.wrapping_add(1)
-            {
-                t.rx = Receiver::new(seg.seq.wrapping_add(1), input.capacity());
-                t.tx = Sender::new(seg.ack, seg.window, cntfrq());
-                t.ack();
+            if t.establish(&seg) {
                 return Some(t);
             }
         }
@@ -2063,6 +2056,9 @@ pub fn shell_send(args: &str) {
 /// `https://` URL runs the from-scratch TLS 1.3 client over TCP 443; `-k` selects
 /// the insecure/pinned mode for the deterministic local self-test.
 pub fn shell_fetch(args: &str) {
+    if let Some(urls) = args.strip_prefix("--pair ") {
+        return pair::fetch(urls);
+    }
     let mut insecure = false;
     let mut follow = false;
     let mut require_ocsp = false;

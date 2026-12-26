@@ -1,6 +1,7 @@
-//! Stop-and-wait TCP data transfer. Times are monotonic ticks.
+//! Bounded sliding-window TCP data transfer. Times are monotonic ticks.
 
 const SEGMENT_MAX: usize = 1400;
+const FLIGHT_MAX: usize = SEGMENT_MAX * 4;
 const RETRIES: u8 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -14,6 +15,11 @@ pub struct Sender {
     una: u32,
     outstanding: usize,
     window: usize,
+    cwnd: usize,
+    threshold: usize,
+    credit: usize,
+    persist: Option<u64>,
+    sample: Option<u64>,
     sent: u64,
     retries: u8,
     second: u64,
@@ -29,6 +35,11 @@ impl Sender {
             una: seq,
             outstanding: 0,
             window: window as usize,
+            cwnd: SEGMENT_MAX,
+            threshold: FLIGHT_MAX,
+            credit: 0,
+            persist: None,
+            sample: None,
             sent: 0,
             retries: 0,
             second,
@@ -42,32 +53,75 @@ impl Sender {
         self.una.wrapping_add(self.outstanding as u32)
     }
 
-    /// The caller retains the unacknowledged prefix and enforces the overall deadline.
+    pub fn offset(&self, seq: u32) -> usize {
+        seq.wrapping_sub(self.una) as usize
+    }
+
+    /// Retain bytes from SND.UNA and enforce an absolute deadline across all polls.
     pub fn poll(&mut self, now: u64, remaining: usize) -> Action {
-        if self.window == 0 || remaining == 0 {
+        if remaining == 0 {
             return Action::Wait;
         }
-        if self.outstanding == 0 {
-            self.outstanding = remaining.min(self.window).min(SEGMENT_MAX);
-            self.retries = 0;
-        } else {
-            if now.wrapping_sub(self.sent) < self.rto {
+        if self.window == 0 {
+            let last = *self.persist.get_or_insert(now);
+            if now.wrapping_sub(last) < self.second.saturating_mul(2) {
                 return Action::Wait;
             }
+            // A lost window update cannot stall the stream until its deadline.
+            self.persist = Some(now);
+            self.sample = None;
+            self.sent = now;
+            self.outstanding = self.outstanding.max(1);
+            return Action::Send {
+                seq: self.una,
+                len: 1,
+            };
+        }
+        if self.outstanding > 0 && now.wrapping_sub(self.sent) >= self.rto {
             if self.retries == RETRIES {
                 return Action::Timeout;
             }
             self.retries += 1;
+            self.sample = None;
+            self.threshold = (self.outstanding / 2).max(2 * SEGMENT_MAX);
+            self.cwnd = SEGMENT_MAX;
+            self.credit = 0;
+            self.sent = now;
             self.rto = self
                 .rto
                 .saturating_mul(2)
                 .min(self.second.saturating_mul(4));
+            return Action::Send {
+                seq: self.una,
+                len: self.outstanding.min(self.window).min(SEGMENT_MAX),
+            };
         }
-        self.sent = now;
-        Action::Send {
-            seq: self.una,
-            len: self.outstanding.min(self.window),
+        let limit = remaining.min(self.window).min(self.cwnd);
+        let len = limit.saturating_sub(self.outstanding).min(SEGMENT_MAX);
+        if len == 0 {
+            return Action::Wait;
         }
+        if self.outstanding == 0 {
+            self.sent = now;
+            self.sample = Some(now);
+            self.retries = 0;
+        }
+        let seq = self.next_seq();
+        self.outstanding += len;
+        Action::Send { seq, len }
+    }
+
+    fn grow(&mut self, advance: usize) {
+        if self.cwnd < self.threshold {
+            self.cwnd += advance.min(SEGMENT_MAX);
+        } else {
+            self.credit += advance;
+            if self.credit >= self.cwnd {
+                self.credit -= self.cwnd;
+                self.cwnd += SEGMENT_MAX;
+            }
+        }
+        self.cwnd = self.cwnd.min(FLIGHT_MAX);
     }
 
     /// Returns newly acknowledged bytes, rejecting ACKs outside [SND.UNA, SND.NXT].
@@ -77,12 +131,20 @@ impl Sender {
             return None;
         }
         self.window = window as usize;
+        if window != 0 {
+            self.persist = None;
+        } else {
+            self.persist.get_or_insert(now);
+        }
         if advance != 0 {
+            self.grow(advance);
+            self.retries = 0;
+            self.sent = now;
             self.una = ack;
             self.outstanding -= advance;
-            // A retransmitted segment has no unambiguous RTT sample.
-            if self.outstanding == 0 && self.retries == 0 {
-                let sample = now.wrapping_sub(self.sent);
+            // Sample once per flight and never after retransmission.
+            if let Some(start) = self.sample.take() {
+                let sample = now.wrapping_sub(start);
                 let mean = match self.srtt {
                     None => {
                         self.variation = sample / 2;

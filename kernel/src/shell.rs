@@ -122,6 +122,7 @@ pub fn exec(line: &str) -> bool {
             println!("  cap revoke net       revoke the network capability");
             println!("  net <msg>            round-trip a message over CAP_NET (needs CAP_NET)");
             println!("  fetch [-k] <url>     HTTP/1.1 GET over http:// or TLS 1.3 https:// (needs CAP_NET)");
+            println!("  fetch --pair <url> <url>  two concurrent HTTP GETs (both require grants)");
             println!("  post <url> <body>    HTTP/1.1 POST with a bounded text body (needs CAP_NET)");
             println!("  send <M> <url> [body] HTTP GET/POST/PUT/DELETE with bounded body (needs CAP_NET)");
             println!(
