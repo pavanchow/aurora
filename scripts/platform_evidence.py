@@ -37,43 +37,44 @@ def decode(raw):
 
 
 PI_MARKERS = (
-    "AURORA-BOOTLOG-v1",
-    "  Aurora aarch64 kernel  (v0.5.0)",
-    "[rtc] PL031 absent",
-    "[timer] first IRQ received",
-    "[smp] 4 CPUs online (mask 0xf)",
-    "[smp] IPI acknowledged by all secondary cores",
-    "[smp] TLB shootdown acknowledged by all secondary cores",
-    "[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf",
-    "[entropy] source: RNG200 (BCM2711 hardware RNG)",
-    "[smp-el0] ready=0xf time=0xf denied=0xf guard=0xf timer=0xf live=0xe",
-    "[smp] secondary cores parked (stop mask 0xe)",
-    "[smp-el0] peer pages checked zero=36 cohort closed",
-    "[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times",
-    "[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times",
-    "[amnesia] cache-pressure PASS:",
-    "[amnesia] PASS:",
-    "[uaccess] DENIED EL0 syscall 0",
-    "[isolation] DENIED: EL0 cannot read kernel/vault RAM",
-    "[isolation] per-task AS separation PASS:",
-    "[isolation] page-walk permission check PASS",
-    "[runtime] PASS: EL0 busy loop was preempted by the timer and resumed",
-    "[raspi4-selftest] running built-in command sequence",
-    "[pi] no wall clock, virtio-net disabled",
-    "[pi] GENET SYS_REV_CTRL=0x06000000 (no DMA enabled)",
-    "[session] started",
-    "[entropy] source: RNG200 (BCM2711 hardware RNG)",
-    "  -> 42",
-    """[vault] get 'r4-key' -> "raspi4-smoke-secret" (decrypted)""",
-    "[pi-el2] frame bytes=33554432 nonzero words before=4194304 after=0",
-    "  up ",
+    'AURORA-BOOTLOG-v1',
+    '  Aurora aarch64 kernel  (v0.5.0)',
+    '[rtc] PL031 absent: secure HTTPS will reject (no wall-clock date checks)',
+    '[timer] first IRQ received at tick 1',
+    '[smp] 4 CPUs online (mask 0xf)',
+    '[smp] IPI acknowledged by all secondary cores',
+    '[smp] TLB shootdown acknowledged by all secondary cores',
+    '[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf',
+    '[entropy] source: RNG200 (BCM2711 hardware RNG)',
+    '[smp-el0] ready=0xf time=0xf denied=0xf guard=0xf timer=0xf live=0xe',
+    '[smp] secondary cores parked (stop mask 0xe)',
+    '[smp-el0] peer pages checked zero=36 cohort closed',
+    '[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes',
+    '[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)',
+    '[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent',
+    '[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes',
+    '[uaccess] DENIED EL0 syscall 0 ptr=0xa87000 len=16: range outside user region, returning EFAULT',
+    '[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues',
+    '[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242',
+    '[isolation] page-walk permission check PASS',
+    '[runtime] PASS: EL0 busy loop was preempted by the timer and resumed',
+    '[raspi4-selftest] running built-in command sequence',
+    '[pi] no wall clock, virtio-net disabled',
+    '[pi] GENET SYS_REV_CTRL=0x06000000 (no DMA enabled)',
+    '[session] started id=1 key=32B (RAM-only) caps=0b1111',
+    '[entropy] source: RNG200 (BCM2711 hardware RNG)',
+    '  -> 42',
+    '[vault] get \'r4-key\' -> "raspi4-smoke-secret" (decrypted)',
+    '[pi-el2] frame bytes=33554432 nonzero words before=4194304 after=0',
+    re.compile(r"  up [1-9][0-9]* ms  \([1-9][0-9]* timer ticks at 100 Hz\)"),
     "[shutdown] powering off (exit code 0)",
-    "[wipe] scrubbed ",
+    re.compile(r"\[wipe\] scrubbed [1-9][0-9]* bytes \(key\+vault\+frames\+net\+heap\+stack\) "
+               r"in [1-9][0-9]* cycles \([1-9][0-9]* us at 54000000 Hz\), caches flushed"),
 )
 
 
 def pi_log(raw, image_hash, deployed_hash, window_hash):
-    require(image_hash == deployed_hash and digest(raw) == window_hash, "digest mismatch")
+    require(valid_hash(image_hash) and image_hash == deployed_hash and digest(raw) == window_hash, "digest mismatch")
     require(len(raw) == 1 << 20 and raw.endswith(b"\0"), "incomplete window")
     lines = raw.rstrip(b"\0").decode("ascii").splitlines()
     require(lines and lines[0] == PI_MARKERS[0] and lines.count(lines[0]) == 1,
@@ -82,11 +83,13 @@ def pi_log(raw, image_hash, deployed_hash, window_hash):
                           raw.rstrip(b"\0")), "failure marker or gap")
     selected = []
     for line in lines:
-        if len(selected) < len(PI_MARKERS) and line.startswith(PI_MARKERS[len(selected)]):
+        if len(selected) == len(PI_MARKERS):
+            break
+        marker = PI_MARKERS[len(selected)]
+        if (line == marker if isinstance(marker, str) else marker.fullmatch(line)):
             selected.append(line)
     require(len(selected) == len(PI_MARKERS) and selected[-1] == lines[-1],
             "missing, out-of-order or incomplete selftest")
-    require(selected[-4] == PI_MARKERS[-4], "unexpected frame count")
     return "\n".join([f"image-sha256 {image_hash}", f"window-sha256 {window_hash}", *selected])
 
 

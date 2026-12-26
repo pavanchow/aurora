@@ -72,10 +72,17 @@ class Evidence(unittest.TestCase):
             ev.check_dma({**self.policy, "session": [4096, 65536]}, valid)
 
     def test_pi_log(self):
-        lines = (Path(__file__).resolve().parents[1] / "docs" /
-                 "raspi4-v0.5.0-candidate.log").read_bytes().splitlines()[2:]
-        raw = b"\r\n".join(lines).ljust(1 << 20, b"\0")
-        ev.pi_log(raw, IMAGE, IMAGE, ev.digest(raw))
+        for name in ("candidate", "packaged"):
+            lines = (Path(__file__).resolve().parents[1] / "docs" /
+                     f"raspi4-v0.5.0-{name}.log").read_bytes().splitlines()[2:]
+            data = b"\r\n".join(lines)
+            raw = data.ljust(1 << 20, b"\0")
+            ev.pi_log(raw, IMAGE, IMAGE, ev.digest(raw))
+            for wrong in (data.replace(b"-> 42", b"-> 420"), data.replace(b"live=0xe", b"live=0xe0"),
+                          data[:data.rindex(b"scrubbed ") + 9], data.replace(b" ms ", b" x ")):
+                bad = wrong.ljust(1 << 20, b"\0")
+                with self.assertRaises(ValueError):
+                    ev.pi_log(bad, IMAGE, IMAGE, ev.digest(bad))
         for bad in (raw[:-1], raw.replace(b"after=0", b"after=1"),
                     raw.replace(b"session", b"FAILURE"), raw.replace(b"RNG200", b"absent")):
             with self.assertRaises(ValueError):
