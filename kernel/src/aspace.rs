@@ -14,11 +14,13 @@ use crate::ptable::{self, page_4k, table_desc, user_code_page, ENTRIES, PAGE_SIZ
 use crate::{mem, mmu, zeroize};
 
 const PER_CPU: usize = 4;
-pub const MAX_ASPACES: usize = PER_CPU * crate::smp::MAX_CPUS;
+pub mod mobile;
+const PINNED: usize = PER_CPU * crate::smp::MAX_CPUS;
+pub const MAX_ASPACES: usize = PINNED + crate::smp::task_state::MAX;
 const _: () = assert!(MAX_ASPACES <= u8::MAX as usize);
 
 fn local(id: usize) -> bool {
-    id < MAX_ASPACES && id / PER_CPU == crate::smp::cpu_id()
+    (id < PINNED && id / PER_CPU == crate::smp::cpu_id()) || mobile::local(id)
 }
 /// 32 GiB: inside the 39-bit TTBR0 range, far from the 0..4 GiB kernel identity map.
 pub const USER_VA_BASE: usize = 0x0000_0008_0000_0000;
@@ -101,8 +103,8 @@ fn allocate_frames() -> Option<[usize; 3]> {
 }
 
 // A peer must never spin for a frame lock held by a faulting wipe initiator.
-static PEER_FRAMES: [[AtomicUsize; 3]; MAX_ASPACES - PER_CPU] =
-    [const { [const { AtomicUsize::new(0) }; 3] }; MAX_ASPACES - PER_CPU];
+static PEER_FRAMES: [[AtomicUsize; 3]; PINNED - PER_CPU] =
+    [const { [const { AtomicUsize::new(0) }; 3] }; PINNED - PER_CPU];
 
 pub fn reserve_peers(mask: u32) -> bool {
     assert_eq!(crate::smp::cpu_id(), 0);
@@ -150,8 +152,14 @@ fn create_inner() -> Option<usize> {
                 break;
             }
         }
-        let id = slot?;
-        let [code, data, stack] = if id < PER_CPU {
+        populate(slot?)
+    }
+}
+
+fn populate(id: usize) -> Option<usize> {
+    unsafe {
+        let spaces = addr_of_mut!(SPACES) as *mut Space;
+        let [code, data, stack] = if !(PER_CPU..PINNED).contains(&id) {
             allocate_frames()?
         } else {
             let frames = PEER_FRAMES[id - PER_CPU]
@@ -407,7 +415,7 @@ fn destroy_inner(id: usize, bound: bool) -> bool {
         zero_page(sp.code);
         zero_page(sp.data);
         zero_page(sp.stack);
-        if id < PER_CPU {
+        if !(PER_CPU..PINNED).contains(&id) {
             mem::free_frame(sp.code);
             mem::free_frame(sp.data);
             mem::free_frame(sp.stack);
@@ -435,9 +443,6 @@ pub fn peer_wipe_evidence() -> (usize, usize) {
 pub fn reset_after_wipe() {
     assert_eq!(crate::smp::cpu_id(), 0);
     crate::exceptions::without_irqs(|| unsafe {
-        for slot in &ACTIVE {
-            slot.store(MAX_ASPACES, Ordering::Release);
-        }
         let spaces = addr_of_mut!(SPACES) as *mut Space;
         let mut checked = 0;
         let mut bound = 0;
@@ -457,6 +462,18 @@ pub fn reset_after_wipe() {
         }
         BOUND_AT_STOP.store(bound, Ordering::Release);
         CLEARED.store(checked, Ordering::Release);
+        forget_roots();
+    });
+}
+
+// The forced path may have interrupted an allocator or scheduler lock.
+pub fn forget_roots() {
+    mobile::reset();
+    for slot in &ACTIVE {
+        slot.store(MAX_ASPACES, Ordering::Release);
+    }
+    unsafe {
+        let spaces = addr_of_mut!(SPACES) as *mut Space;
         for i in 0..MAX_ASPACES {
             *spaces.add(i) = EMPTY_SPACE;
         }
@@ -470,5 +487,5 @@ pub fn reset_after_wipe() {
                 MAX_ASPACES * PAGE_SIZE,
             ));
         }
-    });
+    }
 }

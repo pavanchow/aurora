@@ -123,7 +123,26 @@ pub fn on_wipe() {
 /// Shell entry: verify, load into a fresh EL0 space, run, and let exit/wipe
 /// destroy the pages. `bundle` is only enabled with a compiled trust key.
 pub fn shell_run(args: &str) {
-    submit(args, None, false)
+    submit(args, Mode::Serial)
+}
+
+pub enum Mode {
+    Serial,
+    Parallel,
+    Team,
+    Task,
+}
+
+pub struct VerifiedTask<'a> {
+    mask: u32,
+    code: &'a [u8],
+    data: &'a [u8],
+}
+
+impl<'a> VerifiedTask<'a> {
+    pub fn into_parts(self) -> (u32, &'a [u8], &'a [u8]) {
+        (self.mask, self.code, self.data)
+    }
 }
 
 // The verified input is consumed once by the pinned worker loader.
@@ -144,11 +163,13 @@ impl<'a> VerifiedParallel<'a> {
     }
 }
 
-pub fn shell_parallel(args: &str, team: bool) {
-    submit(args, Some(crate::smp::running_mask()), team)
-}
-
-fn submit(args: &str, parallel: Option<u32>, team: bool) {
+pub fn submit(args: &str, mode: Mode) {
+    let parallel = (!matches!(mode, Mode::Serial)).then(crate::smp::running_mask);
+    let team = matches!(mode, Mode::Team);
+    if !matches!(mode, Mode::Task) && crate::smp::tasks::active() {
+        println!("[bundle] denied: reap independent tasks first");
+        return;
+    }
     let Some(pubkey) = bundle_key() else {
         println!("[bundle] denied: this build has no bundle trust key");
         return;
@@ -245,12 +266,11 @@ fn submit(args: &str, parallel: Option<u32>, team: bool) {
     };
 
     let mut signed = zeroize::Zeroizing::new([0u8; RECORD_HEADER + MAX_CODE + MAX_DATA]);
-    let magic = if team {
-        b"AURTEAM1"
-    } else if parallel.is_some() {
-        PARALLEL_MAGIC
-    } else {
-        MAGIC
+    let magic = match mode {
+        Mode::Task => b"AURTASK1",
+        Mode::Team => b"AURTEAM1",
+        Mode::Parallel => PARALLEL_MAGIC,
+        Mode::Serial => MAGIC,
     };
     signed[..8].copy_from_slice(magic);
     signed[8..12].copy_from_slice(&(code_len as u32).to_le_bytes());
@@ -297,6 +317,20 @@ fn submit(args: &str, parallel: Option<u32>, team: bool) {
     }
 
     if let Some(mask) = parallel {
+        if matches!(mode, Mode::Task) {
+            let image = VerifiedTask {
+                mask,
+                code: &code[..code_len],
+                data: &data[..data_len],
+            };
+            if let Some(id) = crate::smp::tasks::spawn(image) {
+                println!("[task] spawned id={}", id);
+            } else {
+                unreserve(&digest);
+                println!("[task] denied");
+            }
+            return;
+        }
         let input = VerifiedParallel {
             mask,
             team,

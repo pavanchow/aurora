@@ -81,7 +81,12 @@ pub(super) fn dispatch(c: &'static Cohort) -> bool {
 }
 
 fn dispatch_to(c: &'static Cohort, mask: u32) -> bool {
-    if cpu_id() != 0 || active() || sched::task_count() != 1 || !session::is_active() {
+    if cpu_id() != 0
+        || active()
+        || super::tasks::active()
+        || sched::task_count() != 1
+        || !session::is_active()
+    {
         return false;
     }
     if mask == 0 || mask & !running_mask() != 0 || !aspace::reserve_peers(mask) {

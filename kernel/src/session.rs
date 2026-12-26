@@ -8,7 +8,7 @@
 //! is the orchestration layer, the cryptographic and storage correctness lives
 //! in `crypto` and `vault` (both host-tested), and the scrub itself in `wipe`.
 
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::broker::Broker;
 use crate::netcap::NetGrants;
@@ -133,10 +133,15 @@ fn vault_region() -> &'static mut [u8] {
 }
 
 // Peers must never acquire SESSION with IRQs masked while CPU 0 initiates a wipe.
-static TIME_GRANTED: AtomicBool = AtomicBool::new(false);
+const USER_CAPS: u32 = CAP_TIME | CAP_MSG | CAP_COMPUTE;
+static TASK_CAPS: AtomicU32 = AtomicU32::new(0);
+
+pub fn task_caps() -> u32 {
+    TASK_CAPS.load(Ordering::Acquire)
+}
 
 pub fn time_granted() -> bool {
-    TIME_GRANTED.load(Ordering::Acquire)
+    task_caps() & CAP_TIME != 0
 }
 
 /// Start a new agent session: fresh key, empty encrypted vault, default caps.
@@ -159,7 +164,7 @@ pub fn start() -> u64 {
     s.id += 1;
     s.active = true;
     s.caps = DEFAULT_CAPS;
-    TIME_GRANTED.store(s.caps & CAP_TIME != 0, Ordering::Release);
+    TASK_CAPS.store(s.caps & USER_CAPS, Ordering::Release);
     for mail in s.mails.iter_mut() {
         mail.clear();
     }
@@ -249,7 +254,7 @@ pub fn request_capability(cap: u32) -> bool {
         return false;
     }
     s.caps |= cap;
-    TIME_GRANTED.store(s.caps & CAP_TIME != 0, Ordering::Release);
+    TASK_CAPS.store(s.caps & USER_CAPS, Ordering::Release);
     println!(
         "[cap] granted {:#07b}, session caps now {:#07b}",
         cap, s.caps
@@ -265,7 +270,7 @@ pub fn revoke_capability(cap: u32) -> bool {
         return false;
     }
     s.caps &= !cap;
-    TIME_GRANTED.store(s.caps & CAP_TIME != 0, Ordering::Release);
+    TASK_CAPS.store(s.caps & USER_CAPS, Ordering::Release);
     if cap & CAP_NET != 0 {
         // "cap revoke net" means both the broad capability and every scoped
         // host grant. Also drop secret-use grants so regranting net cannot
@@ -629,7 +634,7 @@ pub fn teardown() {
     let mut s = SESSION.lock();
     s.active = false;
     s.caps = 0;
-    TIME_GRANTED.store(false, Ordering::Release);
+    TASK_CAPS.store(0, Ordering::Release);
     for mail in s.mails.iter_mut() {
         mail.clear();
     }
@@ -651,7 +656,7 @@ pub unsafe fn wipe_state_forced() {
     s.active = false;
     s.id = 0;
     s.caps = 0;
-    TIME_GRANTED.store(false, Ordering::Release);
+    TASK_CAPS.store(0, Ordering::Release);
     for mail in s.mails.iter_mut() {
         mail.clear();
     }

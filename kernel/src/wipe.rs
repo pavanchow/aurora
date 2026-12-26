@@ -607,6 +607,7 @@ pub extern "C" fn wipe_forced() -> usize {
     // EL0 page-table root is active. This only switches TTBR0 and clears a
     // static active-id word; it takes no lock.
     aspace::deactivate();
+    aspace::forget_roots();
     // The session mailbox/broker/net-grant statics are not part of any region
     // scrub and the fault may have interrupted code holding SESSION.lock().
     unsafe { session::wipe_state_forced() };

@@ -184,3 +184,7 @@ mod ds3231;
 #[cfg(test)]
 #[path = "../../kernel/src/net/genet.rs"]
 mod genet;
+
+#[cfg(test)]
+#[path = "../../kernel/src/smp/task_state.rs"]
+mod task_state;

@@ -198,8 +198,15 @@ pub fn resume_user(aspace_id: usize, mut frame: TrapFrame, caps: u32) -> Option<
     install_user(aspace_id, caps, frame)
 }
 
+pub fn install_mobile(aspace_id: usize, caps: u32, mut frame: TrapFrame) {
+    assert!(aspace::mobile::slot(aspace_id).is_some());
+    // Only EL0t with exceptions unmasked may resume from the user record.
+    frame.spsr &= !0x3df;
+    assert!(install_user(aspace_id, caps, frame).is_some());
+}
+
 fn install_user(aspace_id: usize, caps: u32, frame: TrapFrame) -> Option<usize> {
-    if cpu_id() != 0 && !crate::smp::users::active() {
+    if cpu_id() != 0 && !crate::smp::users::active() && aspace::mobile::slot(aspace_id).is_none() {
         return None;
     }
     crate::exceptions::without_irqs(|| {
@@ -261,6 +268,10 @@ pub fn switch(current_sp: usize) -> usize {
 
 /// Timer-driven preemption point.
 pub fn on_tick(current_sp: usize) -> usize {
+    crate::smp::tasks::admit();
+    if let Some(i) = aspace::mobile::slot(current_aspace()) {
+        return crate::smp::tasks::preempt(i, current_sp);
+    }
     switch(current_sp)
 }
 
@@ -276,13 +287,16 @@ pub fn exit_current(current_sp: usize) -> (usize, usize) {
     install_aspace(s.tcb[cur].aspace, s.tcb[next].aspace);
     let cur_aspace = s.tcb[cur].aspace;
     if next != cur {
-        if cur_aspace < aspace::MAX_ASPACES {
+        let mobile = aspace::mobile::slot(cur_aspace).is_some();
+        if mobile {
+            aspace::mobile::unbind(cur_aspace);
+        } else if cur_aspace < aspace::MAX_ASPACES {
             assert!(aspace::reclaim(cur_aspace));
         }
         if cur != 0 {
             s.rq.reclaim(cur);
             s.tcb[cur] = EMPTY_TCB;
-            if cpu_id() == 0 {
+            if !mobile && cpu_id() == 0 {
                 crate::session::clear_task_mailbox(cur);
             }
         }
@@ -344,7 +358,11 @@ pub fn kill_task(id: usize) -> bool {
     };
     crate::exceptions::without_irqs(|| {
         let mut s = local().lock();
-        if id == 0 || id == s.rq.current() || s.rq.state_of(id) == State::Unused {
+        if id == 0
+            || id == s.rq.current()
+            || s.rq.state_of(id) == State::Unused
+            || aspace::mobile::slot(s.tcb[id].aspace).is_some()
+        {
             return false;
         }
         s.rq.exit(id);

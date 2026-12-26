@@ -12,6 +12,7 @@ use crate::sync::SpinLock;
 use crate::{mem, persistence, print, println, sched, session, syscall, timer, wipe};
 
 mod editor;
+mod parallel;
 mod vault;
 
 use editor::{read_line, PROMPT};
@@ -106,6 +107,7 @@ pub fn exec(line: &str) -> bool {
             println!("  uptime               time since boot");
             println!("  mem                  heap and physical frame usage");
             println!("  echo <text>          print text back");
+            parallel::help();
             println!("  parallel bundle ...  run a signed, CPU-mask-bound EL0 payload");
             println!("  parallel team ...    run signed private EL0 tasks with directed channels");
             println!("  parallel relay N     hand off a suspended EL0 job between CPUs");
@@ -196,30 +198,7 @@ pub fn exec(line: &str) -> bool {
             let rest = line.strip_prefix("echo").unwrap_or("").trim_start();
             println!("{}", rest);
         }
-        "parallel" => match (parts.next(), parts.next(), parts.next()) {
-            (Some(mode @ ("bundle" | "team")), _, _) => {
-                crate::bundle::shell_parallel(line[cmd.len()..].trim_start()[mode.len()..].trim(), mode == "team");
-            }
-            (Some("relay"), Some(arg), None) => {
-                let n = arg.parse::<u32>().unwrap_or(0);
-                match crate::smp::users::relay(n) {
-                    Some(total) => println!(
-                        "[parallel] relay n={} result={} mask={:#x}", n, total, crate::smp::running_mask()
-                    ),
-                    None => println!("[parallel] denied"),
-                }
-            }
-            (Some("sum"), Some(arg), None) => {
-                let n = arg.parse::<u32>().unwrap_or(0);
-                match crate::smp::users::sum(n) {
-                    Some(total) => println!(
-                        "[parallel] n={} sum={} mask={:#x}", n, total, crate::smp::running_mask()
-                    ),
-                    None => println!("[parallel] denied"),
-                }
-            }
-            _ => println!("[parallel] denied"),
-        },
+        "parallel" => parallel::run(line[cmd.len()..].trim_start()),
         "session" => match parts.next() {
             Some("start") => {
                 syscall::sys_session_start();
@@ -270,13 +249,19 @@ pub fn exec(line: &str) -> bool {
             Some("vault") => {
                 syscall::sys_request_cap(session::CAP_VAULT);
             }
+            Some(name @ ("time" | "msg" | "compute")) => {
+                syscall::sys_request_cap(parallel::grant(name));
+            }
             Some("revoke") => match parts.next() {
                 Some("net") => {
                     session::revoke_capability(session::CAP_NET);
                 }
-                _ => println!("usage: cap revoke net"),
+                Some(name @ ("time" | "msg" | "compute")) => {
+                    session::revoke_capability(parallel::grant(name));
+                }
+                _ => println!("usage: cap revoke <net|time|msg|compute>"),
             },
-            _ => println!("usage: cap <net|vault|revoke net>"),
+            _ => println!("usage: cap <net|vault|time|msg|compute|revoke ...>"),
         },
         "net" => {
             let rest = line.strip_prefix("net").unwrap_or("").trim();
@@ -351,6 +336,9 @@ pub fn exec(line: &str) -> bool {
                 crate::net::shell_netamnesia(rest);
             }
         }
+        "el0test" | "residue" if crate::smp::tasks::active() => {
+            println!("[task] reap independent tasks first");
+        }
         "el0test" => {
             crate::isolation::run_el0_probe();
         }
@@ -384,6 +372,11 @@ pub fn exec(line: &str) -> bool {
         "wipe" => syscall::sys_wipe(),
         "panic" => {
             panic!("wipe kill switch: operator requested panic from shell");
+        }
+        "faulttest" if crate::smp::tasks::active() => {
+            // Planted sentinels could overwrite live frames.
+            println!("[faulttest] forcing a fatal EL1 fault with independent tasks");
+            unsafe { core::arch::asm!("brk #0", options(noreturn)) }
         }
         "faulttest" => {
             // Fault-injection proof: plant a known secret, then deliberately
@@ -419,10 +412,7 @@ pub fn run() -> ! {
     crate::bootlog::disable();
     loop {
         print!("{}", PROMPT);
-        let line = {
-            let history = HISTORY.lock();
-            read_line(&history)
-        };
+        let line = read_line(&HISTORY);
         // Never keep a typed vault secret in the recallable command history.
         // (It is still on the host operator's terminal, which is outside the
         // machine's wipe boundary.) Other commands are recorded normally.
@@ -440,10 +430,7 @@ pub fn run() -> ! {
             let mut overflow = false;
             loop {
                 print!("... ");
-                let l = {
-                    let history = HISTORY.lock();
-                    read_line(&history)
-                };
+                let l = read_line(&HISTORY);
                 if l.trim() == "." {
                     break;
                 }

@@ -285,6 +285,8 @@ extern "C" fn rust_lower_sync_handler(sp: usize) -> usize {
     if ec == 0b010101 {
         // SVC taken from EL0: an untrusted user task, every (ptr, len) validated.
         syscall::dispatch(sp, true)
+    } else if let Some(slot) = aspace::mobile::slot(sched::current_aspace()) {
+        crate::smp::tasks::fault(slot, sp, ec)
     } else if sched::current_aspace() < aspace::MAX_ASPACES {
         // Scheduler-owned EL0 task faulted. Kill just this task and return the
         // next task's frame to the assembly restore path; the kernel survives.

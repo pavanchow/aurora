@@ -333,6 +333,8 @@ pub fn start_and_test() -> bool {
 }
 
 mod probe;
+pub(crate) mod task_state;
+pub mod tasks;
 pub mod user_probe;
 pub mod users;
 
@@ -396,6 +398,7 @@ pub fn stop_others() {
     let peers = ADMISSION.close();
     if peers == 0 || SHUTDOWN_MASK.load(Ordering::Acquire) & peers == peers {
         users::close();
+        tasks::forget();
         return;
     }
     gic::send_sgi(SGI_STOP, peers);
@@ -406,6 +409,7 @@ pub fn stop_others() {
         core::hint::spin_loop();
     }
     users::close();
+    tasks::forget();
 }
 
 pub fn on_sgi(intid: u32) -> bool {

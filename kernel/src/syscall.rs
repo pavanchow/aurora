@@ -71,6 +71,11 @@ fn el0_range_ok(num: u64, ptr: usize, len: usize) -> bool {
 /// gates the pointer validation on every syscall that forms a slice from an
 /// EL0-supplied (ptr, len).
 pub fn dispatch(sp: usize, from_el0: bool) -> usize {
+    if from_el0 {
+        if let Some(slot) = aspace::mobile::slot(sched::current_aspace()) {
+            return crate::smp::tasks::dispatch(slot, sp);
+        }
+    }
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
     if from_el0 && crate::smp::users::active() {
@@ -91,7 +96,8 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
             }
         }
     }
-    if crate::smp::cpu_id() != 0 && !matches!(num, SYS_YIELD | SYS_GETTIME | SYS_EXIT) {
+    if !from_el0 && crate::smp::cpu_id() != 0 && !matches!(num, SYS_YIELD | SYS_GETTIME | SYS_EXIT)
+    {
         frame.x[0] = EPERM;
         return sp;
     }
