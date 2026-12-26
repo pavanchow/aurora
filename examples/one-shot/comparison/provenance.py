@@ -1,5 +1,6 @@
 """Trusted collection metadata, never inferred from historic measurements."""
 import hashlib
+import json
 import platform
 from pathlib import Path
 import subprocess
@@ -36,19 +37,28 @@ def verify_source(metadata):
 
 
 def capture(aurora, linux, initrd, protocol="AH01-v2", features=("health-experiment", "test-anchors")):
+    compiler = command("rustc", "--version")
+    digest = sha256(aurora)
+    receipt = Path(aurora).with_suffix(".build.json")
+    scope = "collector only"
+    if receipt.exists():
+        if json.loads(receipt.read_bytes()) != {"feature": features[0], "compiler": compiler, "sha256": digest}:
+            raise ValueError("build receipt does not match ELF, feature and compiler")
+        scope = "trusted build receipt"
     return {
         "protocol": protocol,
         "source_commit": command("git", "rev-parse", "HEAD"),
         "tracked_changes": bool(subprocess.check_output(
             ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT)),
-        "aurora_elf_sha256": sha256(aurora),
+        "aurora_elf_sha256": digest,
         "linux_image_sha256": sha256(linux),
         "linux_initrd_sha256": sha256(initrd),
         "host_os": platform.system(),
         "host_arch": platform.machine(),
         "hardware_model": hardware_model(),
         "qemu": command("qemu-system-aarch64", "--version"),
-        "compiler": command("rustc", "--version"),
+        "compiler": compiler,
+        "compiler_scope": scope,
         "python": platform.python_version(),
         "declared_features": list(features),
     }

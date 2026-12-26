@@ -85,7 +85,7 @@ class Evidence(unittest.TestCase):
 
     def test_provenance_binds_distinct_artifacts_without_paths(self):
         with TemporaryDirectory() as tmp, patch("provenance.command", side_effect=[
-                "a" * 40, "QEMU sample", "rustc sample"]), patch("provenance.hardware_model",
+                "rustc sample", "a" * 40, "QEMU sample"]), patch("provenance.hardware_model",
                 return_value="sample"), patch("provenance.subprocess.check_output", return_value=b""):
             files = [Path(tmp) / name for name in ("ELF", "Image", "root.gz")]
             for path, data in zip(files, (b"", b"abc", b"hello")):
@@ -100,6 +100,21 @@ class Evidence(unittest.TestCase):
                              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
             self.assertEqual(meta["linux_initrd_sha256"],
                              "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+
+    def test_collector_rejects_mixed_builds(self):
+        with TemporaryDirectory() as tmp, patch("provenance.command", return_value="compiler"), patch(
+                "provenance.hardware_model", return_value="test"), patch("provenance.subprocess.check_output", return_value=b""):
+            elf = Path(tmp) / "image"
+            elf.write_bytes(b"abc")
+            meta = capture(elf, elf, elf)
+            self.assertEqual(meta["compiler_scope"], "collector only")
+            record = dict(feature="health-experiment", compiler="compiler", sha256=meta["aurora_elf_sha256"])
+            for key in record:
+                elf.with_suffix(".build.json").write_text(json.dumps(dict(record, **{key: "wrong"})))
+                with self.assertRaises(ValueError):
+                    capture(elf, elf, elf)
+            elf.with_suffix(".build.json").write_text(json.dumps(record))
+            self.assertEqual(capture(elf, elf, elf)["compiler_scope"], "trusted build receipt")
 
     def test_false_release(self):
         for guest in ("linux", "aurora"):

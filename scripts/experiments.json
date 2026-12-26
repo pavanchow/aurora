@@ -12,7 +12,8 @@
   "full": [
     "cargo",
     "rustc",
-    "qemu-system-aarch64"
+    "qemu-system-aarch64",
+    "rustup"
   ],
   "nm_any": [
     "llvm-nm",
@@ -39,6 +40,8 @@
     "examples/room/observations/provenance.json": "7d8907baadd4910e705a5392481c0f833f293d1930ad487abf621815efc0dad5",
     "examples/room/observations/rows.jsonl": "eeef406345b3a917500adb51530cd63f36925c346741d6f790cc5444b6c62245",
     "examples/room/workloads/newer.json": "f4fb9d67c6c3095e7deb4c6caf85b5845639e52d84671ba07ebf6241ed86c0bf",
-    "scripts/tls-testchain/bundle.key": "c02ceff013baaad2f6437ed160851057ddc5a42f67cb7577bc7561a41ddbce3d"
+    "scripts/tls-testchain/bundle.key": "c02ceff013baaad2f6437ed160851057ddc5a42f67cb7577bc7561a41ddbce3d",
+    "examples/room/learned_actor.py": "e8c8a7cb85899284ca441ac1ee3ce7151a2222528db678f2c0d75d8612ff92ea",
+    "examples/room/AR04-PROTOCOL.md": "67bf74faee8b8e65d63cc90c481277a90f6312f2d92a52c808e8accc74a9999b"
   }
 }

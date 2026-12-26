@@ -70,9 +70,17 @@ def packages():
 
 
 def build(feature):
+    rustc = subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()
+    compiler = subprocess.check_output([rustc, "--version"], text=True).strip()
+    if compiler.split()[1] != SPEC["rust"]:
+        raise SystemExit("unexpected build compiler")
     subprocess.run(["cargo", "build", "--release", "--locked", "--features", feature],
-                   cwd=ROOT / "kernel", env=dict(os.environ, CARGO_TARGET_DIR=str(OUT)), check=True)
-    return shutil.copyfile(OUT / SPEC["target"] / "release/aurora-kernel", OUT / feature)
+                   cwd=ROOT / "kernel", env=dict(os.environ, CARGO_TARGET_DIR=str(OUT),
+                                                       RUSTC=rustc, RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER=""), check=True)
+    elf = shutil.copyfile(OUT / SPEC["target"] / "release/aurora-kernel", OUT / feature)
+    receipt = {"compiler": compiler, "feature": feature, "sha256": hashlib.sha256(elf.read_bytes()).hexdigest()}
+    elf.with_suffix(".build.json").write_text(json.dumps(receipt) + "\n")
+    return elf
 
 
 def python(script, *args):
@@ -122,7 +130,8 @@ def main():
 
     check("prerequisites and fixtures", preflight, mode)
     for script in ("one-shot/test_boundary", "one-shot/test_sandbox",
-                   "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload"):
+                   "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload",
+                   "room/test_ordering", "room/test_learned"):
         check(script, python, "examples/" + script + ".py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
@@ -134,6 +143,8 @@ def main():
     check("health", python, "examples/one-shot/run.py", health)
     check("room", python, "examples/room/gate.py", room)
     check("multi", python, "examples/room/multi.py", room)
+    check("learned actor", python, "examples/room/learned.py", room)
+    check("SMP teams", python, "scripts/check-smp-team.py")
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
     check("SMP session restart", python, "scripts/check-smp-restart.py")
@@ -150,6 +161,8 @@ def main():
         report["health"] = check("health summary", summary, pilot)
         check("paired rooms", python, "examples/room/paired.py", room, directory / "room")
         report["room"] = check("room summary", summary, directory / "room/rows.jsonl")
+        check("paired ordering", python, "examples/room/paired.py", "--ordering", room, directory / "ordering")
+        report["ordering"] = check("ordering summary", summary, directory / "ordering/rows.jsonl")
         record("aggregates", "passed")
 
 
