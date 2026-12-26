@@ -56,6 +56,8 @@ def unique(pairs):
 
 
 def load(path):
+    if path.name.endswith(".partial"):
+        raise ValueError("incomplete collection")
     raw = path.read_bytes()
     rows = [json.loads(line, object_pairs_hook=unique) for line in raw.splitlines()]
     if any("raw_ns" not in r for r in rows) and raw != Path(__file__).with_name("pilot.jsonl").read_bytes():

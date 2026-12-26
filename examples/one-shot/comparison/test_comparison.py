@@ -25,6 +25,13 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_source(meta)
 
+    def test_partial_collection_is_not_a_report(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pilot.jsonl.partial"
+            path.write_bytes(Path(__file__).with_name("pilot.jsonl").read_bytes())
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                load(path)
+
     def test_strict_measurement_formats(self):
         with self.assertRaisesRegex(ValueError, "mixed"):
             report([dict(self.rows[0], raw_ns={})] + self.rows[1:])

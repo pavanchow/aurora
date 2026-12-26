@@ -45,7 +45,11 @@ rustup toolchain install 1.101.0 --profile minimal --target aarch64-unknown-none
 Both paired collectors require clean tracked sources and check HEAD and
 tracked status again after measurement. Keep the checkout unchanged from
 build through collection. These checks cannot identify an externally supplied
-ELF's build process.
+ELF's build process. Collectors write `.partial` rows and rename them
+only after successful end-of-run source, artifact and trial checks.
+A rejected run keeps its partial file. Do not rename it into accepted evidence.
+A row validator verifies row contents, and cannot establish the collector's
+history independently of the trusted host.
 
 ## What each run checks
 

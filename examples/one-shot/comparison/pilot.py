@@ -24,7 +24,11 @@ def schedule():
 
 def main():
     aurora = Path(sys.argv[1]).resolve()
-    with tempfile.TemporaryDirectory() as tmp, open(sys.argv[2], "x") as out:
+    destination = Path(sys.argv[2])
+    if destination.exists():
+        raise SystemExit("collection already exists")
+    partial = destination.with_name(destination.name + ".partial")
+    with tempfile.TemporaryDirectory() as tmp, partial.open("x") as out:
         directory = Path(tmp)
         certificates(directory)
         linux, root = image.build(directory / "root.crt")
@@ -57,6 +61,7 @@ def main():
             raise SystemExit("guest artifact changed during pilot")
         if failed:
             raise SystemExit("one or more trials failed, inspect the report")
+    partial.replace(destination)
 
 
 if __name__ == "__main__":

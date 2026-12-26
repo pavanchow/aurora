@@ -50,7 +50,7 @@ def measure(elf, output):
         meta = provenance.capture(elf, linux, initrd, "AR03", ("room-experiment", "health-experiment", "test-anchors"))
         provenance.verify_source(meta)
         (output / "provenance.json").write_text(json.dumps(meta, indent=2) + "\n")
-        with (output / "rows.jsonl").open("x") as dest:
+        with (output / "rows.jsonl.partial").open("x") as dest:
             for index, (case, guest) in enumerate(SCHEDULE):
                 job = Workload.load(HERE / "workloads" / (case + ".json"))
                 directory = root / str(index)
@@ -66,8 +66,11 @@ def measure(elf, output):
                 row.update(case=case, guest=guest)
                 print(json.dumps(row), file=dest, flush=True)
         provenance.verify_source(meta)
+        require(not any("failed" in json.loads(line) for line in
+                        (output / "rows.jsonl.partial").read_text().splitlines()), "failed trial")
         for name, path in (("aurora_elf", elf), ("linux_image", linux), ("linux_initrd", initrd)):
             require(meta[name + "_sha256"] == provenance.sha256(path), "artifact changed")
+        (output / "rows.jsonl.partial").replace(output / "rows.jsonl")
 
 
 if __name__ == "__main__":
