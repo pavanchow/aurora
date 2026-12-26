@@ -34,6 +34,7 @@ jobs:
           python3 scripts/test-platform-evidence.py
           python3 scripts/test-capture-campaign.py
           python3 scripts/test-pi-telemetry.py
+          python3 scripts/test-pi-release.py
       - name: Live network report boundaries
         run: python3 scripts/live-results.py --test
 
