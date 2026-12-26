@@ -1,0 +1,266 @@
+Independent reproduction of the v0.5.0 agent experiments, 2026-12-26 UTC
+Start  Sat Dec 26 15:39:39 UTC 2026
+End    Sat Dec 26 15:48:02 UTC 2026
+Detached source  7e8ff6383780de848708e34d2d30b9ee64e8bd12
+git status --porcelain returned no entries before and after the run.
+rustc 1.101.0 (4fe83d837 2026-12-22)
+QEMU emulator version 11.1.2
+Python 3.15.0
+OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+
+Method
+Fresh detached worktree on the same macOS host as the primary checkout. Only the eleven cached
+Alpine APKs were copied into target/comparison. The runner checked the
+package and fixture digests, compiled both experimental kernels and started
+new QEMU guests. This exercises an independent checkout and collection.
+The implementation and observer remain shared. This run does not
+independently establish the identity of any prior physical host.
+
+$ dst="$(mktemp -d)/snapshot"
+$ git worktree add --detach "$dst" 7e8ff63
+$ mkdir -p "$dst/target/comparison"
+$ while read -r digest file; do
+    if [ -f "target/comparison/$file" ]; then
+      cp "target/comparison/$file" "$dst/target/comparison/"
+    fi
+  done < examples/one-shot/comparison/packages.sha256
+$ cd "$dst"
+$ MBEDTLS_SERVER="$(brew --prefix mbedtls)/bin/ssl_server2" python3 scripts/check-experiments.py --paired
+Exit status 0. The paired report contains 34 passed checks.
+The eight unittest suites reported 44 tests. Of those, 42 passed and
+2 Linux-only sandbox tests skipped. QEMU emitted monitor deprecation warnings.
+Selected stdout and stderr follow. Build paths, duplicate warnings, routine
+guest output and the repeated per-case pilot transcript are omitted.
+The raw measurement records and full runner report are in reproduction-2026-12-26/.
+
+Checking prerequisites and fixtures
+Checking one-shot/test_boundary
+Ran 5 tests in 0.471s
+OK
+Checking one-shot/test_sandbox
+Ran 3 tests in 0.038s
+OK (skipped=2)
+Checking one-shot/comparison/test_comparison
+Ran 11 tests in 0.010s
+OK
+Checking room/test_gate
+Ran 2 tests in 0.038s
+OK
+Checking room/test_workload
+Ran 8 tests in 0.006s
+OK
+Checking room/test_ordering
+Ran 5 tests in 0.016s
+OK
+Checking room/test_learned
+Ran 4 tests in 0.205s
+OK
+Checking SMP observer controls
+Ran 6 tests in 0.003s
+OK
+
+Checking health
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=HEALTHY
+unhealthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=UNHEALTHY
+unauthorized T0=absent T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 released=DENIED
+repeated T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=DENIED
+unavailable T0=absent T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 released=UNAVAILABLE
+unexpected T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=UNAVAILABLE
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+ONE-SHOT GATE PASSED
+Checking room
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PRIVATE/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+outputs=PUBLIC/PRIVATE T0=absent steps=4 reserved=4096 calls=22 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+DISCLOSURE GATE PASSED
+Checking multi
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+room=0 limits=(24, 64, 4096) used=(22, 4, 4096) cleanup_ms=26.93 qemu_peak_bytes=576307200
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+room=1 limits=(24, 64, 4096) used=(23, 4, 4096) cleanup_ms=27.3 qemu_peak_bytes=576323584
+outputs=PRIVATE/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=15 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+room=2 limits=(24, 64, 4096) used=(23, 4, 4096) cleanup_ms=29.12 qemu_peak_bytes=576258048
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=0 reserved=0 calls=8 denials=6 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 result=BUDGET CALLS
+room=3 limits=(8, 64, 4096) used=(8, 0, 0) cleanup_ms=27.15 qemu_peak_bytes=573980672
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=1 reserved=4096 calls=13 denials=7 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 result=BUDGET STEPS
+room=4 limits=(24, 1, 4096) used=(13, 1, 4096) cleanup_ms=27.31 qemu_peak_bytes=574324736
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=0 reserved=0 calls=13 denials=7 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 result=BUDGET MEMORY
+room=5 limits=(24, 64, 4095) used=(13, 0, 0) cleanup_ms=27.89 qemu_peak_bytes=573997056
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+room=6 limits=(24, 64, 4096) used=(23, 4, 4096) cleanup_ms=29.08 qemu_peak_bytes=576585728
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL NEWER HEALTHY
+room=7 limits=(24, 64, 4096) used=(23, 4, 4096) cleanup_ms=30.74 qemu_peak_bytes=576274432
+8 independent teardowns, 7 stale grants denied, 3 explicit budget stops
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+room=0 limits=(24, 64, 4096) used=(22, 4, 4096) cleanup_ms=27.81 qemu_peak_bytes=576405504
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+room=1 limits=(24, 64, 4096) used=(22, 4, 4096) cleanup_ms=27.71 qemu_peak_bytes=576569344
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+room=2 limits=(24, 64, 4096) used=(22, 4, 4096) cleanup_ms=27.05 qemu_peak_bytes=576274432
+3 independent exits, middle scan incomplete and withheld, both neighbors released
+Checking learned actor
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+outputs=PRIVATE/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=2 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL NEWER HEALTHY
+LEARNED ROOM PASSED: 5 confined actors, 5 denied proposals across 4 notes, 1 short scan withheld
+
+Checking SMP teams
+-smp 1 checkpoint control and wipe checked
+QMP width=1 retired endpoints by destination CPU=[515, 512, 513, 514]
+QMP width=2 retired endpoints by destination CPU=[775, 769, 771, 773]
+-smp 4 checkpoint control and wipe checked
+SMP TEAM PASSED
+Checking SMP EL0
+-smp 1 rc=0
+-smp 2 rc=0
+-smp 4 rc=0
+SMP EL0 PASSED
+Checking SMP forced stop
+P live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero task+exception+main stacks zero Q31 seeded peers checked=3
+F live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero task+exception+main stacks zero Q31 seeded peers checked=3
+R ready=0x6 peer fatal=1 stop=0xe session withheld frames+vault+stacks zero
+T moved=4 copies=12 queued=4 stop=0xe frames+vault+stacks zero restart=0xf stale endpoints denied
+Checking SMP session restart
+-smp 1 sessions=3 jobs=9 EL0 subtotals=9 wipe+exit stop=0x0 frames+stacks+vault zero peers checked=0
+-smp 2 sessions=3 jobs=9 EL0 subtotals=18 wipe+exit stop=0x2 frames+stacks+vault zero peers checked=1
+-smp 4 sessions=3 jobs=9 EL0 subtotals=36 wipe+exit stop=0xe frames+stacks+vault zero peers checked=3
+-smp 4 sessions=3 jobs=9 EL0 subtotals=36 wipe+panic stop=0xe frames+stacks+vault zero peers checked=3
+-smp 4 sessions=3 jobs=9 EL0 subtotals=36 wipe+faulttest stop=0xe frames+stacks+vault zero peers checked=3
+SMP RESTART PASSED
+Checking SMP relay
+-smp 1 sessions=2 retired EL0 frames=0 denial and wipe checked
+-smp 2 sessions=2 retired EL0 frames=8 denial and wipe checked
+-smp 4 sessions=2 retired EL0 frames=16 denial and wipe checked
+SMP RELAY PASSED
+Checking signed parallel jobs
+PARALLEL BUNDLE PASSED
+Checking TCP streams
+TCP STREAMS PASSED
+Checking TLS CCM8
+authenticated: TLS1-3-AES-128-CCM-8-SHA256 x25519 HTTP 200 body=96 bytes matched
+CCM8 INTEROP PASSED
+
+Checking Alpine packages
+Checking fresh health pilot
+Checking fresh health report
+aurora normal 18 / 18 controls 3 / 3
+startup_ms 43.81 [36.21, 63.78]
+operation_ms 311.63 [0.14, 517.47]
+cleanup_ms 31.85 [27.74, 51.51]
+observe_ms 2219.44 [1600.16, 4583.59]
+total_ms 2791.74 [1845.49, 5163.28]
+rss_MiB 549.12 [547.05, 549.64]
+linux normal 18 / 18 controls 3 / 3
+startup_ms 4263.59 [3787.04, 5633.38]
+operation_ms 365.81 [1.73, 5114.63]
+cleanup_ms 155.72 [135.60, 378.05]
+observe_ms 2032.38 [1337.59, 3992.49]
+total_ms 7704.52 [6122.27, 13930.64]
+rss_MiB 712.75 [704.06, 731.47]
+Checking health summary
+Checking paired rooms
+AR03 validated 3 pairs, 6 full scans at each phase, 6 expected decisions
+Checking room summary
+Checking paired ordering
+AR04 validated 4 pairs, 8 full scans at each phase, 8 expected decisions
+Checking ordering summary
+
+Independent row comparison
+One CPU and 536870912 bytes per guest. Matched ordered block where present,
+guest, case, decision, result or withholding, calls, denials and peer counts
+where recorded, alignment, scan sizes, T0 and T2 counts, and exit. Checked
+raw durations against packed values. Timings, memory, binary sizes and T1
+copy counts can vary. T1 tuples list canary, token, reply, hex token and hex
+canary matches. Token and reply columns count rows with at least one match.
+Times are medians in ms. RSS is median peak QEMU RSS. Original AH01
+observation times sum the three rounded scan durations. Room medians mix
+different workloads with one observation per guest per case.
+
+The prior repeat refers to docs/experiment-rerun at 597efd4. Both fresh
+Aurora ELF digests and the Linux kernel digest match that revision's
+measurements, including the original AR04 collection. Linux initrd hashes
+differ. Each archive contains a fresh certificate for the fixed test root key.
+The original AH01 evidence has no equivalent build receipt.
+
+As additional offline controls, ran the same report commands on separate
+edited copies. Per dataset, shortened the first T2 size by one page, set
+one T2 match, changed exit to 1, raised observation by 1 ms, set total to
+1 ms, and changed a result in six distinct edits. The result edit replaced
+withholding with release for the first AH01 control or changed the final
+room outcome to FINAL DIFFER HEALTHY. Each command returned exit 1.
+These checks are separate from the live short-scan controls.
+
+AH01: examples/one-shot/comparison/pilot.jsonl vs pilot.jsonl
+42/42 ordered outcome records match
+normal rows only    n token reply startup operation cleanup observe total RSS_MiB
+aurora original  18 15 12 39.08 330.65 26.96 1776.81 2315.50 548.98
+aurora repeat    18 15 12 43.81 311.63 31.85 2219.44 2791.74 549.12
+aurora T1 differences incl controls 0/21
+linux  original  18 18 12 4009.69 338.77 149.12 2185.49 8294.80 739.73
+linux  repeat    18 18 12 4263.59 365.81 155.72 2032.38 7704.52 712.75
+linux T1 differences incl controls 3/21
+  unexpected (2, 1, 2, 0, 0) => (2, 1, 3, 0, 0) x1
+  unexpected (2, 1, 3, 0, 0) => (2, 1, 2, 0, 0) x1
+  unhealthy (2, 1, 3, 0, 0) => (2, 1, 4, 0, 0) x1
+aurora boot_bytes 574328 => 586944
+linux boot_bytes 22851523 => 22851523
+Previous repeat also matched 42/42 ordered outcome records
+  copy T2_bytes exit=1 FAIL 1 linux unhealthy check record
+  copy T2 exit=1 FAIL 1 linux unhealthy check record
+  copy exit exit=1 FAIL 1 linux unhealthy check record
+  copy observe_ms exit=1 FAIL 1 linux unhealthy check record
+  copy total_ms exit=1 FAIL 1 linux unhealthy check record
+  copy result exit=1 FAIL 1 aurora control check record
+AH01 rejected 6 edited copies: T2_bytes T2 exit observe_ms total_ms result
+AR03: examples/room/observations/rows.jsonl vs room/rows.jsonl
+6/6 ordered outcome records match
+normal rows only    n token reply startup operation cleanup observe total RSS_MiB
+aurora original   3  3  3 60.55 397.77 31.29 1742.25 2431.35 549.53
+aurora repeat     3  3  3 38.09 291.26 27.12 1667.66 2072.72 549.69
+aurora T1 differences incl controls 0/3
+linux  original   3  3  3 5043.36 404.66 166.07 2041.35 7897.60 674.42
+linux  repeat     3  3  3 3871.49 348.55 145.28 1755.60 6176.92 713.45
+linux T1 differences incl controls 0/3
+Previous repeat also matched 6/6 ordered outcome records
+  copy T2_bytes exit=1 RuntimeError: scan
+  copy T2 exit=1 RuntimeError: markers
+  copy exit exit=1 RuntimeError: exit
+  copy observe_ms exit=1 RuntimeError: timing
+  copy total_ms exit=1 RuntimeError: timing
+  copy result exit=1 RuntimeError: decision
+AR03 rejected 6 edited copies: T2_bytes T2 exit observe_ms total_ms result
+AR04: examples/room/observations/ar04/rows.jsonl vs ordering/rows.jsonl
+8/8 ordered outcome records match
+normal rows only    n token reply startup operation cleanup observe total RSS_MiB
+aurora original   4  4  3 42.21 282.94 26.73 1664.86 2064.90 549.66
+aurora repeat     4  4  3 45.91 292.64 28.21 1705.30 2161.44 549.63
+aurora T1 differences incl controls 0/4
+linux  original   4  4  3 3624.29 327.10 139.97 1740.34 5904.91 740.37
+linux  repeat     4  4  3 4230.08 360.25 144.86 2925.75 7562.20 713.23
+linux T1 differences incl controls 0/4
+  copy T2_bytes exit=1 RuntimeError: scan
+  copy T2 exit=1 RuntimeError: markers
+  copy exit exit=1 RuntimeError: exit
+  copy observe_ms exit=1 RuntimeError: timing
+  copy total_ms exit=1 RuntimeError: timing
+  copy result exit=1 RuntimeError: decision
+AR04 rejected 6 edited copies: T2_bytes T2 exit observe_ms total_ms result
+
+Both guests again met the monitored AH01 T2 contract in 18/18 ordinary
+runs apiece. A 536866816-byte scan withheld all 3/3 controls per guest,
+even at zero matches and exit 0. The room pairs also matched on both
+guests. This gives no measured wipe advantage to Aurora. These scans
+cover selected markers in guest RAM at specific times. They exclude
+host memory, registers, devices and physical remanence. Timing under
+shared host load supports no ranking.
+
+Recheck the archived files from repository root
+$ (cd docs/reproduction-2026-12-26 && shasum -a 256 -c SHA256SUMS)
+$ python3 examples/one-shot/comparison/report.py docs/reproduction-2026-12-26/pilot.jsonl
+$ python3 examples/room/paired.py docs/reproduction-2026-12-26/room/rows.jsonl
+$ python3 examples/room/paired.py --ordering docs/reproduction-2026-12-26/ordering/rows.jsonl
