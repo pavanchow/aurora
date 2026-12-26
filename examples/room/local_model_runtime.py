@@ -10,6 +10,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -94,21 +95,36 @@ def live(proc):
         os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None
 
 
+def signal_group(proc, sig):
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        # Darwin returns EPERM for an unreaped group containing only zombies.
+        if sys.platform != "darwin" or live(proc):
+            raise
+        group = str(proc.pid)
+        rows = subprocess.check_output(
+            ["/bin/ps", "-o", "pid=,pgid=,stat=", "-g", group],
+            text=True, env={}, timeout=3).splitlines()
+        check(any(row.split()[0] == group for row in rows))
+        check(all(pgid == group and state.startswith("Z")
+                  for _, pgid, state in (row.split() for row in rows)))
+
+
 def stop(proc):
     check(proc.returncode is None)
     try:
-        os.killpg(proc.pid, signal.SIGTERM)
+        signal_group(proc, signal.SIGTERM)
         deadline = time.monotonic() + 3
         while live(proc) and time.monotonic() < deadline:
             time.sleep(0.05)
-    except ProcessLookupError:
-        pass
     finally:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        proc.wait(timeout=5)
+            signal_group(proc, signal.SIGKILL)
+        finally:
+            proc.wait(timeout=5)
 
 
 @contextmanager

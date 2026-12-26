@@ -149,6 +149,22 @@ class InferenceTests(unittest.TestCase):
             connect.assert_called_once_with(runtime.HOST, 4321, timeout=25)
             connect.return_value.close.assert_called_once()
 
+    def test_already_exited_private_session_with_no_workers(self):
+        with subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True) as proc:
+            os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+            runtime.stop(proc)
+            self.assertEqual(proc.returncode, 0)
+
+    def test_permission_failure_requires_only_observed_zombies(self):
+        with patch.object(runtime.sys, "platform", "darwin"), \
+             patch.object(runtime.os, "killpg", side_effect=PermissionError), \
+             patch.object(runtime, "live", return_value=False), \
+             patch.object(runtime.subprocess, "check_output") as listing:
+            for rows in ("", "1 1 Z", "2 2 Z\n3 2 S", "2 2 R", "2 1 Z"):
+                listing.return_value = rows
+                with self.assertRaises(RuntimeError):
+                    runtime.signal_group(Mock(pid=2), 15)
+
     def test_retires_worker_after_leader_exits(self):
         worker = ("import signal,sys; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
                   "print('ready', flush=True); sys.stdin.read()")
