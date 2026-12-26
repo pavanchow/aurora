@@ -161,6 +161,9 @@ def main():
     check("learned actor", python, "examples/room/learned.py", room)
     check("concurrent rooms", python, "examples/room/concurrent_rooms.py", room)
     check("one-use continuity", python, "examples/room/continuity.py", room)
+    if os.environ.get("AURORA_ROOM_MODELS") == "1":
+        for size in ("135m", "360m"):
+            check("local model " + size, python, "examples/room/local_model.py", room, "--size", size)
     check("Independent SMP tasks", python, "scripts/check-smp-tasks.py")
     check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")

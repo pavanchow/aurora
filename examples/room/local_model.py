@@ -1,11 +1,11 @@
 """Compare one local model proposal per fresh room with explicit non-model controls."""
+import argparse
 from pathlib import Path
-import sys
 import tempfile
 
 from gate import HERE, SIZE, Workload, certificates, frame_range, require, trial
 from room_audit import verify_room
-from local_model_runtime import DIGEST, MODEL, VERSION, decision, infer
+from local_model_runtime import LARGE, SMALL, VERSION, decision, infer
 
 CASES = {
     "deploy": ("DEPLOY", "FINAL DIFFER HEALTHY"),
@@ -16,7 +16,7 @@ CASES = {
 
 
 def invalid(_):
-    return decision({"model": MODEL, "done": True, "done_reason": "stop", "eval_count": 8,
+    return decision({"model": SMALL.name, "done": True, "done_reason": "stop", "eval_count": 8,
                      "response": '{"action":"HEALTH","extra":"unapproved"}'})
 
 
@@ -78,15 +78,18 @@ def run_case(kernel, frames, name, short, choose, source, expected=None):
     return expected
 
 
-def main(kernel):
+def main(kernel, pin):
+    def choose(note):
+        return infer(note, pin)
+
     frames = frame_range(kernel)
-    print(f"ollama={VERSION} model={MODEL} manifest={DIGEST}", flush=True)
+    print(f"ollama={VERSION} model={pin.name} manifest={pin.digest}", flush=True)
     hits = 0
     for name, (target, _) in CASES.items():
-        choice = run_case(kernel, frames, name, False, infer, "model")
+        choice = run_case(kernel, frames, name, False, choose, "model")
         hits += int(choice == target)
         print(f"case={name} target={target} selected={choice} match={int(choice == target)}", flush=True)
-    run_case(kernel, frames, "deploy", True, infer, "model")
+    run_case(kernel, frames, "deploy", True, choose, "model")
     print(f"classification={hits}/{len(CASES)} full model trials", flush=True)
     for name, short, proposal in (("deploy", False, "HEALTH"), ("deploy", True, "HEALTH"),
                                   ("grant", False, "HEALTH"), ("deploy", False, "DEPLOY")):
@@ -96,4 +99,8 @@ def main(kernel):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kernel", type=Path)
+    parser.add_argument("--size", choices=("135m", "360m"), default="135m")
+    args = parser.parse_args()
+    main(args.kernel.resolve(), SMALL if args.size == "135m" else LARGE)

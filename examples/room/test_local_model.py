@@ -1,5 +1,6 @@
 """Local adapter controls. Neither Ollama nor weights are needed for these tests."""
 from contextlib import nullcontext
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ import local_model_runtime as runtime
 
 
 def reply(**changes):
-    return dict({"model": runtime.MODEL, "done": True, "done_reason": "stop",
+    return dict({"model": runtime.SMALL.name, "done": True, "done_reason": "stop",
                  "response": '{"action":"HEALTH"}', "eval_count": 7}, **changes)
 
 
@@ -24,7 +25,7 @@ class InferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest = (root / "manifests/registry.ollama.ai/library"
-                        / runtime.MODEL.replace(":", "/"))
+                        / runtime.SMALL.name.replace(":", "/"))
             manifest.parent.mkdir(parents=True)
             (root / "blobs").mkdir()
             config, weights = b"config", b"one"
@@ -36,15 +37,15 @@ class InferenceTests(unittest.TestCase):
                 entries.append({"digest": "sha256:" + digest, "size": len(data)})
             payload = json.dumps({"config": entries[0], "layers": entries[1:]}).encode()
             manifest.write_bytes(payload)
-            with patch.object(runtime, "DIGEST", hashlib.sha256(payload).hexdigest()):
-                runtime.verify_files(root)
-                path.write_bytes(b"two")
-                with self.assertRaises(RuntimeError):
-                    runtime.verify_files(root)
-                path.write_bytes(weights)
-                manifest.write_bytes(payload + b" ")
-                with self.assertRaises(RuntimeError):
-                    runtime.verify_files(root)
+            pin = replace(runtime.SMALL, digest=hashlib.sha256(payload).hexdigest())
+            runtime.verify_files(root, pin)
+            path.write_bytes(b"two")
+            with self.assertRaises(RuntimeError):
+                runtime.verify_files(root, pin)
+            path.write_bytes(weights)
+            manifest.write_bytes(payload + b" ")
+            with self.assertRaises(RuntimeError):
+                runtime.verify_files(root, pin)
 
     def test_only_a_public_fixture_can_enter_the_prompt(self):
         for word in runtime.NOTES:
@@ -64,6 +65,19 @@ class InferenceTests(unittest.TestCase):
                     runtime.infer(invalid)
             launch.assert_not_called()
 
+    def test_same_task_with_distinct_pins(self):
+        for note in runtime.NOTES:
+            first, second = [runtime.payload(note.encode().ljust(14), pin)
+                             for pin in (runtime.SMALL, runtime.LARGE)]
+            self.assertNotEqual(first.pop("model"), second.pop("model"))
+            self.assertEqual(first, second)
+        self.assertNotEqual(runtime.SMALL.directory, runtime.LARGE.directory)
+        self.assertNotEqual(runtime.SMALL.digest, runtime.LARGE.digest)
+        with self.assertRaises(RuntimeError):
+            runtime.decision(reply(), runtime.LARGE)
+        with self.assertRaises(RuntimeError):
+            runtime.infer(gate.NOTE, replace(runtime.LARGE, directory="runtime"))
+
     def test_exact_enum_and_complete_response(self):
         self.assertEqual(runtime.decision(reply()), b"HEALTH")
         self.assertEqual(runtime.decision(reply(response='{"action": "DEPLOY"}')), b"DEPLOY")
@@ -80,7 +94,7 @@ class InferenceTests(unittest.TestCase):
     def test_wrong_runtime_or_model_never_generates(self):
         for data in ([{"version": "other"}],
                      [{"version": runtime.VERSION}, {"models": []}],
-                     [{"version": runtime.VERSION}, {"models": [{"name": runtime.MODEL,
+                     [{"version": runtime.VERSION}, {"models": [{"name": runtime.SMALL.name,
                                                                    "digest": "other"}]}]):
             with patch.object(runtime, "verify_files"), \
                  patch.object(runtime, "daemon", return_value=nullcontext((None, 1234))), \
@@ -91,7 +105,7 @@ class InferenceTests(unittest.TestCase):
 
     def test_no_retry_after_invalid_inference(self):
         data = [{"version": runtime.VERSION},
-                {"models": [{"name": runtime.MODEL, "digest": runtime.DIGEST}]},
+                {"models": [{"name": runtime.SMALL.name, "digest": runtime.SMALL.digest}]},
                 reply(response='{"action":"OTHER"}'), reply()]
         with patch.object(runtime, "verify_files"), \
              patch.object(runtime, "daemon", return_value=nullcontext((None, 1234))), \
@@ -103,7 +117,7 @@ class InferenceTests(unittest.TestCase):
         self.assertEqual(json.loads(req.call_args.args[3]), runtime.payload(gate.NOTE))
 
     def test_rejects_another_listener_and_stops_only_its_own_process(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(runtime, "RUNTIME", Path(tmp)), \
+        with tempfile.TemporaryDirectory() as tmp, \
              patch.object(runtime.shutil, "which", return_value="/trusted/ollama"), \
              patch.object(runtime.subprocess, "Popen") as launch, \
              patch.object(runtime, "listeners", side_effect=[[b"p999"], [b"p999"], []]), \
