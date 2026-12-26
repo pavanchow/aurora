@@ -249,7 +249,7 @@ pub const BASEPOINT: [u8; 32] = {
 };
 
 pub fn x25519(scalar: &[u8; 32], u_coordinate: &[u8; 32]) -> [u8; 32] {
-    let mut k = *scalar;
+    let mut k = crate::zeroize::Zeroizing::new(*scalar);
     k[0] &= 248;
     k[31] &= 127;
     k[31] |= 64;
@@ -289,8 +289,13 @@ pub fn x25519(scalar: &[u8; 32], u_coordinate: &[u8; 32]) -> [u8; 32] {
     cswap(swap, &mut x2, &mut x3);
     cswap(swap, &mut z2, &mut z3);
 
-    let res = fe_mul(&x2, &fe_invert(&z2));
-    fe_to_bytes(&res)
+    let mut inverse = fe_invert(&z2);
+    let mut res = fe_mul(&x2, &inverse);
+    let encoded = fe_to_bytes(&res);
+    for limb in [&mut x2, &mut z2, &mut x3, &mut z3, &mut inverse, &mut res] {
+        unsafe { core::ptr::write_volatile(limb, [0; 5]) };
+    }
+    encoded
 }
 
 pub fn x25519_base(scalar: &[u8; 32]) -> [u8; 32] {

@@ -173,6 +173,7 @@ impl Sha256 {
         h[5] = h[5].wrapping_add(f);
         h[6] = h[6].wrapping_add(g);
         h[7] = h[7].wrapping_add(hh);
+        unsafe { core::ptr::write_volatile(&mut w, [0; 64]) };
     }
 
     pub fn update(&mut self, mut data: &[u8]) {
@@ -183,16 +184,13 @@ impl Sha256 {
             self.buf_len += want;
             data = &data[want..];
             if self.buf_len == 64 {
-                let block = self.buf;
-                Self::compress(&mut self.h, &block);
+                Self::compress(&mut self.h, &self.buf);
                 self.buf_len = 0;
             }
         }
-        while data.len() >= 64 {
-            let mut block = [0u8; 64];
-            block.copy_from_slice(&data[..64]);
-            Self::compress(&mut self.h, &block);
-            data = &data[64..];
+        while let Some((block, rest)) = data.split_first_chunk::<64>() {
+            Self::compress(&mut self.h, block);
+            data = rest;
         }
         if !data.is_empty() {
             self.buf[..data.len()].copy_from_slice(data);
@@ -205,26 +203,29 @@ impl Sha256 {
     pub fn finalize(&self) -> [u8; SHA256_LEN] {
         let mut h = self.h;
         let bitlen = self.total.wrapping_mul(8);
-        let mut last = [0u8; 128];
+        let mut last = crate::zeroize::Zeroizing::new([0u8; 128]);
         let n = self.buf_len;
         last[..n].copy_from_slice(&self.buf[..n]);
         last[n] = 0x80;
         let blocks = if n + 1 + 8 <= 64 { 1 } else { 2 };
         let end = blocks * 64;
         last[end - 8..end].copy_from_slice(&bitlen.to_be_bytes());
-        let mut b0 = [0u8; 64];
-        b0.copy_from_slice(&last[..64]);
-        Self::compress(&mut h, &b0);
-        if blocks == 2 {
-            let mut b1 = [0u8; 64];
-            b1.copy_from_slice(&last[64..128]);
-            Self::compress(&mut h, &b1);
+        for block in last[..end].as_chunks::<64>().0 {
+            Self::compress(&mut h, block);
         }
         let mut out = [0u8; SHA256_LEN];
         for i in 0..8 {
             out[i * 4..i * 4 + 4].copy_from_slice(&h[i].to_be_bytes());
         }
+        unsafe { core::ptr::write_volatile(&mut h, [0; 8]) };
         out
+    }
+
+    pub(crate) fn clear(&mut self) {
+        unsafe { core::ptr::write_volatile(&mut self.h, [0; 8]) };
+        crate::zeroize::bytes(&mut self.buf);
+        self.buf_len = 0;
+        self.total = 0;
     }
 }
 
@@ -242,12 +243,19 @@ pub struct HmacSha256 {
     outer: Sha256,
 }
 
+impl Drop for HmacSha256 {
+    fn drop(&mut self) {
+        self.inner.clear();
+        self.outer.clear();
+    }
+}
+
 impl HmacSha256 {
     pub fn new(key: &[u8]) -> Self {
         let mut block = [0u8; SHA256_BLOCK];
         if key.len() > SHA256_BLOCK {
-            let k = sha256(key);
-            block[..SHA256_LEN].copy_from_slice(&k);
+            let k = crate::zeroize::Zeroizing::new(sha256(key));
+            block[..SHA256_LEN].copy_from_slice(&k[..]);
         } else {
             block[..key.len()].copy_from_slice(key);
         }
@@ -272,8 +280,8 @@ impl HmacSha256 {
     }
 
     pub fn finalize(mut self) -> [u8; SHA256_LEN] {
-        let ihash = self.inner.finalize();
-        self.outer.update(&ihash);
+        let ihash = crate::zeroize::Zeroizing::new(self.inner.finalize());
+        self.outer.update(&ihash[..]);
         self.outer.finalize()
     }
 }
