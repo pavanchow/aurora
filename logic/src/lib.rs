@@ -22,6 +22,10 @@ mod admission;
 #[path = "../../kernel/src/smp/work.rs"]
 mod smp_work;
 
+#[cfg(test)]
+#[path = "../../kernel/src/virtio_reset.rs"]
+mod virtio_reset;
+
 #[path = "../../kernel/src/bigint.rs"]
 pub mod bigint;
 

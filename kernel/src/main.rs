@@ -73,6 +73,7 @@ mod trust_store;
 mod uaccess;
 mod uart;
 mod vault;
+mod virtio_reset;
 mod wipe;
 mod x25519;
 mod x509;

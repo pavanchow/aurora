@@ -353,8 +353,9 @@ pub fn init() -> bool {
     println!("[net] virtio-net at {:#x} (mmio version {})", base, version);
 
     // Reset and start the handshake.
-    wr(base, R_STATUS, 0);
-    mb();
+    if !reset_device(base) {
+        return false;
+    }
     wr(base, R_STATUS, S_ACK);
     wr(base, R_STATUS, S_ACK | S_DRIVER);
 
@@ -393,6 +394,7 @@ pub fn init() -> bool {
         return false;
     }
 
+    unsafe { NET.base = base };
     let (rxq_ptr, txq_ptr) = unsafe { (addr_of_mut!((*nb()).rxq), addr_of_mut!((*nb()).txq)) };
     if !setup_queue(base, 0, rxq_ptr) || !setup_queue(base, 1, txq_ptr) {
         println!("[net] virtqueue setup failed");
@@ -415,7 +417,6 @@ pub fn init() -> bool {
     mb();
 
     unsafe {
-        NET.base = base;
         NET.mac = mac;
         NET.up = true;
         NET.rx_used_seen = 0;
@@ -435,20 +436,20 @@ pub fn init() -> bool {
     true
 }
 
-/// Reset the driver's "up" flag. Called by `wipe`, which zeroes the netbuf region
-/// (including the DMA rings), so the next network use re-initializes the device
-/// from scratch instead of trusting stale, now-zeroed rings.
-pub fn on_wipe() {
+fn reset_device(base: usize) -> bool {
+    crate::virtio_reset::reset(|| wr(base, R_STATUS, 0), mb, || rd(base, R_STATUS))
+}
+
+pub fn on_wipe() -> bool {
     let base = unsafe { NET.base };
+    let stopped = base == 0 || reset_device(base);
     unsafe {
         NET.up = false;
-        NET.base = 0;
-        // Reset the device before its descriptor rings / buffers are scrubbed so
-        // it cannot continue DMA writes into memory that is about to be wiped.
-        if base != 0 {
-            core::ptr::write_volatile((base + R_STATUS) as *mut u32, 0);
+        if stopped {
+            NET.base = 0;
         }
     }
+    stopped
 }
 
 /// Transmit one Ethernet frame (already including dst/src MAC + ethertype).

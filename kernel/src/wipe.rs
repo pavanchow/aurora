@@ -402,13 +402,17 @@ fn wipe_inner() -> WipeReport {
     // fetched HTTP body, so no byte pulled off the network survives a wipe. The
     // NIC is marked down first so a later network use re-initializes cleanly
     // instead of trusting the now-zeroed rings.
-    net::on_wipe();
+    let net_stopped = net::on_wipe();
     let (ns, ne) = mem::netbuf_region_range();
-    scrub(ns, ne);
+    if net_stopped {
+        scrub(ns, ne);
+    }
 
-    crate::console::on_wipe();
+    let console_stopped = crate::console::on_wipe();
     let (cs, ce) = crate::console::scratch_range();
-    scrub(cs, ce);
+    if console_stopped {
+        scrub(cs, ce);
+    }
 
     // 4. The free part of the kernel stack, below the current stack pointer.
     // Decrypted vault plaintext and other secrets that transited a now-returned
@@ -478,7 +482,9 @@ fn wipe_inner() -> WipeReport {
     // 5. Push the zeros past the cache into RAM.
     clean_invalidate(vs, ve);
     clean_invalidate(fs, fe);
-    clean_invalidate(ns, ne);
+    if net_stopped {
+        clean_invalidate(ns, ne);
+    }
     clean_invalidate(hs, he);
     if stack_bytes > 0 {
         clean_invalidate(sb, main_end);
@@ -509,6 +515,10 @@ fn wipe_inner() -> WipeReport {
     #[cfg(feature = "raspi4-rng200")]
     crate::rng200::on_wipe();
     clean_invalidate(bs, be);
+    if !net_stopped || !console_stopped {
+        // Never return a wipe report or recycle memory still owned by a device.
+        crate::syscall::shutdown();
+    }
     GENERATION.fetch_add(1, Ordering::SeqCst);
 
     let cycles = cntpct().wrapping_sub(start);
@@ -563,12 +573,16 @@ pub extern "C" fn wipe_forced() -> usize {
     scrub(vs, ve);
     let (fs, fe) = mem::frame_pool_range();
     scrub(fs, fe);
-    net::on_wipe();
+    let net_stopped = net::on_wipe();
     let (ns, ne) = mem::netbuf_region_range();
-    scrub(ns, ne);
-    crate::console::on_wipe();
+    if net_stopped {
+        scrub(ns, ne);
+    }
+    let console_stopped = crate::console::on_wipe();
     let (cs, ce) = crate::console::scratch_range();
-    scrub(cs, ce);
+    if console_stopped {
+        scrub(cs, ce);
+    }
     // The static shell history is secret-bearing too. This path cannot take the
     // history lock (the fault may have interrupted it), so bypass it.
     unsafe { shell::scrub_history_forced() };
@@ -618,7 +632,9 @@ pub extern "C" fn wipe_forced() -> usize {
 
     clean_invalidate(vs, ve);
     clean_invalidate(fs, fe);
-    clean_invalidate(ns, ne);
+    if net_stopped {
+        clean_invalidate(ns, ne);
+    }
     clean_invalidate(hs, he);
     if stack_bytes > 0 {
         clean_invalidate(sb, se);
@@ -638,6 +654,10 @@ pub extern "C" fn wipe_forced() -> usize {
     #[cfg(feature = "raspi4-rng200")]
     crate::rng200::on_wipe();
     clean_invalidate(bs, be);
+    if !net_stopped || !console_stopped {
+        // Never return a wipe report or recycle memory still owned by a device.
+        crate::syscall::shutdown();
+    }
     GENERATION.fetch_add(1, Ordering::SeqCst);
     let bytes = key_bytes
         + (ve - vs)
