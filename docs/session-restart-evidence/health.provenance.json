@@ -1,0 +1,18 @@
+{
+  "aurora_elf_sha256": "4e9cb10e1859ff9a0b8ef03a93ac23eae71ff3b1d777310b98d26084bef0d260",
+  "compiler": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "declared_features": [
+    "health-experiment",
+    "test-anchors"
+  ],
+  "hardware_model": "Mac14,2",
+  "host_arch": "arm64",
+  "host_os": "Darwin",
+  "linux_image_sha256": "d71f8b8df1f3d1c8bb83d232db328975bbd54d0036723f444f7c88c7c8af5e48",
+  "linux_initrd_sha256": "f017b3921909331b732f00efa12b078143f82b9860d4b59f6f84a93a4b91d4d0",
+  "protocol": "AH01-v2",
+  "python": "3.15.0",
+  "qemu": "QEMU emulator version 11.1.2",
+  "source_commit": "51ff1a5fe2e3b932a508dc8cd3899b4ec27a578e",
+  "tracked_changes": false
+}

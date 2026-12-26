@@ -117,3 +117,79 @@ verification do not support a performance ranking.
 The lifecycle reviewer also flagged a premature diagnostic. The shell
 now reports TLS retrieval only after receiving a nonempty response
 (`5a97c4e`). This was the only source change after the reset fix.
+
+## Verification after review
+
+Both reviewers verified the corrections through `205f270` with no open
+findings from their reviews. The implementation reviewer also rejected
+nine altered network-proof transcripts, including a missing TLS marker
+and a successful scan from another command. The evidence reviewer checked
+the returned physical window against both saved copies and confirmed the
+checker rejected it. The Pi run provides **no evidence of peer restart**.
+
+The [macOS paired run](session-restart-evidence/report.json) at `51ff1a5`
+passed 28 checks. The separate [Linux run](session-restart-evidence/linux-summary.json)
+at `5a97c4e` passed 20. Each includes the 32 Python cases with platform
+skips (two on macOS, one on Linux). Only the macOS command included the
+local CCM8 peer and fresh comparisons. The 42 [health observations](session-restart-evidence/health.jsonl)
+and six [room observations](session-restart-evidence/room.jsonl) retain
+separate [health](session-restart-evidence/health.provenance.json) and
+[room](session-restart-evidence/room.provenance.json) provenance.
+The machine-readable rows can be checked independently.
+
+```sh
+python3 examples/one-shot/comparison/report.py docs/session-restart-evidence/health.jsonl
+python3 examples/room/paired.py docs/session-restart-evidence/room.jsonl
+```
+
+```text
+ONE-SHOT GATE PASSED
+DISCLOSURE GATE PASSED
+8 independent teardowns, 7 stale grants denied, 3 explicit budget stops
+SMP EL0 PASSED
+second response netbuf matches before=4 after=0
+TCP STREAMS PASSED
+wrong name: certificate rejected, no application request
+authenticated: TLS1-3-AES-128-CCM-8-SHA256 x25519 HTTP 200 body=96 bytes matched
+CCM8 INTEROP PASSED
+aurora normal 18 / 18 controls 3 / 3
+linux normal 18 / 18 controls 3 / 3
+AR03 validated 3 pairs, 6 full scans at each phase, 6 expected decisions
+```
+
+Both guests again had zero monitored T2 matches in 18 complete health
+trials and withheld all three short-scan controls. No advantage in
+monitored erasure was demonstrated. This says nothing about other bytes,
+host memory, power loss or a real model.
+
+## Final software checks
+
+At both `51ff1a5` and `5a97c4e`, 314 Rust tests passed across six
+nonempty suites, workspace and nine kernel clippy checks exited zero,
+and the boot log contained 191 distinct checks with no MISS or BAD.
+All four optional public observations were unconfirmed. Pi QEMU
+smoke and selftest printed 11 and 14 checks respectively. Both use
+the same final marker. These excerpts are from the second run.
+
+```text
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 238 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.53s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+[netamnesia] post-wipe scan: 0 nonzero bytes in 262144 network buffer bytes
+[netamnesia] post-wipe scan: 0 nonzero bytes in 262144 network buffer bytes
+  ok   SMP: 4 CPUs online, IPI and TLB shootdown acknowledged
+  ok   SMP: one pinned task per CPU preempted, resumed and reclaimed
+  ok   SMP: EL0 time grants, denial, guard and timer on all four CPUs
+  ok   SMP: all 36 reserved peer frames cleared after retirement
+  ok   SMP: secondaries parked, boot continues and exits cleanly
+BOOT TEST PASSED
+[physmem] QEMU declared RAM: 0x40000000..0x60000000 (512 MiB)
+[physmem] pre-wipe occurrences: 3
+[physmem] post-wipe occurrences: 0
+[physmem] PASS: no plaintext canary in the full declared QEMU RAM after the wipe
+RASPI4 SMOKE TEST PASSED
+RASPI4 SMOKE TEST PASSED
+```
