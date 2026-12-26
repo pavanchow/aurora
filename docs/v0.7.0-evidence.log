@@ -1,5 +1,5 @@
 v0.7.0 candidate verification on 2026-12-26
-Source af4454abb929a075b4c571c9314b4fe8c48d51ee
+Primary source af4454abb929a075b4c571c9314b4fe8c48d51ee. Historical checks identify their own source below.
 Selected raw result lines. Paths and local endpoints sanitized.
 
 $ cargo test --workspace --locked
@@ -234,12 +234,12 @@ ELF=a014177bea960c3b7580a1069df27759c867eded2a4a9207c5222ded68be4747 QMP=96df133
 TPM2 host quote verified PCRs=0,2,4,7 nonce/session/workload/load/signature/PCR/replay denied
 SUPERVISED LAUNCH PASSED sum=5050 exit=0
 
-$ python3 logic/testdata/mlkem/verify.py <pinned-ACVP-directory> [independent checkout]
+$ python3 logic/testdata/mlkem/verify.py <pinned-ACVP-directory> [historical 97e1e95; primitive sources unchanged at af4454a]
 ACVP ML-KEM-768: 25 keygen, 25 encapsulation, 10 decapsulation, 20 key checks
 OpenSSL 3.6.5 29 Sep 2026 (Library: OpenSSL 3.6.5 29 Sep 2026)
 OpenSSL: 25 seeded exchanges, 25 random ciphertexts, 25 implicit rejections
 
-$ P-384 current-source fixture comparison [independent checkout]
+$ P-384 fixture comparison [historical 97e1e95; primitive sources unchanged at af4454a]
 OpenSSL 4.0.0 14 Apr 2026
 P-384 current-source comparison: 512/512 public keys, 512/512 peer-side shared secrets
 expected SHA256 0f7aebea61845f31e7b1643cd85d2beb33e697166f8170b892ef3f38e70e7d33

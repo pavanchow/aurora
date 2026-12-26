@@ -35,7 +35,7 @@ These operator jobs are separate from the single-CPU
 multiple room VMs concurrently, each with its own guest, actor, capability
 table, provisioning, observer and teardown. It remains trusted to see
 credentials and route only approved inputs. [Continuity](../examples/room/continuity.py)
-carries one supervisor-approved structured object, without preserving a
+carries one supervisor-approved public equality bit, without preserving a
 guest heap or general filesystem. A [local model adapter](ROOM-MODEL.md)
 projects only an approved public fixture into inference. The negative
 [Linux comparison](ROOM-RESEARCH.md) remains part of the evidence.

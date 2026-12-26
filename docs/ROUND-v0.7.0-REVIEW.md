@@ -152,3 +152,10 @@ Both Mac and Linux built five identical release files twice at af4454a
 and matched the same SHA256SUMS fingerprint
 0e7a4b4873d8f7b00a6c22de75fbc6f85791bbfd6aa579287627ae50a2826bc2.
 This checkpoint predates the final documentation commit.
+
+The final reproduction pass verified the 56 af4454a comparison rows
+against retained binaries and build receipts. It corrected two remaining
+documentation issues. Continuity now names the exact public equality bit.
+The evidence log labels its older ACVP and 512-pair P-384 excerpts as
+97e1e95 checks. Those primitive files are unchanged at af4454a. The final
+debug/release, peer and compiled-code checks retain their own source.

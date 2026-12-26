@@ -255,7 +255,7 @@ Each had four full T2 scans with zero monitored matches. Recheck with
 
 The original six disclosure trials remain a regression. Separate
 [concurrent rooms and one-use continuity](../../docs/ROOM-CONCURRENCY.md)
-exercise independent failures and a single approved carry object.
+exercise independent failures and one approved public equality bit.
 [Two offline model sizes](../../docs/ROOM-MODEL.md) each make one proposal
 from a public note. The broker denies all ten model DEPLOY proposals.
 Fixed controls exercise the granted health action. The model receives
