@@ -256,6 +256,10 @@ Some edges worth naming plainly. The scheduler-bound EL0 runtime executes built-
 
 The TLS 1.3 client is real but deliberately scoped. It authenticates a server by verifying its chain to a public Mozilla root (filtered to the signature algorithms Aurora can verify) or the test root only in a `test-anchors` build, matching the host name against SANs only, checking the PL031 RTC validity window, and enforcing basicConstraints/pathLenConstraint, nameConstraints for DNS and IPv4 SANs, keyUsage, server-auth EKU, critical-extension and duplicate-extension policy. The test CA's private key is public in this repo, so it is never trusted by a default release build. It supports ECDSA P-256/SHA-256, ECDSA P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chain signatures, with both P-256 and P-384 public anchors, and offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256 over x25519; P-384 remains for signature verification, but its ECDHE offer was withdrawn after an independent review found a variable-time scalar path; the default fetch has no revocation check; `fetch --require-ocsp` is an opt-in stapled-OCSP policy (issuer-signed SHA-256 good response with a valid nextUpdate; no online fetch or delegated responder). There is no TLS 1.2 fallback. Sites whose chains use P-521, PSS/SHA-512, or another unsupported key type, or that require AES-256 or another key-exchange group, are rejected. The PL031 counter is 32-bit and wraps in 2106. DESIGN.md and the public [hardening plan](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) spell this out; the hardware-gated designs and acceptance criteria are in [HARDWARE-SECURITY.md](https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md).
 
+## Support Aurora
+
+[GitHub sponsorships](https://github.com/sponsors/pavanchow) help me test Aurora on physical hardware, maintain reproducible builds, and document what the kernel does and where its limits are.
+
 ## License
 
 MIT licensed. By Pavan Nallamothu.
