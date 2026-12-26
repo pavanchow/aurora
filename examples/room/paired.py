@@ -48,6 +48,7 @@ def measure(elf, output):
         certificates(root)
         linux, initrd = image.build(root / "root.crt", HERE / "linux_broker.py")
         meta = provenance.capture(elf, linux, initrd, "AR03", ("room-experiment", "health-experiment", "test-anchors"))
+        provenance.verify_source(meta)
         (output / "provenance.json").write_text(json.dumps(meta, indent=2) + "\n")
         with (output / "rows.jsonl").open("x") as dest:
             for index, (case, guest) in enumerate(SCHEDULE):
@@ -64,6 +65,7 @@ def measure(elf, output):
                     row = {"failed": True}
                 row.update(case=case, guest=guest)
                 print(json.dumps(row), file=dest, flush=True)
+        provenance.verify_source(meta)
         for name, path in (("aurora_elf", elf), ("linux_image", linux), ("linux_initrd", initrd)):
             require(meta[name + "_sha256"] == provenance.sha256(path), "artifact changed")
 

@@ -42,6 +42,11 @@ Install the pinned toolchain on either platform
 rustup toolchain install 1.101.0 --profile minimal --target aarch64-unknown-none-softfloat
 ```
 
+Both paired collectors require clean tracked sources and check HEAD and
+tracked status again after measurement. Keep the checkout unchanged from
+build through collection. These checks cannot identify an externally supplied
+ELF's build process.
+
 ## What each run checks
 
 | Command | Coverage |

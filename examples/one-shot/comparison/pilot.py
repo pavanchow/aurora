@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 import image
-from provenance import capture, sha256
+from provenance import capture, sha256, verify_source
 
 sys.path.insert(0, str(image.HERE.parent))
 from observer import BASE, SIZE, frame_range
@@ -29,6 +29,7 @@ def main():
         certificates(directory)
         linux, root = image.build(directory / "root.crt")
         metadata = capture(aurora, linux, root)
+        verify_source(metadata)
         sidecar = Path(sys.argv[2] + ".provenance.json")
         with sidecar.open("x") as evidence:
             json.dump(metadata, evidence, sort_keys=True, indent=2)
@@ -49,6 +50,7 @@ def main():
                 failed = True
             print(json.dumps(row, separators=(",", ":")), file=out, flush=True)
 
+        verify_source(metadata)
         if (metadata["aurora_elf_sha256"] != sha256(aurora) or
                 metadata["linux_image_sha256"] != sha256(linux) or
                 metadata["linux_initrd_sha256"] != sha256(root)):

@@ -29,6 +29,12 @@ def hardware_model():
     return "unavailable"
 
 
+def verify_source(metadata):
+    if (metadata["tracked_changes"] or command("git", "rev-parse", "HEAD") != metadata["source_commit"]
+            or subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT)):
+        raise ValueError("comparison requires an unchanged, clean tracked source tree")
+
+
 def capture(aurora, linux, initrd, protocol="AH01-v2", features=("health-experiment", "test-anchors")):
     return {
         "protocol": protocol,

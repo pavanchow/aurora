@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from provenance import capture
+from provenance import capture, verify_source
 from report import conforms, load, report
 from timing import record_elapsed
 
@@ -16,6 +16,14 @@ class Evidence(unittest.TestCase):
     def setUpClass(cls):
         data = Path(__file__).with_name("pilot.jsonl")
         cls.rows = [json.loads(line) for line in data.read_text().splitlines()]
+
+    def test_collection_requires_stable_source(self):
+        meta = {"tracked_changes": False, "source_commit": "before"}
+        with patch("provenance.command", return_value="after"), self.assertRaises(ValueError):
+            verify_source(meta)
+        with patch("provenance.command", return_value="before"), patch("provenance.subprocess.check_output", return_value=b"M"):
+            with self.assertRaises(ValueError):
+                verify_source(meta)
 
     def test_strict_measurement_formats(self):
         with self.assertRaisesRegex(ValueError, "mixed"):
