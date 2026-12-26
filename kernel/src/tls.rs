@@ -1358,7 +1358,7 @@ mod tests {
         let verify = client_hello_extension(&out[..n], 13).unwrap();
         assert_eq!(&verify[..2], &8u16.to_be_bytes());
         let verify_algs: std::vec::Vec<u16> = verify[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         assert!(verify_algs.contains(&SIG_RSA_PSS_RSAE_SHA256));
@@ -1366,7 +1366,7 @@ mod tests {
         let cert = client_hello_extension(&out[..n], 50).unwrap();
         assert_eq!(&cert[..2], &8u16.to_be_bytes());
         let cert_algs: std::vec::Vec<u16> = cert[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         assert_eq!(cert_algs, CERT_SIG_ALGS);

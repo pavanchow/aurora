@@ -394,16 +394,16 @@ mod tests {
         assert_eq!(SBOX[1], 0x7c);
         assert_eq!(SBOX[0x53], 0xed);
         let mut key = [0u8; 16];
-        for i in 0..16 {
-            key[i] = i as u8;
+        for (i, byte) in key.iter_mut().enumerate() {
+            *byte = i as u8;
         }
         assert_eq!(
             &expand_key(&key)[1][..],
             &hx("d6aa74fdd2af72fadaa678f1d6ab76fe")[..]
         );
         let mut block = [0u8; 16];
-        for i in 0..16 {
-            block[i] = (i * 0x11) as u8;
+        for (i, byte) in block.iter_mut().enumerate() {
+            *byte = (i * 0x11) as u8;
         }
         aes_encrypt_block(&key, &mut block);
         assert_eq!(&block[..], &hx("69c4e0d86a7b0430d8cdb78070b4c55a")[..]);
@@ -423,8 +423,8 @@ mod tests {
 
     #[test]
     fn masked_sbox_matches_the_table_for_every_byte() {
-        for i in 0..256 {
-            assert_eq!(sbox_constant_time(i as u8), SBOX[i]);
+        for (i, expected) in SBOX.iter().enumerate() {
+            assert_eq!(sbox_constant_time(i as u8), *expected);
         }
     }
 

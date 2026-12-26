@@ -1219,7 +1219,7 @@ mod tests {
     fn extension_facts_expose_key_usage_eku_and_criticality() {
         let leaf = parse_certificate(LEAF).unwrap();
         let f = leaf.inspect_extensions().unwrap();
-        assert_eq!(f.basic_constraints.unwrap().ca, false);
+        assert!(!f.basic_constraints.unwrap().ca);
         assert!(f.key_usage.unwrap().digital_signature);
         assert!(f.extended_key_usage.unwrap().server_auth);
         assert!(f.san_present);
