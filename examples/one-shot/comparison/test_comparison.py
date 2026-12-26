@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import unittest
@@ -10,6 +12,11 @@ class Evidence(unittest.TestCase):
     def setUpClass(cls):
         data = Path(__file__).with_name("pilot.jsonl")
         cls.rows = [json.loads(line) for line in data.read_text().splitlines()]
+
+    def test_repeat_report_preserves_evidence(self):
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(report(self.rows), 0)
+            self.assertEqual(report(self.rows), 0)
 
     def test_missing_or_duplicate_trials(self):
         for rows in (self.rows[:-1], self.rows[:-1] + self.rows[:1]):

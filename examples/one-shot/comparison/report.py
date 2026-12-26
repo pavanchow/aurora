@@ -57,7 +57,7 @@ def report(rows):
         print("FAIL", r["block"], r["guest"], r["case"], r.get("withheld", "check record"))
     for guest in ("aurora", "linux"):
         all_runs = [r for r in rows if r["guest"] == guest]
-        normal = [r for r in all_runs if r["case"] != "control"]
+        normal = [r.copy() for r in all_runs if r["case"] != "control"]
         print(guest, "normal", sum(map(conforms, normal)), "/ 18 controls",
               sum(conforms(r) for r in all_runs if r["case"] == "control"), "/ 3")
         if not all(map(conforms, normal)):
