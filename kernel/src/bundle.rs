@@ -2,6 +2,7 @@
 //!
 //! Wire format (all integers little-endian):
 //!   signed message = "AURBNDL2" || code_len:u32 || data_len:u32 || entry:u32 || not_before:u64 || not_after:u64 || code || data
+//!   parallel       = replace magic with "AURPAR01" and entry with the exact CPU mask
 //!   command        = bundle <not-before-unix> <not-after-unix> <64-byte signature hex> <code hex> [<data hex>|-]
 //! The 32-byte Ed25519 public key is compiled only in `test-anchors` builds; the
 //! private key is a test key under `scripts/tls-testchain/bundle.key`. A production
@@ -123,6 +124,19 @@ pub fn on_wipe() {
 /// destroy the pages. `bundle` is only enabled with a compiled trust key.
 pub fn shell_run(args: &str) {
     submit(args, None)
+}
+
+// The verified input is consumed once by the pinned worker loader.
+pub struct VerifiedParallel<'a> {
+    mask: u32,
+    code: &'a [u8],
+    data: &'a [u8],
+}
+
+impl<'a> VerifiedParallel<'a> {
+    pub fn into_parts(self) -> (u32, &'a [u8], &'a [u8]) {
+        (self.mask, self.code, self.data)
+    }
 }
 
 pub fn shell_parallel(args: &str) {
@@ -276,8 +290,12 @@ fn submit(args: &str, parallel: Option<u32>) {
     }
 
     if let Some(mask) = parallel {
-        let Some(report) = crate::smp::users::bundle(mask, &code[..code_len], &data[..data_len])
-        else {
+        let input = VerifiedParallel {
+            mask,
+            code: &code[..code_len],
+            data: &data[..data_len],
+        };
+        let Some(report) = crate::smp::users::bundle(input) else {
             unreserve(&digest);
             println!("[parallel] denied");
             return;

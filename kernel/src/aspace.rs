@@ -106,8 +106,9 @@ static PEER_FRAMES: [[AtomicUsize; 3]; MAX_ASPACES - PER_CPU] =
 
 pub fn reserve_peers(mask: u32) -> bool {
     assert_eq!(crate::smp::cpu_id(), 0);
+    // Allow three skipped sentinel pages and one local code/data/stack triple.
     let needed = (mask & !1).count_ones() as usize * PER_CPU * 3;
-    if mem::frames_free() < needed + 3 {
+    if mem::frames_free() < needed + 6 {
         return false;
     }
     let (start, end) = mem::frame_pool_range();

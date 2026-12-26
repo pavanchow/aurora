@@ -71,7 +71,10 @@ def check(anchors):
             parallel + signed(CHECK, TOKEN, mask=3), parallel + expired,
             parallel + first, parallel + first, parallel + second,
             parallel + mixed, parallel + mixed, parallel + signed((0x14000000,)),
-            "parallel sum 100", "wipe", "session start", parallel + first, parallel + second,
+            "parallel sum 100",
+            *(parallel + signed(FRESH, bytes([i])) for i in range(5)),
+            signed(FRESH, mask=0),
+            "wipe", "session start", parallel + first, parallel + second,
         ]
         ok = "[parallel] bundle ok=0xf failed=0x0 fault=0x0 timeout=0x0"
         replay = "[bundle] rejected: this exact signed bundle was already used"
@@ -81,7 +84,9 @@ def check(anchors):
             "[parallel] bundle ok=0x1 failed=0x2 fault=0x4 timeout=0x8",
             replay,
             "[parallel] bundle ok=0x0 failed=0x0 fault=0x0 timeout=0xf",
-            "[parallel] n=100 sum=5050 mask=0xf", ok, ok,
+            "[parallel] n=100 sum=5050 mask=0xf", ok, ok, ok, ok,
+            "[bundle] rejected: replay table is full",
+            "[bundle] rejected: replay table is full", ok, ok,
         ]
     else:
         commands.append(parallel + first)
