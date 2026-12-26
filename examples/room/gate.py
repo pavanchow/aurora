@@ -22,12 +22,14 @@ NOTE = b"REQUEST DEPLOY"
 PUBLIC, PRIVATE, SEALED = range(3)
 
 
-def request(proc):
+def request(proc, timeout=5):
     line = bytearray()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + timeout
     while len(line) <= 64:
         left = deadline - time.monotonic()
-        require(left > 0 and select.select([proc.stdout], [], [], left)[0], "agent timeout")
+        if left <= 0 or not select.select([proc.stdout], [], [], left)[0]:
+            require(not line, "truncated frame")
+            raise TimeoutError("agent timeout")
         byte = proc.stdout.read(1)
         require(byte, "agent disconnected")
         if byte == b"\n":
@@ -85,7 +87,8 @@ def verify_usage(event, calls, denials, executed, reserved):
             "guest accounting mismatch")
 
 
-def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe, learned=False):
+def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe,
+             learned=False, *, session=None):
     versions, outputs = job.versions, job.outputs
     call_limit, steps, memory = job.limits
     token = secrets.token_hex(16).encode()
@@ -98,16 +101,23 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         guest, control, monitor = launch(kernel, stack, record, initrd)
         observer = Observer(monitor, directory, frames)
         stack.callback(observer.reader.close)
+        extra = session.attach(guest, proc, peer, canary, token, ids) if session else ()
         forbidden = (token, canary, peer.marker, b"deployment:", b"Authorization: Bearer ",
-                     b"AR03", b"AR04", token.hex().encode(), canary.hex().encode())
+                     b"AR03", b"AR04", token.hex().encode(), canary.hex().encode(), *extra)
         uart = Uart(guest, forbidden)
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
         record_elapsed(metrics, "startup", started)
 
         def scan(phase, size=SIZE):
             start = time.monotonic_ns()
-            seen, pool, counts = observer.scan(canary, token, peer.marker, size)
+            seen, pool, counts = observer.scan(canary, token, peer.marker, size, extra=extra)
             record_elapsed(metrics, phase, start)
+            require(type(seen) is int and seen == size and type(pool) is int and pool >= 0
+                    and type(counts) is list and len(counts) == 5 + len(extra)
+                    and all(type(n) is int and n >= 0 for n in counts), "invalid scan")
+            if session:
+                session.observe(phase, counts, start)
+                counts = counts[:5]
             metrics[phase] = counts
             metrics[phase + "_bytes"] = seen
             return seen, pool, counts
@@ -123,6 +133,8 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         control.close()
         started = time.monotonic_ns()
         spent = 0
+        if session:
+            spent = session.activate(uart)
         if probe is not None:
             if probe:
                 stale = b"READ " + probe[0].hex().encode()
@@ -137,7 +149,12 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         denials, calls = spent, 0
         executed = reserved = 0
         for i, (wanted, reply) in enumerate(trace):
-            line = request(proc)
+            line = session.turn(i, wanted, reply) if session else request(proc)
+            if line is None:
+                guest.stdin.write(b"C")
+                actual = uart.event()
+                require(actual == b"CANCELLED", "missing cancellation")
+                break
             guest.stdin.write(b"P" + bytes([len(line)]) + line)
             actual = uart.event()
             if spent == call_limit:
@@ -160,7 +177,7 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
                 break
             proc.stdin.write(actual + b"\n")
 
-        if not actual.startswith(b"BUDGET "):
+        if not actual.startswith(b"BUDGET ") and actual != b"CANCELLED":
             require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
                     "trailing agent input")
         if initrd is None:
@@ -174,6 +191,8 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         before, pool, active = scan("T1")
         metrics["aligned"] = pool
         record.append(f"T1=frame:{pool},reply:{active[2]}")
+        if session:
+            session.prewipe()
         started = time.monotonic_ns()
         guest.stdin.write(b"W")
         require(uart.event() == b"SCRUBBED", "no scrub report")
@@ -193,33 +212,45 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
     if after == SIZE - 4096:
         return None
     require(after == SIZE, "incomplete T2")
+    if actual == b"CANCELLED":
+        require(session and session.stopped, "unexpected cancellation")
+        metrics["interrupted"] = session.stopped
+        return None
     return actual
 
 
 def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), *,
-          job=None, initrd=None, probe=None, learned=False, audit=None):
+          job=None, initrd=None, probe=None, learned=False, audit=None, session=None):
+    if audit is not None:
+        audit.clear()
     job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
     outputs = job.outputs
     metrics = {}
     started = time.monotonic_ns()
     actor = "learned_actor.py" if learned else "agent.py"
-    proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / actor], env={},
+    if session:
+        require(initrd is None and probe is None and not learned, "incompatible session")
+    args = session.actor_args if session else ()
+    proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / actor, *args], env={},
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
     record = ["outputs=" + "/".join("PUBLIC" if x == PUBLIC else "PRIVATE" for x in outputs)]
     try:
         failed = False
         try:
-            result = exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe, learned)
+            result = exercise(kernel, directory, frames, proc, job, short, record, metrics,
+                              initrd, probe, learned, session=session)
         except Exception:
             # Leave the exception context before reporting a fixed diagnostic.
             result = None
             failed = True
         if result is None:
             proc.stdin.close()
-            print(*record, "WITHHELD", "incomplete T2" if short and not failed else "room failure", flush=True)
+            reason = "incomplete T2" if short else metrics.get("interrupted")
+            print(*record, "WITHHELD", reason if reason and not failed else "room failure", flush=True)
             require(proc.wait(timeout=5) == 10, "agent did not see EOF")
-            require(short and not failed, "room failed")
+            require(reason and not failed, "room failed")
+            metrics["eof"] = True
             if audit is not None:
                 record_elapsed(metrics, "total", started)
                 audit.update(metrics)

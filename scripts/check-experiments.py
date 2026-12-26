@@ -35,6 +35,9 @@ def preflight(mode):
         required.extend(SPEC["full"])
         if not any(map(shutil.which, SPEC["nm_any"])):
             raise SystemExit("install " + " or ".join(SPEC["nm_any"]))
+        for choices in SPEC["task_tools"]:
+            if not any(map(shutil.which, choices)):
+                raise SystemExit("install " + " or ".join(choices))
         os.environ["RUSTUP_TOOLCHAIN"] = SPEC["rust"]
         version = subprocess.check_output(["rustc", "--version"], text=True)
         if version.split()[1] != SPEC["rust"]:
@@ -141,7 +144,8 @@ def main():
     check("prerequisites and fixtures", preflight, mode)
     for script in ("one-shot/test_boundary", "one-shot/test_sandbox",
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload",
-                   "room/test_ordering", "room/test_learned"):
+                   "room/test_ordering", "room/test_learned", "room/test_concurrent_rooms",
+                   "room/test_continuity"):
         check(script, python, "examples/" + script + ".py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
@@ -154,6 +158,8 @@ def main():
     check("room", python, "examples/room/gate.py", room)
     check("multi", python, "examples/room/multi.py", room)
     check("learned actor", python, "examples/room/learned.py", room)
+    check("concurrent rooms", python, "examples/room/concurrent_rooms.py", room)
+    check("one-use continuity", python, "examples/room/continuity.py", room)
     check("Independent SMP tasks", python, "scripts/check-smp-tasks.py")
     check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")

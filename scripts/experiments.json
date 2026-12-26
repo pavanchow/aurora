@@ -15,6 +15,10 @@
     "qemu-system-aarch64",
     "rustup"
   ],
+  "task_tools": [
+    ["llvm-mc", "aarch64-linux-gnu-as"],
+    ["llvm-objcopy", "aarch64-linux-gnu-objcopy"]
+  ],
   "nm_any": [
     "llvm-nm",
     "aarch64-linux-gnu-nm"
@@ -26,6 +30,7 @@
     "git"
   ],
   "sha256": {
+    "examples/room/workloads/continuity.json": "6485243561904d9166577c4868b6a074bca526c2cfba13afc61b10139321cc97",
     "examples/one-shot/peer.py": "58476c786b26a46b082b8eb13b853ca7d938900047ceb06b1525ff100b0df80c",
     "examples/one-shot/comparison/init": "e6dd66fc69856449c709aa9bb24c6d7b479e212d4d2d1ff2e924e0c922acff38",
     "examples/one-shot/comparison/packages.sha256": "170395e3cb4bfe73fa24138ea33a44662eae42c66256178a21672ff8e7aebf51",
