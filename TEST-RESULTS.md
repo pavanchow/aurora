@@ -1,6 +1,6 @@
 # Aurora test results
 
-## v0.5.0 candidate checks
+## v0.5.0 checks
 
 The host suite now has 327 tests (35 sim-library, 7 sim gates, 251 logic,
 5 Kindling differential, 26 network protocol and 3 X.509 mutation). The

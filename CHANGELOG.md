@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-26
 
-Research candidate. No tag or release has been published for this candidate.
+Research release. The hardware-dependent items in the roadmap remain open and are not claimed.
 
 - Four pinned EL1 queues, per-core timers and address-space state, active
   stop acknowledgements and late-start admission closure. CPUs that never
