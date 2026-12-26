@@ -1470,10 +1470,7 @@ if [ "$FAIL" -eq 0 ]; then
     rm -f "$FFLOG"
 fi
 
-# --- First-stage SMP gate ---------------------------------------------------
-# A separate QEMU boot with four vCPUs.  Secondary cores must come online via
-# PSCI, acknowledge an SGI and an SGI-driven TLB shootdown, then park while the
-# boot CPU continues normally.
+# Four pinned workers must each be preempted, resume, exit and be reclaimed.
 if [ "$FAIL" -eq 0 ]; then
     info "[smp-gate] separate QEMU run: PSCI bring-up of 3 secondary cores, IPI and TLB shootdown"
     SOUT="$(mktemp)"
@@ -1482,6 +1479,7 @@ if [ "$FAIL" -eq 0 ]; then
         -global virtio-mmio.force-legacy=false \
         -kernel "$ELF" >"$SOUT" 2>&1
     SRC=$?
+    grep -F "[smp]" "$SOUT" || true
     tail -25 "$SOUT"
     if grep -qF "[smp] 4 CPUs online (mask 0xf)" "$SOUT" \
         && grep -qF "[smp] IPI acknowledged by all secondary cores" "$SOUT" \
@@ -1491,8 +1489,16 @@ if [ "$FAIL" -eq 0 ]; then
         red "  MISS SMP bring-up/IPI/TLB gate"
         FAIL=1
     fi
-    if [ "$SRC" -eq 0 ] && grep -qF "[smp] secondary cores parked" "$SOUT" \
-        && grep -qF "SMP-CONTINUE" "$SOUT" && ! grep -qE '\[panic\]|\*\*\* EXCEPTION' "$SOUT"; then
+    if [ "$(grep -cF '[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf' "$SOUT")" -eq 1 ]; then
+        green "  ok   SMP: one pinned task per CPU preempted, resumed and reclaimed"
+    else
+        red "  MISS SMP per-CPU scheduler gate"
+        FAIL=1
+    fi
+    if [ "$SRC" -eq 0 ] && grep -qF "[smp] secondary cores parked (stop mask 0xe)" "$SOUT" \
+        && grep -qF "[amnesia] PASS:" "$SOUT" \
+        && grep -qF "[shutdown] powering off (exit code 0)" "$SOUT" \
+        && grep -q "^SMP-CONTINUE" "$SOUT" && ! grep -qE '\[panic\]|\*\*\* EXCEPTION' "$SOUT"; then
         green "  ok   SMP: secondaries parked, boot continues and exits cleanly"
     else
         red "  MISS SMP continuation/exit gate (rc=$SRC)"

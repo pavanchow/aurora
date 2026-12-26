@@ -89,6 +89,7 @@ pub fn scan_all(needle: &[u8]) -> Residue {
     let (es, ee) = mem::estack_region_range();
     let (ws, wt) = wipe::shell_wipe_stack_range();
     let (ts, te) = crate::sched::task_stack_region();
+    let (ss, se) = crate::smp::stack_region();
     let active_end = |start: usize, end: usize| {
         if sp > start && sp <= end {
             (sp.saturating_sub(256) & !0xF).min(end)
@@ -106,7 +107,7 @@ pub fn scan_all(needle: &[u8]) -> Residue {
         stack,
         wipe_stack,
         estack: scan(es, active_end(es, ee), needle),
-        task_stacks: scan(ts, te, needle),
+        task_stacks: scan(ts, te, needle) + scan(ss, se, needle),
         history: shell::history_count(needle),
     }
 }

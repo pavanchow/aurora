@@ -15,6 +15,7 @@ const GICD_CTLR: usize = 0x000;
 const GICD_ISENABLER: usize = 0x100;
 const GICD_IPRIORITYR: usize = 0x400;
 const GICD_SGIR: usize = 0xF00;
+pub const SGIR_ADDRESS: usize = GICD_BASE + GICD_SGIR;
 
 // CPU interface registers.
 const GICC_CTLR: usize = 0x000;
@@ -53,6 +54,7 @@ pub fn init_cpu() {
 /// the distributor's SGIR (target-list filter, GICv2).
 pub fn send_sgi(intid: u32, targets: u32) {
     let value = ((targets & 0xFF) << 16) | (intid & 0xF);
+    unsafe { core::arch::asm!("dsb ishst", options(nostack)) };
     unsafe { gicd(GICD_SGIR).write_volatile(value) };
     unsafe { core::arch::asm!("dsb ishst", options(nostack)) };
 }

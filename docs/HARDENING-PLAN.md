@@ -171,11 +171,12 @@ commitments for a real target:
       claim an in-software wipe is proof to a remote party.
 - [ ] Real-board bring-up (Raspberry Pi or Arm reference platform): PL031 or
       equivalent RTC, RNDR, cache maintenance, MMU and wipe timing on silicon.
-- [ ] SMP: first stage brings up secondaries on QEMU and the Pi 4 spin-table
-      path is hardware-tested (IPI/TLB acknowledged; secondaries parked). The
-      task scheduler/address spaces remain BSP-only; per-CPU run queues and
-      shared-layer locking are still open. Keep the single-core build as the
-      reference.
+- [ ] SMP stage two runs pinned EL1 tasks on four QEMU CPUs with local timer
+      preemption, yield and exit. The gate checks IPI and TLB acknowledgements,
+      all four task lifecycles and the permanent stop barrier at the first wipe.
+      The single-CPU boot remains the reference for EL0, session and shell work.
+      Still open are cross-CPU user mappings, shared-service synchronization,
+      migration and restart after wipe. See [board results](BOARD-PORT.md).
 - [x] Optional zeroizing GC: Kindling sweep/drop zero string bytes and closure upvalue storage; host-tested;
       otherwise the session wipe remains the guarantee.
 

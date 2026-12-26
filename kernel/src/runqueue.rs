@@ -10,6 +10,15 @@
 
 pub const MAX_TASKS: usize = 16;
 
+pub fn task_id(cpu: usize, slot: usize) -> usize {
+    assert!(slot < MAX_TASKS);
+    cpu * MAX_TASKS + slot
+}
+
+pub fn local_slot(cpu: usize, id: usize) -> Option<usize> {
+    (id / MAX_TASKS == cpu).then_some(id % MAX_TASKS)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {
     Unused,
@@ -226,5 +235,27 @@ mod tests {
         assert_eq!(rq.task_count(), 1);
         assert_eq!(rq.add(), Some(b));
         assert!(!rq.reclaim(a));
+    }
+
+    #[test]
+    fn pinned_queues_reclaim_only_their_own_slots() {
+        let mut queues = [const { RunQueue::new() }; 4];
+        for (cpu, q) in queues.iter_mut().enumerate() {
+            let idle = q.add().unwrap();
+            q.set_running(idle);
+            let slot = q.add().unwrap();
+            assert_eq!(task_id(cpu, slot), [1, 17, 33, 49][cpu]);
+            assert_eq!(local_slot(cpu, 17), if cpu == 1 { Some(1) } else { None });
+            assert_eq!(local_slot(cpu, usize::MAX), None);
+            assert_eq!(q.schedule(), slot);
+        }
+        queues[1].exit(1);
+        assert_eq!(queues[1].schedule(), 0);
+        assert!(queues[1].reclaim(1));
+        assert_eq!(queues[1].add(), Some(1));
+        for cpu in [0, 2, 3] {
+            assert_eq!(queues[cpu].current(), 1);
+            assert_eq!(queues[cpu].state_of(1), State::Running);
+        }
     }
 }
