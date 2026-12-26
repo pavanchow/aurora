@@ -126,6 +126,8 @@ def exercise(kernel, directory, frames, proc, versions, outputs, short, record):
     record.append("peer=1")
     require(before == SIZE and pool == 1 and active[0] and active[2], "missing positive control")
     require(not any(residual), "residue")
+    if after == SIZE - 4096:
+        return None
     require(after == SIZE, "incomplete T2")
     return actual
 
@@ -136,14 +138,18 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC)):
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
     record = ["outputs=" + "/".join("PUBLIC" if x == PUBLIC else "PRIVATE" for x in outputs)]
     try:
+        failed = False
         try:
             result = exercise(kernel, directory, frames, proc, versions, outputs, short, record)
-        except Exception as error:
+        except Exception:
+            # Leave the exception context before reporting a fixed diagnostic.
+            result = None
+            failed = True
+        if result is None:
             proc.stdin.close()
-            reason = str(error) if type(error) is RuntimeError else type(error).__name__
-            print(*record, "WITHHELD", reason, flush=True)
+            print(*record, "WITHHELD", "incomplete T2" if short and not failed else "room failure", flush=True)
             require(proc.wait(timeout=5) == 10, "agent did not see EOF")
-            require(short and reason == "incomplete T2", "room failed")
+            require(short and not failed, "room failed")
             return
         require(not short, "missed incomplete scan")
         proc.stdin.write(result + b"\n")

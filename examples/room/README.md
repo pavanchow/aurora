@@ -15,6 +15,7 @@ root run the following commands.
 ```sh
 (cd kernel && CARGO_TARGET_DIR=../target/room cargo build --release --features room-experiment)
 cp target/room/aarch64-unknown-none-softfloat/release/aurora-kernel target/room/guest
+python3 examples/room/test_gate.py
 python3 examples/room/gate.py target/room/guest
 ```
 
@@ -168,3 +169,11 @@ and interrupted the session before FINISH and at T1. Interruptions yielded
 EOF and an unverified wipe. Injecting one reported T2 credential match
 also withheld confirmation. That last check simulates an observer result,
 without planting a credential in memory.
+
+
+The disclosure review identified an operator diagnostic that included raw
+exception text and recognized a short scan by its error message. The room
+gate now reports a fixed failure outside the exception context. Only an
+observed T2 byte count one page short after the other checks qualifies
+for the negative control. The diagnostic regression injects both a private
+marker and the former short-scan message. Neither qualifies as evidence.
