@@ -3,6 +3,10 @@ use super::{cpu_id, running_mask, wait_until};
 use crate::{aspace, sched, session};
 use core::sync::atomic::{AtomicPtr, Ordering};
 
+#[path = "handoff.rs"]
+mod handoff;
+pub use handoff::{checkpoint, relay};
+
 #[path = "work.rs"]
 mod work;
 #[path = "workload.rs"]
@@ -31,6 +35,7 @@ pub(super) fn close() {
     CURRENT.store(core::ptr::null_mut(), Ordering::Release);
     DISPATCH.publish(0);
     workload::forget();
+    handoff::forget();
 }
 
 pub fn observe_exit(code: u64) {
@@ -64,17 +69,22 @@ pub(super) fn idle() -> ! {
 }
 
 pub(super) fn dispatch(c: &'static Cohort) -> bool {
+    dispatch_to(c, running_mask())
+}
+
+fn dispatch_to(c: &'static Cohort, mask: u32) -> bool {
     if cpu_id() != 0 || active() || sched::task_count() != 1 || !session::is_active() {
         return false;
     }
-    let mask = running_mask();
-    if !aspace::reserve_peers(mask) {
+    if mask == 0 || mask & !running_mask() != 0 || !aspace::reserve_peers(mask) {
         return false;
     }
     CURRENT.store(core::ptr::from_ref(c).cast_mut(), Ordering::Release);
     DISPATCH.publish(mask);
     unsafe { core::arch::asm!("dsb sy", "sev", options(nostack)) };
-    assert!(participate());
+    if mask & 1 != 0 {
+        assert!(participate());
+    }
     // A lost peer must never authorize freeing a shared descriptor.
     assert!(wait_until(|| DISPATCH.drained(mask)));
     true

@@ -164,6 +164,38 @@ pub fn spawn_user_with_caps(
     arg2: usize,
     caps: u32,
 ) -> Option<usize> {
+    let mut x = [0; 31];
+    x[..3].copy_from_slice(&[arg0 as u64, arg1 as u64, arg2 as u64]);
+    install_user(
+        aspace_id,
+        caps,
+        TrapFrame {
+            x,
+            elr: entry as u64,
+            spsr: 0,
+            sp_el0: stack_top as u64,
+            tpidr_el0: 0,
+            padding: 0,
+        },
+    )
+}
+
+pub fn resume_user(aspace_id: usize, mut frame: TrapFrame) -> Option<usize> {
+    let pc = frame.elr as usize;
+    let sp = frame.sp_el0 as usize;
+    if !(aspace::code_va()..aspace::data_va()).contains(&pc)
+        || pc & 3 != 0
+        || !(aspace::stack_page_va()..=aspace::stack_top_va()).contains(&sp)
+        || sp & 15 != 0
+    {
+        return None;
+    }
+    // Reconstruct EL0t with interrupts unmasked. Only condition flags cross CPUs.
+    frame.spsr &= 0xf000_0000;
+    install_user(aspace_id, 0, frame)
+}
+
+fn install_user(aspace_id: usize, caps: u32, frame: TrapFrame) -> Option<usize> {
     if cpu_id() != 0 && !crate::smp::users::active() {
         return None;
     }
@@ -177,19 +209,8 @@ pub fn spawn_user_with_caps(
         }
         clear_task_stack(id);
         let top = unsafe { (ptr::addr_of!(STACKS[task_id(cpu_id(), id)]) as usize) + STACK_SIZE };
-        let sp = unsafe { build_initial_frame(top, entry, arg0 as u64) };
-        let f = sp as *mut TrapFrame;
-        unsafe {
-            // EL0t with DAIF unmasked: the timer can preempt user code.
-            (*f).spsr = 0;
-            (*f).sp_el0 = stack_top as u64;
-            (*f).x[0] = arg0 as u64;
-            (*f).x[1] = arg1 as u64;
-            (*f).x[2] = arg2 as u64;
-            // User code is expected to issue SYS_EXIT; returning to a null x30
-            // faults cleanly into the EL0 fault path instead of re-entering EL1.
-            (*f).x[30] = 0;
-        }
+        let sp = (top - TRAP_FRAME_BYTES) & !0xF;
+        unsafe { ptr::write(sp as *mut TrapFrame, frame) };
         s.tcb[id].sp = sp;
         s.tcb[id].aspace = aspace_id;
         s.tcb[id].caps = caps;

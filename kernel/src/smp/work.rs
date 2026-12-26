@@ -53,9 +53,24 @@ pub fn subtotal(n: u32, mask: u32, cpu: usize) -> u64 {
     (count * (2 * first + (count - 1) * step) / 2) as u64
 }
 
+pub fn relay_route(mask: u32) -> impl Iterator<Item = usize> {
+    (0..4).filter(move |cpu| mask & (1 << cpu) != 0).chain([0])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relay_visits_peers_once_before_returning_home() {
+        for mask in (3..16).step_by(2) {
+            let hops = relay_route(mask).collect::<Vec<_>>();
+            assert_eq!(hops.first(), Some(&0));
+            assert_eq!(hops.last(), Some(&0));
+            assert_eq!(hops.len(), mask.count_ones() as usize + 1);
+            assert_eq!(hops.iter().fold(0, |a, cpu| a | (1 << cpu)), mask);
+        }
+    }
 
     #[test]
     fn dispatch_consumes_each_bit_once_even_on_immediate_reuse() {

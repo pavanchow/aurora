@@ -72,6 +72,7 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
     let num = frame.x[8];
     if from_el0 && crate::smp::users::active() {
         match num {
+            SYS_YIELD if crate::smp::users::checkpoint(frame) => return sched::exit_current(sp).0,
             SYS_YIELD => {}
             SYS_GETTIME if session::time_granted() && sched::current_caps() & session::CAP_TIME != 0 => {}
             SYS_EXIT => crate::smp::users::observe_exit(frame.x[0]),

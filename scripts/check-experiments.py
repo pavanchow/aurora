@@ -137,6 +137,7 @@ def main():
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
     check("SMP session restart", python, "scripts/check-smp-restart.py")
+    check("SMP relay", python, "scripts/check-smp-relay.py")
     check("signed parallel jobs", python, "scripts/check-parallel-bundle.py")
     check("TCP streams", python, "scripts/check-tcp-streams.py")
     if os.environ.get("MBEDTLS_SERVER"):

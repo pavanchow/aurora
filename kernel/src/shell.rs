@@ -107,6 +107,7 @@ pub fn exec(line: &str) -> bool {
             println!("  mem                  heap and physical frame usage");
             println!("  echo <text>          print text back");
             println!("  parallel bundle ...  run a signed, CPU-mask-bound EL0 payload");
+            println!("  parallel relay N     hand off a suspended EL0 job between CPUs");
             println!("  parallel sum N       sum 1..N across pinned user tasks (1..65535)");
             println!("  session start        start an ephemeral agent session");
             println!("  run <task> [arg]     run an agent task (hello|sum [n]|vault-demo|caps)");
@@ -197,6 +198,15 @@ pub fn exec(line: &str) -> bool {
         "parallel" => match (parts.next(), parts.next(), parts.next()) {
             (Some("bundle"), _, _) => {
                 crate::bundle::shell_parallel(line[cmd.len()..].trim_start()["bundle".len()..].trim());
+            }
+            (Some("relay"), Some(arg), None) => {
+                let n = arg.parse::<u32>().unwrap_or(0);
+                match crate::smp::users::relay(n) {
+                    Some(total) => println!(
+                        "[parallel] relay n={} result={} mask={:#x}", n, total, crate::smp::running_mask()
+                    ),
+                    None => println!("[parallel] denied"),
+                }
             }
             (Some("sum"), Some(arg), None) => {
                 let n = arg.parse::<u32>().unwrap_or(0);
