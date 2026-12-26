@@ -221,7 +221,10 @@ fn psci_cpu_on(target: u64, entry: u64, context: u64) -> i64 {
 fn spin_deadline() -> u64 {
     let v: u64;
     unsafe { core::arch::asm!("mrs {}, cntpct_el0", out(reg) v) };
-    v + 400_000_000 // roughly 1-4 seconds depending on the platform
+    let hz: u64;
+    unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) hz) };
+    // The outer barrier must outlast a worker's one-second execution budget.
+    v + 4 * hz
 }
 
 fn wait_mask(mask: &AtomicU32, want: u32) -> bool {
