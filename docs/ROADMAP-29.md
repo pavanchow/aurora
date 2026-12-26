@@ -78,7 +78,9 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   the Mac also checks measured Secure Boot policy and a signed EFI
   application before issuing a fresh resume grant. A retired plan was
   [refused](windows-attestation.log). The Mac owns the software sequence
-  floor. An immutable board verifier, validated firmware chain through
+  floor. [Local ARM firmware](NITRO-LAUNCH.md#2911-signed-boot)
+  started the signed supervisor and rejected another signer. An immutable
+  board verifier, validated firmware chain through
   Aurora and hardware-protected rollback state remain missing.
 - [ ] **29.12 DMA confinement · partial.** The [SMMUv3 fixture](SMMU.md)
   exercises an emulated PCI stream with two bounded mappings, permission
@@ -98,7 +100,9 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   activation for a transient AK. It replayed PCRs 0/2/4/7 against an
   enrolled profile and checked two fresh quotes. The Mac
   [withheld the token](windows-attestation.log) when the guest key changed.
-  Windows can supply false guest claims. OEM reference measurements,
+  Windows can supply false guest claims. The [Sandbox exchange](NITRO-LAUNCH.md#2914-confidential-sandbox)
+  has [local controls](nitro-local.log) for pre-release refusal and
+  failures after dispatch. OEM reference measurements,
   hardware-rooted guest launch and protected session binding remain
   missing. The Pi has no TPM on this bench.
 - [ ] **29.15 Board bring-up · partial.** The [Pi 4B candidate](raspi4-v0.5.0-candidate.log)

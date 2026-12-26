@@ -179,8 +179,9 @@ named platform and a reproducible acceptance test.
       image/configuration policy and exact paused PT_LOAD bytes. The
       [Windows trial](WINDOWS-ATTESTATION.md) adds measured host Secure
       Boot, a Mac resume grant and a durable software sequence floor.
-      The firmware chain through Aurora, immutable board key and
-      hardware-protected rollback state remain open.
+      [AAVMF](nitro-local.log) accepted an enrolled EFI signer and
+      rejected a second signer. The firmware chain through Aurora,
+      immutable board key and hardware-protected rollback state remain open.
 - [ ] 29.12 The [SMMUv3 fixture](SMMU.md) verifies modeled stage-2
       permissions, fault records, revocation, scrub and page reuse for one
       PCI stream. Physical confinement remains partial. The Pi lacks an
@@ -193,6 +194,8 @@ named platform and a reproducible acceptance test.
       [Windows and Mac trials](windows-attestation.log) verify a pinned
       TPM identity, an earlier measured boot profile and guest key
       possession before accepting a receipt. The Mac verifier is separate.
+      The [Sandbox controls](NITRO-LAUNCH.md) run locally using a test
+      attester and require a signed exit for either issuance or denial.
       OEM reference measurements and hardware-protected guest/session
       binding remain open. The Pi has no attached TPM.
 - [ ] 29.15 The [published Pi image](PI-RELEASE.md) covers RNG200,

@@ -1,0 +1,190 @@
+# Disposable launch checks on AWS
+
+These host tools exercise two independent paths with the existing
+[attested-session guest](../../kernel/src/attested_session.rs). They never
+accept a user secret. See [what can be measured](../../docs/NITRO-LAUNCH.md)
+for the trust boundary. A local success supplies no live AWS evidence.
+
+## Prepare locally
+
+On the verifier, use Go 1.27.3, Python 3, QEMU with AArch64 TCG and the Rust
+toolchain and target in [experiments.json](../experiments.json).
+Choose an absolute, fresh private directory outside the checkout.
+
+```sh
+umask 077
+export GOTOOLCHAIN=go1.27.3
+./scripts/nitro/check.sh "$D"
+./scripts/nitro/image/inputs.sh "$D/inputs"
+openssl rand -out "$D/nonce" 32
+```
+
+The check runs Go tests under the race detector, boots real Aurora guests
+against a **test-only** attester and exercises signed verifier fixtures.
+It builds native verifiers and static ARM64 launchers. The download script
+pins three Amazon Linux packages and Firecracker, checking the archive and
+the extracted executable. Generate a fresh nonce per measured UKI. Its
+contents will be public to the measured system. Keep the local copy.
+
+### ARM builder
+
+Use a disposable Debian 13 ARM64 VM with no credentials or host mounts.
+Install the following packages, then transfer only the `image` scripts,
+three public RPMs under `inputs` and the files `guest.elf`, `sandbox`,
+`rehearsal`, `tpm` and `nonce` under `bins`. Do not transfer verifier state.
+Run as root inside this builder. The build creates device nodes without
+mounting any image or changing the builder's firmware.
+
+```sh
+apt-get install --no-install-recommends rpm2cpio cpio kmod zstd qemu-system-arm \
+    qemu-efi-aarch64 python3-virt-firmware python3-pefile binutils python3 \
+    systemd-ukify efitools sbsigntool openssl uuid-runtime gdisk dosfstools mtools
+mkdir extract
+(cd extract && for f in ../inputs/*.rpm; do rpm2cpio "$f" | cpio -idm --quiet; done)
+depmod -b "$PWD/extract" "$(basename extract/lib/modules/*)"
+bash image/initrd.sh sandbox extract bins sandbox
+bash image/initrd.sh rehearsal extract bins rehearsal
+modprobe vhost_vsock
+python3 image/probe.py sandbox
+bash image/initrd.sh tpm extract bins tpm
+bash image/uki.sh extract tpm uki
+bash image/disk.sh uki/BOOTAA64.EFI uki/trusted.raw
+bash image/disk.sh uki/other.efi uki/refused.raw
+bash image/firmware.sh uki/variables.fd uki/trusted.raw > approved.log 2>&1
+bash image/firmware.sh uki/variables.fd uki/refused.raw > refused.log 2>&1
+```
+
+The vsock probe needs an unused CID 16, port 5005 and `/dev/vhost-vsock`.
+It checks for an explicit missing NSM failure and poweroff. A timeout fails
+the test. It exercises the actual Sandbox initrd under QEMU's UEFI and ACPI
+device model with a local console. The separate rehearsal program runs the
+inner challenge without any attestation and is excluded from hardware images.
+To run it in the builder use the same launcher arguments as in
+[probe.py](image/probe.py), with the rehearsal initrd and no vsock device.
+
+For the trusted disk, look for Secure Boot enabled, Setup Mode off, the
+Aurora self-test and the expected missing-instance refusal. For the other
+disk, the firmware can idle until the host timeout (status 124). Require
+an explicit boot-disk denial and no launcher output. Timeout alone is
+inconclusive. UKI signing uses fresh temporary keys and the AL2023 EFI stub.
+Only the PK, KEK, db and dummy dbx databases go into `uefi.aws`. Rebuilds
+change the keys, nonce, FAT and GPT identities and expected measurements.
+The Debian packages are part of the trusted build and can also change.
+Verify the exact images for each run.
+
+Return the `sandbox` and `uki` directories to the verifier's private `D`,
+retaining the logs and digests. The operator should inspect the contents of
+each initrd and the embedded kernel, command line and loader. Do not use
+values obtained from the test parent as the reference image.
+
+## 29.14 first
+
+On the verifier prepare the approved and changed-command-line profiles.
+[Offline image checks](image/README.md) explain the measurement formulas
+and independent reference tool. The control adds `quiet` to the boot
+arguments and leaves the guest binaries alone.
+
+```sh
+S="$D/sandbox"
+for option in normal control; do
+    set -- --kernel "$S/vmlinuz" --initrd "$S/initrd" --out "$S"
+    if [ "$option" = control ]; then set -- "$@" --control; fi
+    python3 scripts/nitro/image/prepare.py "$@"
+    python3 scripts/nitro/image/prepare.py "$@" --check
+done
+```
+
+Use a fresh, supported Graviton parent with Enclaves enabled, a supported
+6.18 kernel, one free whole core, a 3 GiB pool on node zero and a free slot.
+Follow [AWS's parent setup](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitro-sandboxes-run-firecracker.html)
+through pool verification. Use no instance role or attached persistent data.
+Disable default outbound traffic, require IMDSv2 and restrict management
+access to the verifier. Enable automatic termination, cap the runtime,
+and record the AWS launch identity privately as `PARENT`.
+
+Install the pinned executable at `/usr/local/bin/firecracker` on that
+parent. In a root-only `/run/aurora` place only `vmlinuz`, `initrd`,
+`sandbox.json`, `control.json` and [relay.py](image/relay.py). Verify
+their hashes before enrollment. The relay needs local device access.
+Set `TRANSPORT` to an operator-controlled local executable whose sole
+argument is `normal` or `image`. It runs `python3 -B /run/aurora/relay.py`
+with that argument on the authenticated parent, forwarding binary stdin
+and stdout without a terminal, diagnostics or forwarded credentials.
+It must propagate the remote exit status. The verifier trusts this local
+executable as part of the verifier host. It treats the returned data as
+untrusted. Never expose a public relay.
+
+```sh
+trial() {
+    name=$1
+    kind=$2
+    config=normal
+    shift 2
+    if [ "$kind" = image ]; then config=image; fi
+    "$D/verify" -elf "$D/guest.elf" -parent "$PARENT" -case "$kind" \
+        -pcrs "$S/pcrs.json" -devices "$D/devices.json" -out "$D/$name" \
+        "$@" -- "$TRANSPORT" "$config"
+}
+set -e
+trial calibration enroll
+trial first issue
+trial prior replay -previous "$D/first/start"
+trial changed-key key
+trial changed-challenge nonce
+trial changed-signature signature
+trial changed-image image -other "$S/other.json"
+trial changed-proof proof
+trial changed-receipt receipt
+trial last issue
+```
+
+The first run always withholds. Enroll PCR5 and PCR6 **only** on a
+trusted configuration, and review both before allowing issuance.
+Run the replay control while the prior document is fresh. A successful
+control requires a genuine current session and rejection of the specified
+change. Message truncation, a failed transport or an unverified exit cannot
+qualify. The private record `start` holds nonce (32 bytes), public key
+(32 bytes) and the first COSE document. `envelope` and `proof` are the
+wire payloads, both empty on a confirmed refusal. `exit` is the second
+COSE document. These allow rechecking signed bindings, not recovery of
+the random token or independent recomputation of its HMAC. Never publish
+these files. Verify that no slot remains in use and remove the parent
+and its resources before proceeding.
+
+## 29.11 second
+
+Use a fresh private AMI from the checked GPT disk. One option is a
+one-GiB EBS direct snapshot with 512 KiB blocks. Write nonzero blocks,
+authenticate each checksum, complete the snapshot, then compare the
+full block map and read back every written block. Register an ARM64 HVM
+AMI with ENA, UEFI, NitroTPM v2.0, root `/dev/xvda` and delete-on-termination.
+Supply the exact pre-encoded `uefi.aws` without another base64 conversion.
+Check the returned UEFI store against the build. Follow the
+[AWS registration guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/create-ami-with-uefi-secure-boot.html).
+Use a supported Graviton instance, no role, no public address, no
+management key, no data disk, no inbound or outbound rules and IMDS
+disabled. Bound the instance lifetime independently of the guest.
+
+Keep the raw console private. Fetch the latest and buffered EC2
+console output through the authenticated API. Bind `INSTANCE` to the
+actual launch response. The verifier consumes a challenge only once
+in a persistent directory under operator control.
+
+```sh
+mkdir -p "$D/seen"
+"$D/checkboot" -console "$D/console" -instance "$INSTANCE" -nonce "$D/nonce" \
+    -pcrs "$D/uki/pcrs.json" -elf "$D/guest.elf" -ledger "$D/seen"
+```
+
+Before accepting, exercise a different nonce, instance and PCR policy.
+Require each to be rejected for the intended reason, then accept the
+correct values once and require the unchanged replay to fail. Confirm
+the instance state independently. A second fresh boot from `refused.raw`
+uses the same firmware databases. Require a specific disk denial across
+a bounded observation window with no evidence of launcher execution.
+Silence or an unrelated boot device failure is inconclusive.
+
+Terminate instances even on failure. Deregister private images and remove
+snapshots, leftover volumes, interfaces, groups, temporary access keys
+and any provisioning stacks. Check the region twice by tags and resource
+IDs. Guest shutdown alone does not establish teardown.

@@ -137,6 +137,12 @@ before release from an invalid proof after delivery. A trusted collector
 still supplies the guest observation and public key. Neither host path
 protects a guest against the host or verifies a Pi TPM or attestation root.
 
+The [Nitro protocols](NITRO-LAUNCH.md) separate attestation of a
+confidential Linux supervisor from an EFI signature test. The verifier
+binds a synthetic token to one guest only in the Sandbox protocol.
+Both paths still trust the measured supervisor and QEMU. The
+[local checks](nitro-local.log) establish no cloud hardware identity.
+
 ## Real-board bring-up
 
 A first target should be an Armv8.5 board with an SMMU and a usable root of trust.

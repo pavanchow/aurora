@@ -1,0 +1,128 @@
+# Measuring the Linux supervisor around Aurora
+
+## Question and scope
+
+Can a remote verifier check both the launch environment and a single
+Aurora session before issuing a new test token? Separately, can an enrolled
+firmware policy start a signed Linux image containing that launcher and
+reject a different signer? These are two experiments. No result from one
+can fill a missing measurement in the other.
+
+The [operator procedure](../scripts/nitro/README.md) uses the existing
+[one-use guest](../kernel/src/attested_session.rs) with one emulated CPU
+and 512 MiB. A small Linux PID 1 embeds the entire executable and starts
+QEMU TCG. The [supervisor](../scripts/nitro/room/launch.go) inspects three
+ELF load segments, reads the memory back while paused, checks the initial
+PC and resumes. It uses a private loopback UART and QMP over pipes.
+QEMU reports RNDR to Aurora. Its entropy depends on the outer environment.
+
+The verifier trusts the operator's build inputs, local executable and
+reference files. Both paths trust the measured Linux image, modules,
+dynamic libraries, QEMU and launcher to report and handle the guest
+faithfully. Neither platform directly observes Aurora instructions. An
+authenticated receipt describes what the measured program reports.
+No verifier inspects all RAM here. No run demonstrates protection against
+physical memory probing or key destruction by a cloud operator.
+
+## 29.14 Confidential Sandbox
+
+The [image profile](../scripts/nitro/image/README.md) requests confidential
+mode, one dedicated core, 2 GiB and vsock only. The measured program loads
+the native NSM driver. The verifier pins the AWS commercial Nitro G1 root,
+checks the certificate path, ES384 COSE signature, document type, timestamp,
+nonce and user data, and requires the expected measurements. See the
+[verifier](../scripts/nitro/evidence/verify.go), [AWS signature format](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitrotpm-attestation-document-validate.html)
+and [Sandbox registers](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitro-sandboxes-attestation.html).
+There is no online certificate revocation lookup. The acceptance window is
+five minutes in the past to 30 seconds in the future on the verifier clock.
+
+* PCR0/1/2 come from trusted local image bytes, boot arguments and fixed
+  feature flags. PCR4 uses the [parent identity calculation](https://docs.aws.amazon.com/enclaves/latest/user/set-up-attestation.html)
+  from the independent launch response. Debug measurements must fail.
+* Enrollment trusts the initial operator-controlled device configuration.
+  It requires signed nonzero PCR5 and PCR6 and a signed denial before
+  recording either pin. PCR5 covers boot devices. PCR6 covers the complete
+  EIF. The reference comparison for this build also computes PCR6 with
+  Firecracker's writer. An arbitrary new parent cannot supply replacement
+  pins during issuance.
+* The verifier generates a fresh 32-byte nonce. The measured supervisor
+  requests a signed document that binds the nonce, launch profile and
+  guest public key. Only an accepted launch can receive a sealed 32-byte
+  random synthetic token. The HPKE context includes the exact first
+  document. The verifier checks the returned HMAC and a second document
+  binding the context, ciphertext and proof. It requires the same module
+  and measurement set, ordered timestamps and a clean relay exit.
+* The second attestation follows either a denial or a proof, the guest's
+  wipe marker and process exit. A clean denial carries empty frames. A
+  failed check after dispatch still counts as possible token delivery.
+  There is no application result, user credential or revocation of a
+  delivered token.
+
+### Predeclared trials
+
+| Order | Input and required observation |
+| --- | --- |
+| 1 | Enrollment withholds, records device and image pins only after the signed exit. |
+| 2 | First issuance requires valid guest proof and exit. |
+| 3–6 | Prior start under a fresh challenge, substituted public key, changed challenge and altered signature each fail. Verify the authentic current session and its signed denial. |
+| 7 | Launch with `quiet` appended. Check the alternate predicted measurements and reject the approved policy for this launch. Require a signed denial. |
+| 8–9 | Deliver the test token. Verify genuine evidence and reject a changed proof binding and a damaged receipt on copies of that exchange. |
+| 10 | Repeat issuance with fresh evidence, then check the parent has no occupied slots. |
+
+The [exchange tests](../scripts/nitro/cmd/verify/session_test.go) also
+exercise disconnects, incorrect proofs, changed bindings and reordered
+receipts. They use a test-only authenticator. The [certificate tests](../scripts/nitro/evidence/verify_test.go)
+use independent fixture keys and a test-only pin. Neither constitutes AWS
+evidence. No device, incomplete output or a launch failure is inconclusive
+for the hardware path.
+
+## 29.11 Signed boot
+
+A second path packages the AL2023 EFI stub and kernel, the pinned Aurora
+executable, Linux launcher, QEMU, NitroTPM utility and a fresh preboot
+challenge into a [signed UKI](../scripts/nitro/image/uki.sh). The builder
+generates a temporary private PK, KEK and image signer. It checks the
+actual database bytes and signs a second copy with an unenrolled key.
+Each disk has one EFI application. The expected PCR4, PCR7 and PCR12
+come from [AWS's predictor](https://github.com/aws/NitroTPM-Tools/tree/v2.0.0/nitro-tpm-pcr-compute)
+over the **approved** image and those databases, before provisioning.
+
+The [launcher](../scripts/nitro/cmd/tpm/main_linux.go) requires Secure Boot
+on and Setup Mode off. It performs a local synthetic exchange and asks
+NitroTPM for evidence covering the challenge, measured guest profile,
+guest key, successful self-test and EC2 instance identity. The
+[console reader](../scripts/nitro/internal/boot/console.go) treats output
+as untrusted transport. Missing, ambiguous or corrupted frames fail.
+The [verifier](../scripts/nitro/cmd/checkboot/main.go) requires authenticated
+evidence for the exact PCRs, launch instance and precommitted challenge.
+It must reject a different PCR policy, challenge and instance, then accept
+once and refuse replay against the same local ledger. Confirm shutdown
+separately through the EC2 state.
+
+A second disk has an untrusted signer and uses the approved firmware
+databases. Require an explicit disk-specific firmware refusal, repeated
+observation and no guest markers. A missing console, timeout, generic
+access error or network boot failure does not establish rejection.
+
+This challenge is chosen before signing. It is public and single-use only
+at the operator ledger. The path tests an EFI trust configuration for
+one signed supervisor. It supplies no persistent hardware version floor,
+independent vendor firmware baseline, chain into a native Aurora entry
+point or Pi secure-boot evidence.
+
+## Local preparation
+
+The ARM64 rehearsal started the existing Aurora artifact, read back
+5,361,568 bytes, completed a synthetic exchange and observed shutdown.
+The first local direct-kernel vsock attempt lacked the ACPI PCI device
+path and timed out. With UEFI and ACPI, the real Sandbox initrd accepted
+the local challenge and powered off without a document when the NSM was
+absent. AAVMF started the enrolled UKI. It reached Aurora, then stopped at
+the missing EC2 identity. A software TPM trial also produced no NitroTPM
+evidence. The other signer produced an explicit NVMe boot denial before
+the firmware idled. Local checks and digests are [recorded separately](nitro-local.log).
+
+## Live status
+
+No live AWS result is inferred from these rehearsals. Both roadmap items
+remain partial pending evidence against the declared boundaries.

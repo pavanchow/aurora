@@ -1,0 +1,113 @@
+Aurora supervised launch preparation, 2026-12-26 UTC
+Local measurements only. Selected output, timings and artifact digests.
+No EC2 or hardware result is asserted in this record.
+
+$ GOTOOLCHAIN=go1.27.3 ./scripts/nitro/check.sh "$D"
+all modules verified
+--- PASS: TestSingleUse (0.00s)
+ok  	aurora.local/nitro/cmd/checkboot	1.151s
+--- PASS: TestAuthorize (0.00s)
+--- PASS: TestSandboxQEMU (4.35s)
+    --- PASS: TestSandboxQEMU/enroll (0.29s)
+    --- PASS: TestSandboxQEMU/issue (0.24s)
+    --- PASS: TestSandboxQEMU/key (0.21s)
+    --- PASS: TestSandboxQEMU/nonce (0.25s)
+    --- PASS: TestSandboxQEMU/signature (0.23s)
+    --- PASS: TestSandboxQEMU/replay (0.17s)
+    --- PASS: TestSandboxQEMU/image (0.16s)
+    --- PASS: TestSandboxQEMU/proof (0.18s)
+    --- PASS: TestSandboxQEMU/receipt (0.22s)
+    --- PASS: TestSandboxQEMU/issue-changed-profile (0.19s)
+    --- PASS: TestSandboxQEMU/issue-changed-image (0.16s)
+    --- PASS: TestSandboxQEMU/image-changed-device (0.21s)
+    --- PASS: TestSandboxQEMU/issue-lost-envelope (0.13s)
+    --- PASS: TestSandboxQEMU/issue-lost-proof (0.19s)
+    --- PASS: TestSandboxQEMU/issue-bad-proof (0.20s)
+    --- PASS: TestSandboxQEMU/issue-lost-receipt (0.20s)
+    --- PASS: TestSandboxQEMU/issue-bad-receipt (0.21s)
+    --- PASS: TestSandboxQEMU/issue-changed-binding (0.20s)
+    --- PASS: TestSandboxQEMU/issue-changed-module (0.21s)
+    --- PASS: TestSandboxQEMU/issue-earlier-exit (0.17s)
+    --- PASS: TestSandboxQEMU/issue-extra-PCR (0.17s)
+    --- PASS: TestSandboxQEMU/enroll-lost-receipt (0.16s)
+ok  	aurora.local/nitro/cmd/verify	5.503s
+--- PASS: TestVerifySignedDocuments (0.15s)
+--- PASS: TestRequiredPolicy (0.06s)
+--- PASS: TestSignedClaims (0.36s)
+--- PASS: TestVerifierBindings (0.26s)
+--- PASS: TestCertificatePath (0.36s)
+--- PASS: TestCOSEAndCBOR (0.09s)
+ok  	aurora.local/nitro/evidence	2.426s
+--- PASS: TestSerial (0.01s)
+--- PASS: TestBinding (0.00s)
+ok  	aurora.local/nitro/internal/boot	1.134s
+--- PASS: TestLocalPins (0.00s)
+--- PASS: TestParentMeasurement (0.00s)
+ok  	aurora.local/nitro/internal/trust	1.132s
+--- PASS: TestFrames (0.00s)
+--- PASS: TestInvalidFrames (0.00s)
+--- PASS: TestEnvelopeBoundary (0.00s)
+ok  	aurora.local/nitro/room	1.147s
+Ran 10 tests in 0.012s
+OK
+Local QEMU controls and ARM64 builds passed. No AWS trial.
+
+SHA256 of local inputs and outputs
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  bins/guest.elf
+ac5ea76a9751955a0c181c0fb4574426ff948c10d332eca6fc8a2e01539aa574  bins/firecracker
+d45027e98395df9bd5feae0ed12b37805787708ea0bb123966457e1431a48de9  bins/sandbox
+a1f322fab1708b474d20a6c218ec1171acf5353600cc94b22f2bdc7e6e6a3169  bins/tpm
+32a1dd184f51c28163e3d52eb0b7a534e5efef0f2106a153383fc750c4335623  local/sandbox/vmlinuz
+50b547f03da73ec4edf6246cdbad4e563de82c766b05a7aba1aae00ecef828fe  local/sandbox/initrd
+0c1587f0c7bab7da0b445dfc69d1289b47d2bbf4dd9d15e43c5d1e6d02c50cbd  local/tpm/initrd
+3736246638fafb83f53ab4ba6ed62ff10929744b3352a5ac534c9a9bb85b8ce3  local/uki/BOOTAA64.EFI
+6f618a4ce60339efc78613129297bdca52155c6291c87b9bb1a4da1736abadb9  local/uki/other.efi
+9cab0f363a2391c882b9e70d8a13b58938fefb503d148a1c75c0f3dcaefee652  local/uki/uefi.aws
+15eba4be9f813d70e7ee31cd01ca690224aaa547b7999c707b913a7390d09f50  local/uki/trusted.raw
+00c88987e120e30216647e64f822f2fb2a1dd832eaeec1a991b57d41a1798a54  local/uki/refused.raw
+
+Predicted Sandbox registers, approved boot arguments
+PCR0 f5d1dc5c5d82444d237a63e243fd9d47b3f70bf2d7004a6d42da635f5ed8069e516a68c24c2b53aec8cce387405cffa5
+PCR1 affd91ecb5f186a68dbdf2af7d5ae80bb0a6c0f67777d6ca2755de017ccc5dad55d67d293f3a0a18f3c3beaf9389a2f0
+PCR2 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+Predicted Sandbox registers, appended quiet control
+PCR0 94ec8dfc736e32f4100e7812ba0566f38507c3d3a5357ac7eddfd5a967ec7b592d9706dc3f2154950c0196800b8e9ba7
+PCR1 99ed9836f342066973be78bd1ae82a1e3b78f3af8ec06b3923315ade3007b1b07aab7894e59c02371ae14a91889bddf7
+PCR2 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+Both PCR0/1/2 sets agreed with AWS eif_build and Firecracker EifImage with EifReader.
+The first independent control run required changing the test harness assertion
+from the default command line to the default plus quiet. Both profiles repeated.
+
+Separate rehearsal executable in an ARM64 Linux VM
+local rehearsal, no AWS evidence: ELF=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c loads=4735280be5548f6feb82e57c2cbec9b687fd35c3a3cd1dfde1da54f45b3781a4 bytes=5361568 token proof and exit OK
+
+First direct-kernel vsock attempt without UEFI/ACPI, listener timed out
+session stopped: no verifier connection
+$ python3 image/probe.py sandbox
+Local vsock CID 16 received challenge, absent NSM, no evidence, powered off
+
+Predicted NitroTPM values, approved UKI and enrolled firmware databases
+PCR12 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+PCR4 1b8dd88d8cbff263bdad2d5f742040469ee604c5c8aa34ce26f2da0f6899acdfc508fa3b221970d75c34024ec259adfa
+PCR7 9c9a6e7ad129f55e6cc7d3c4c7b9d22cef84202bc711ce56c4353b0df089abd192071a5f5f658bf414f11dc3b910ee1d
+sbsign and sbverify warned of section gaps. Both signed images had the exact
+expected .linux, .initrd, .cmdline and .osrel bytes. AAVMF output follows.
+
+Approved local signer, no EC2 DMI tag
+UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+session stopped: missing instance binding
+[    6.229219] reboot: Power down
+
+Local software TPM with synthetic DMI tag, no AWS document
+UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+session stopped: NitroTPM unavailable: exit status 1
+[    6.101198] reboot: Power down
+
+Other signer, same policy. Firmware then idled until host timeout 124
+UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
+BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl BENCH 1" [device path omitted]: Access Denied
+BdsDxe: No bootable option or device was found.
