@@ -47,7 +47,16 @@ smp_secondary_entry:
     ldr     x2, =SMP_STACKS
     add     x2, x2, x1, lsl #16
     add     x2, x2, #65536
+    // SP_EL1 is banked from SP_EL2/SP_EL3; after the ERET it will be the live
+    // stack, so set it explicitly before dropping exception levels.  When
+    // already at EL1, `mov sp` has set SP_EL1 (QEMU PSCI enters at EL1).
+    mrs     x3, CurrentEL
+    lsr     x3, x3, #2
     mov     sp, x2
+    cmp     x3, #1
+    b.eq    1f
+    msr     sp_el1, x2
+1:
     mov     x19, x1
     msr     sp_el0, xzr
 
@@ -172,9 +181,12 @@ fn start_spin_table() -> u32 {
     for cpu in 1..MAX_CPUS {
         let Some(addr) = release_address(cpu) else { continue };
         unsafe { core::ptr::write_volatile(addr as *mut u64, entry) };
-        core::sync::atomic::compiler_fence(Ordering::SeqCst);
+        // The boot CPU has caches on; the firmware spin loop watches memory.
+        // Clean the line to the point of coherency before the DSB/SEV.
+        unsafe { core::arch::asm!("dc cvac, {a}", a = in(reg) addr, options(nostack)) };
+        unsafe { core::arch::asm!("dsb ishst", options(nostack)) };
     }
-    unsafe { core::arch::asm!("dsb ishst", "sev", options(nostack)) };
+    unsafe { core::arch::asm!("dsb sy", "sev", options(nostack)) };
     for _ in 0..100_000_000 {
         let m = ONLINE_MASK.load(Ordering::Acquire);
         if m == (1 << MAX_CPUS) - 1 {
@@ -259,6 +271,7 @@ pub fn start_and_test() -> bool {
     println!("[smp] secondary cores parked");
     true
 }
+
 
 pub fn on_sgi(intid: u32) -> bool {
     match intid {

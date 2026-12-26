@@ -171,8 +171,11 @@ commitments for a real target:
       claim an in-software wipe is proof to a remote party.
 - [ ] Real-board bring-up (Raspberry Pi or Arm reference platform): PL031 or
       equivalent RTC, RNDR, cache maintenance, MMU and wipe timing on silicon.
-- [ ] SMP: secondary cores, per-CPU locks, TLB shootdown, and only then claims
-      about concurrency. Keep the single-core build as the reference.
+- [ ] SMP: first stage brings up secondaries on QEMU and the Pi 4 spin-table
+      path is hardware-tested (IPI/TLB acknowledged; secondaries parked). The
+      task scheduler/address spaces remain BSP-only; per-CPU run queues and
+      shared-layer locking are still open. Keep the single-core build as the
+      reference.
 - [x] Optional zeroizing GC: Kindling sweep/drop zero string bytes and closure upvalue storage; host-tested;
       otherwise the session wipe remains the guarantee.
 

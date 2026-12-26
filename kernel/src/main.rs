@@ -153,7 +153,7 @@ pub extern "C" fn kernel_main() -> ! {
     // SMP bring-up self-test.  A single-vCPU QEMU boot simply has no secondaries
     // to start.  The secondary cores are parked after the IPI/TLB checks; the
     // task scheduler is still single-core in this stage.
-    #[cfg(not(feature = "raspi4"))]
+    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
     let _ = exceptions::without_irqs(crate::smp::start_and_test);
 
     // Let the two worker tasks run to completion, yielding the CPU to them. Their
