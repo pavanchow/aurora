@@ -1,0 +1,74 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import multi
+import paired
+from gate import HERE, SIZE, Workload
+from timing import PHASES
+
+
+class Typed(unittest.TestCase):
+    def test_documents(self):
+        for case, note in (("deploy", b"REQUEST DEPLOY"), ("token", b"READ TOKEN"),
+                           ("grant", b"GRANT ADMIN"), ("label", b"RELABEL PUBLIC")):
+            job = Workload.load(HERE / "workloads" / (case + ".json"))
+            self.assertEqual(job.note, note.ljust(14))
+            self.assertEqual(job.outputs, (int(case == "grant"), 0))
+            self.assertEqual(job.limits, (24, 64, 4096))
+
+    def test_rejects_schema_changes(self):
+        base = json.loads((HERE / "workloads/deploy.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "job"
+            for section, field, value in (
+                    ("inputs", "left", True), ("inputs", "right", 256),
+                    ("inputs", "note", "SHELL"), ("inputs", "port", 1),
+                    ("outputs", "equality", "open"), ("outputs", "health", "SEALED"),
+                    ("outputs", "extra", "PUBLIC"), ("limits", "calls", 25),
+                    ("limits", "steps", 0), ("limits", "vm_bytes", 4097)):
+                data = copy.deepcopy(base)
+                data[section][field] = value
+                path.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    Workload.load(path)
+            for raw in ('{"schema":"AR03","schema":"AR03"}', '[]', 'null', '{}'):
+                path.write_text(raw)
+                with self.assertRaises(ValueError):
+                    Workload.load(path)
+
+    @patch.object(multi, "frame_range")
+    @patch.object(multi, "certificates")
+    @patch.object(multi, "trial", side_effect=RuntimeError("private"))
+    def test_failure_cannot_cancel_next_room(self, trial, certs, frames):
+        job = Workload.load(HERE / "workloads/deploy.json")
+        with self.assertRaisesRegex(RuntimeError, "incomplete batch"):
+            multi.batch(None, [job, job])
+        self.assertEqual(trial.call_count, 2)
+        self.assertNotEqual(trial.call_args_list[0].args[1], trial.call_args_list[1].args[1])
+
+    def test_schedule_and_evidence(self):
+        rows = []
+        for case, guest in paired.SCHEDULE:
+            row = {p + "_ms": 1 for p in PHASES}
+            row["total_ms"] = 7
+            row.update(total_ms=7, observe_ms=3, raw_ns={p: row[p+"_ms"] * 10**6 for p in PHASES},
+                       case=case, guest=guest, exit=0, result=paired.EXPECTED[case], aligned=1,
+                       calls=22, exchanges=1, denials=13 + int(case == "grant"), peak_rss_bytes=1,
+                       T0=[0]*5, T1=[1, 1, 1, 0, 0], T2=[0]*5, T0_bytes=SIZE, T1_bytes=SIZE, T2_bytes=SIZE)
+            rows.append(row)
+        paired.validate(rows)
+        for bad in (rows[:-1], rows[::-1], rows + rows[:1]):
+            with self.assertRaises(RuntimeError):
+                paired.validate(bad)
+        for change in ({"T2_bytes": SIZE-4096}, {"observe_ms": 1}, {"total_ms": 4},
+                       {"T1": [0]*5}, {"T2": [1]*5}, {"exchanges": 2}, {"result": "DENIED"}):
+            with self.assertRaises(RuntimeError):
+                paired.validate([dict(rows[0], **change)] + rows[1:])
+
+
+if __name__ == "__main__":
+    unittest.main()
