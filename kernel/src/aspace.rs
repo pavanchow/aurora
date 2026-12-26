@@ -13,7 +13,13 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use crate::ptable::{self, page_4k, table_desc, user_code_page, ENTRIES, PAGE_SIZE};
 use crate::{mem, mmu, zeroize};
 
-pub const MAX_ASPACES: usize = 4;
+const PER_CPU: usize = 4;
+pub const MAX_ASPACES: usize = PER_CPU * crate::smp::MAX_CPUS;
+const _: () = assert!(MAX_ASPACES <= u8::MAX as usize);
+
+fn local(id: usize) -> bool {
+    id < MAX_ASPACES && id / PER_CPU == crate::smp::cpu_id()
+}
 /// 32 GiB: inside the 39-bit TTBR0 range, far from the 0..4 GiB kernel identity map.
 pub const USER_VA_BASE: usize = 0x0000_0008_0000_0000;
 pub const USER_REGION_SIZE: usize = 4 * PAGE_SIZE;
@@ -23,6 +29,7 @@ const STACK_OFF: usize = 3 * PAGE_SIZE;
 
 const EMPTY_SPACE: Space = Space {
     used: false,
+    bound: false,
     code: 0,
     data: 0,
     stack: 0,
@@ -34,6 +41,7 @@ const EMPTY_SPACE: Space = Space {
 #[derive(Clone, Copy)]
 struct Space {
     used: bool,
+    bound: bool,
     code: usize,
     data: usize,
     stack: usize,
@@ -72,10 +80,54 @@ fn zero_page(pa: usize) {
     }
 }
 
+fn allocate_frames() -> Option<[usize; 3]> {
+    let code = mem::alloc_frame()?;
+    let data = match mem::alloc_frame() {
+        Some(x) => x,
+        None => {
+            mem::free_frame(code);
+            return None;
+        }
+    };
+    let stack = match mem::alloc_frame() {
+        Some(x) => x,
+        None => {
+            mem::free_frame(code);
+            mem::free_frame(data);
+            return None;
+        }
+    };
+    Some([code, data, stack])
+}
+
+// A peer must never spin for a frame lock held by a faulting wipe initiator.
+static PEER_FRAMES: [[AtomicUsize; 3]; MAX_ASPACES - PER_CPU] =
+    [const { [const { AtomicUsize::new(0) }; 3] }; MAX_ASPACES - PER_CPU];
+
+pub fn reserve_peers() {
+    assert_eq!(crate::smp::cpu_id(), 0);
+    let (start, end) = mem::frame_pool_range();
+    for (index, slot) in PEER_FRAMES.iter().enumerate() {
+        if crate::smp::online_mask() & (1 << (index / PER_CPU + 1)) == 0 {
+            continue;
+        }
+        for addr in slot {
+            assert_eq!(addr.load(Ordering::Acquire), 0);
+            let frame = loop {
+                let f = mem::alloc_frame().expect("peer frames");
+                // Keep the three boot-proof sentinel pages out of live spaces.
+                if ![start, (start + end) / 2, end - PAGE_SIZE].contains(&f) {
+                    break f;
+                }
+            };
+            addr.store(frame, Ordering::Release);
+        }
+    }
+}
+
 /// Allocate a new page-table root, user table pair and three user frames.
 /// Returns a slot id, or None without leaking any partial allocation.
 pub fn create() -> Option<usize> {
-    assert_eq!(crate::smp::cpu_id(), 0);
     crate::exceptions::without_irqs(create_inner)
 }
 
@@ -83,28 +135,24 @@ fn create_inner() -> Option<usize> {
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *mut Space;
         let mut slot = None;
-        for i in 0..MAX_ASPACES {
+        let base = crate::smp::cpu_id() * PER_CPU;
+        for i in base..base + PER_CPU {
             if !(*spaces.add(i)).used {
                 slot = Some(i);
                 break;
             }
         }
         let id = slot?;
-        let code = mem::alloc_frame()?;
-        let data = match mem::alloc_frame() {
-            Some(x) => x,
-            None => {
-                mem::free_frame(code);
+        let [code, data, stack] = if id < PER_CPU {
+            allocate_frames()?
+        } else {
+            let frames = PEER_FRAMES[id - PER_CPU]
+                .each_ref()
+                .map(|p| p.load(Ordering::Acquire));
+            if frames.contains(&0) {
                 return None;
             }
-        };
-        let stack = match mem::alloc_frame() {
-            Some(x) => x,
-            None => {
-                mem::free_frame(code);
-                mem::free_frame(data);
-                return None;
-            }
+            frames
         };
         zero_page(code);
         zero_page(data);
@@ -130,6 +178,7 @@ fn create_inner() -> Option<usize> {
         let sp = &mut *spaces.add(id);
         *sp = Space {
             used: true,
+            bound: false,
             code,
             data,
             stack,
@@ -176,7 +225,7 @@ fn table_address(desc: u64) -> usize {
 /// a write to an RX code page passes `uaccess::range_in_region` but fails here.
 pub fn access_ok(ptr: usize, len: usize, write: bool) -> bool {
     let id = active().load(Ordering::SeqCst);
-    if id >= MAX_ASPACES {
+    if !local(id) {
         return false;
     }
     let (start, end) = active_range();
@@ -230,14 +279,13 @@ pub fn write_code(id: usize, words: &[u32]) -> bool {
 
 /// Copy arbitrary flat AArch64 code bytes into the backing code frame.
 pub fn write_code_bytes(id: usize, bytes: &[u8]) -> bool {
-    assert_eq!(crate::smp::cpu_id(), 0);
-    if id >= MAX_ASPACES {
+    if !local(id) {
         return false;
     }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
-        if !sp.used || bytes.len() > PAGE_SIZE {
+        if !sp.used || sp.bound || bytes.len() > PAGE_SIZE {
             return false;
         }
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), sp.code as *mut u8, bytes.len());
@@ -248,14 +296,13 @@ pub fn write_code_bytes(id: usize, bytes: &[u8]) -> bool {
 /// Copy a message into the beginning of the public stack page (leaving SP_EL0 at
 /// the page top so a no-push program can still use it).
 pub fn write_stack(id: usize, bytes: &[u8]) -> bool {
-    assert_eq!(crate::smp::cpu_id(), 0);
-    if id >= MAX_ASPACES {
+    if !local(id) {
         return false;
     }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
-        if !sp.used || bytes.len() > PAGE_SIZE {
+        if !sp.used || sp.bound || bytes.len() > PAGE_SIZE {
             return false;
         }
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), sp.stack as *mut u8, bytes.len());
@@ -265,14 +312,13 @@ pub fn write_stack(id: usize, bytes: &[u8]) -> bool {
 
 /// Copy bytes to the task data page.
 pub fn write_data(id: usize, bytes: &[u8]) -> bool {
-    assert_eq!(crate::smp::cpu_id(), 0);
-    if id >= MAX_ASPACES {
+    if !local(id) {
         return false;
     }
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *const Space;
         let sp = &*spaces.add(id);
-        if !sp.used || bytes.len() > PAGE_SIZE {
+        if !sp.used || sp.bound || bytes.len() > PAGE_SIZE {
             return false;
         }
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), sp.data as *mut u8, bytes.len());
@@ -280,10 +326,22 @@ pub fn write_data(id: usize, bytes: &[u8]) -> bool {
     }
 }
 
+// Only the owning scheduler can move a staged space into a TCB.
+pub fn bind(id: usize) -> bool {
+    if !local(id) || active().load(Ordering::Acquire) == id {
+        return false;
+    }
+    let sp = unsafe { &mut *(addr_of_mut!(SPACES) as *mut Space).add(id) };
+    if !sp.used || sp.bound {
+        return false;
+    }
+    sp.bound = true;
+    true
+}
+
 /// Install a space's root in TTBR0 and mark it as the current user range.
 pub fn activate(id: usize) -> bool {
-    assert_eq!(crate::smp::cpu_id(), 0);
-    if id >= MAX_ASPACES {
+    if !local(id) {
         return false;
     }
     unsafe {
@@ -293,7 +351,7 @@ pub fn activate(id: usize) -> bool {
             return false;
         }
         active().store(id, Ordering::SeqCst);
-        mmu::switch_ttbr0(sp.root);
+        mmu::switch_ttbr0(sp.root, (id + 1) as u8);
         true
     }
 }
@@ -307,18 +365,20 @@ pub fn deactivate() {
 /// Flush instruction and data caches for the code page after it was written via
 /// its kernel physical alias.
 pub fn sync_code_icache() {
-    assert_eq!(crate::smp::cpu_id(), 0);
     mmu::flush_icache_va(USER_VA_BASE + CODE_OFF, PAGE_SIZE);
 }
 
 /// Release a space and its frames. Must not be the active space.
 pub fn destroy(id: usize) -> bool {
-    assert_eq!(crate::smp::cpu_id(), 0);
-    crate::exceptions::without_irqs(|| destroy_inner(id))
+    crate::exceptions::without_irqs(|| destroy_inner(id, false))
 }
 
-fn destroy_inner(id: usize) -> bool {
-    if id >= MAX_ASPACES {
+pub fn reclaim(id: usize) -> bool {
+    destroy_inner(id, true)
+}
+
+fn destroy_inner(id: usize, bound: bool) -> bool {
+    if !local(id) {
         return false;
     }
     if active().load(Ordering::SeqCst) == id {
@@ -327,7 +387,7 @@ fn destroy_inner(id: usize) -> bool {
     unsafe {
         let spaces = addr_of_mut!(SPACES) as *mut Space;
         let sp = &mut *spaces.add(id);
-        if !sp.used {
+        if !sp.used || sp.bound != bound {
             return false;
         }
         zeroize::bytes(core::slice::from_raw_parts_mut(
@@ -339,12 +399,25 @@ fn destroy_inner(id: usize) -> bool {
         zero_page(sp.code);
         zero_page(sp.data);
         zero_page(sp.stack);
-        mem::free_frame(sp.code);
-        mem::free_frame(sp.data);
-        mem::free_frame(sp.stack);
+        if id < PER_CPU {
+            mem::free_frame(sp.code);
+            mem::free_frame(sp.data);
+            mem::free_frame(sp.stack);
+        }
         *sp = EMPTY_SPACE;
         true
     }
+}
+
+static CLEARED: AtomicUsize = AtomicUsize::new(0);
+
+static BOUND_AT_STOP: AtomicUsize = AtomicUsize::new(0);
+
+pub fn peer_wipe_evidence() -> (usize, usize) {
+    (
+        CLEARED.load(Ordering::Acquire),
+        BOUND_AT_STOP.load(Ordering::Acquire),
+    )
 }
 
 /// Forget every per-task address space after the normal wipe has deactivated
@@ -354,8 +427,28 @@ fn destroy_inner(id: usize) -> bool {
 pub fn reset_after_wipe() {
     assert_eq!(crate::smp::cpu_id(), 0);
     crate::exceptions::without_irqs(|| unsafe {
-        active().store(MAX_ASPACES, Ordering::SeqCst);
+        for slot in &ACTIVE {
+            slot.store(MAX_ASPACES, Ordering::Release);
+        }
         let spaces = addr_of_mut!(SPACES) as *mut Space;
+        let mut checked = 0;
+        let mut bound = 0;
+        for (index, slot) in PEER_FRAMES.iter().enumerate() {
+            for addr in slot {
+                let page = addr.swap(0, Ordering::AcqRel);
+                if page != 0 {
+                    for offset in (0..PAGE_SIZE).step_by(8) {
+                        assert_eq!(core::ptr::read_volatile((page + offset) as *const u64), 0);
+                    }
+                    checked += 1;
+                }
+            }
+            if (*spaces.add(index + PER_CPU)).bound {
+                bound |= 1 << (index / PER_CPU + 1);
+            }
+        }
+        BOUND_AT_STOP.store(bound, Ordering::Release);
+        CLEARED.store(checked, Ordering::Release);
         for i in 0..MAX_ASPACES {
             *spaces.add(i) = EMPTY_SPACE;
         }

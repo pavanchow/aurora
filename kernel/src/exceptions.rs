@@ -16,6 +16,8 @@ pub struct TrapFrame {
     pub elr: u64,     // return address (ELR_EL1)
     pub spsr: u64,    // saved PSTATE (SPSR_EL1)
     pub sp_el0: u64,  // user stack pointer (restored before eret)
+    pub tpidr_el0: u64,
+    pub padding: u64,
 }
 
 pub const TRAP_FRAME_BYTES: usize = core::mem::size_of::<TrapFrame>();
@@ -23,7 +25,7 @@ pub const TRAP_FRAME_BYTES: usize = core::mem::size_of::<TrapFrame>();
 global_asm!(
     r#"
 .macro SAVE_CTX
-    sub     sp, sp, #272
+    sub     sp, sp, #288
     stp     x0, x1,   [sp, #16*0]
     stp     x2, x3,   [sp, #16*1]
     stp     x4, x5,   [sp, #16*2]
@@ -45,6 +47,8 @@ global_asm!(
     str     x10, [sp, #16*16]
     mrs     x10, sp_el0
     str     x10, [sp, #264]
+    mrs     x10, tpidr_el0
+    stp     x10, xzr, [sp, #272]
 .endm
 
 .macro RESTORE_CTX
@@ -52,6 +56,9 @@ global_asm!(
     msr     spsr_el1, x10
     ldr     x10, [sp, #264]
     msr     sp_el0, x10
+    ldr     x10, [sp, #272]
+    msr     tpidr_el0, x10
+    clrex
     ldp     x30, x9, [sp, #16*15]
     msr     elr_el1, x9
     ldp     x0, x1,   [sp, #16*0]
@@ -69,7 +76,7 @@ global_asm!(
     ldp     x24, x25, [sp, #16*12]
     ldp     x26, x27, [sp, #16*13]
     ldp     x28, x29, [sp, #16*14]
-    add     sp, sp, #272
+    add     sp, sp, #288
 .endm
 
 // Vector table: 16 entries, each 0x80-aligned, table 0x800-aligned.
@@ -126,7 +133,7 @@ el1h_irq:
 // frame on the per-task stack (the scheduler switches tasks by returning a
 // different frame pointer), so its path is unchanged. A CPU fault instead
 // switches SP to the dedicated exception stack BEFORE saving the frame, so a
-// fault taken on an exhausted stack cannot push the 272-byte frame below the
+// fault taken on an exhausted stack cannot push the 288-byte frame below the
 // stack guard page into the heap. ESR is peeked with x0 stashed in tpidr_el1 so
 // no syscall-argument register is disturbed on the SVC path.
 el1h_sync:
@@ -281,6 +288,10 @@ extern "C" fn rust_lower_sync_handler(sp: usize) -> usize {
     } else if sched::current_aspace() < aspace::MAX_ASPACES {
         // Scheduler-owned EL0 task faulted. Kill just this task and return the
         // next task's frame to the assembly restore path; the kernel survives.
+        if crate::smp::users::active() || crate::smp::cpu_id() != 0 {
+            crate::smp::users::observe_fault(ec, far_el1());
+            return sched::exit_current(sp).0;
+        }
         let far = far_el1();
         println!(
             "[isolation] EL0 task fault: ESR EC={:#04x} FAR={:#018x}; killing task",

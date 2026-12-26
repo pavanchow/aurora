@@ -134,13 +134,27 @@ injection, not physical silicon fault injection.
 CPU 0 starts up to three peers through PSCI on virt or the firmware spin
 table in the Pi hardware selftest. Each owns its banked GIC interface, timer
 PPI, idle context, run queue, TCBs and stack slots. The timer reloads locally.
-Only CPU 0 advances uptime. The secondary syscall surface is yield, time and
-exit. Only trusted kernel code runs there. Session services, device drivers,
-EL0 address-space mutation and EL0 scheduling stay on CPU 0.
+Only CPU 0 advances uptime. The first boot session can admit a single
+kernel-selected cohort through [users.rs](../kernel/src/smp/users.rs).
+CPU 0 publishes immutable callbacks after reserving twelve frame-pool
+pages per online peer. Each CPU loads up to four pinned EL0 tasks. The
+callbacks run in EL1 and are trusted to avoid shared locks and CPU 0
+services. Session creation, the shell, devices and vault remain on CPU 0.
 
-TTBR0 and the active-space index are local. Secondary roots always point to
-the immutable kernel map. A user switch on CPU 0 invalidates its local TLB
-before any old frames are freed. The startup shootdown invalidates locally
+The cohort restricts user calls on **every** CPU to yield, exit and time.
+Time requires both a per-task grant and a session grant, checked through
+an atomic mirror on every call. User faults terminate the local task.
+Peers never wait on the boot CPU's frame allocator, session or UART locks
+while interrupts are masked. A peer releases zeroed pages to its own slots
+until wipe resets the entire frame pool.
+
+TTBR0 and the active-space index are local. Each slot has a distinct ASID
+in bits 55:48 ([Arm TCR_EL1.AS](https://support.arm.com/documentation/ddi0601/2024-03/AArch64-Registers/TCR-EL1--Translation-Control-Register--EL1-?lang=en)).
+User leaves are non-global. A staged address space belongs to one CPU
+and can bind to one TCB. Loading and destruction through the staging API
+fail after binding. A switch restores TPIDR_EL0 and SP_EL0, clears the
+exclusive monitor and invalidates the local TLB on a change of root.
+The startup shootdown invalidates locally
 and sends SGI 1 to each peer, which completes `dsb ish; tlbi vmalle1; dsb ish;
 isb` before acknowledging. No shared mapping changes after release. The
 test covers delivery and invalidation, not eviction of a deliberately stale
@@ -165,8 +179,9 @@ admission and reading the online bits is one atomic operation. A racing
 peer either joins the stop set or parks with IRQs masked before switching
 to its 64 KiB idle stack. With no online peers the barrier returns at once.
 CPU 0 sends SGI 2 to confirmed peers and waits for every stop bit before
-scrubbing. After EOI or a cooperative stop, a peer masks exceptions, drains
-outstanding accesses and publishes its bit with a release-exclusive store.
+scrubbing. After EOI or a cooperative stop, a peer masks exceptions, switches to the
+kernel root, invalidates its local TLB, drains outstanding accesses and
+publishes its bit with a release-exclusive store.
 Only a stackless WFE loop follows. The bits survive repeated wipes. Only
 reset can bring peers back. A confirmed peer that cannot acknowledge still
 blocks the wipe indefinitely. No timeout permits scrubbing a running CPU.
@@ -175,8 +190,23 @@ A secondary panic or fatal vector signals CPU 0 with SGI 3 and takes
 the same permanent park path without borrowing a shared exception stack.
 CPU 0 owns the panic stack and forced scrub. This requires a working GIC
 and a responsive boot CPU. The barrier does not erase peer registers.
-Concurrent EL0, DMA revocation, shared allocators and device access from
-secondary tasks, migration and restart require further work.
+DMA revocation, shared allocators and device access from secondary tasks,
+migration and peer restart require further work. The first wipe retires
+the cohort permanently. A later session runs on CPU 0 until reset.
+
+Run [the EL0 gate](../scripts/boot-test-smp-el0.py) with
+`python3 scripts/boot-test-smp-el0.py`. QEMU virt boots with 1, 2 and
+4 CPUs. The multi-CPU runs use four address spaces on each CPU. Two tasks
+check distinct data at the same VA, stack and thread-register recovery
+after yielding, denial of UART output and opposite time grants. A third
+faults on the guard page. A fourth loops without yielding and requires
+timer preemption. CPU 0 kills its loop and leaves one loop runnable on
+each peer until wipe. The gate checks the stop mask, bound peer slots,
+a volatile guest readback of all 12 or 36 reserved pages after scrubbing,
+session closure, subsequent EL0 reuse and shell exit. These are guest
+checks. They establish neither simultaneous hardware execution nor an
+independent scan of physical RAM. The probe does not exercise peer restart,
+a user-selected workload loader or a forced wipe during this cohort.
 
 ## Post-quantum transport
 
@@ -211,7 +241,7 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network, no secure boot/SMMU/attestation |
 | Physical full-RAM residue | post-reset Linux scan over 8,442,081,280 bytes found 0 sentinel matches; positive control found 3. Immediate post-wipe oracle and power-cut test remain open |
 | Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |
-| SMP | Pinned EL1 tasks until first wipe, CPU 0 only afterward |
+| SMP | Pinned EL1 and restricted EL0 tasks until first wipe, CPU 0 only afterward |
 | Post-quantum hybrid key exchange | not implemented |
 
 To change a row from "not implemented" to "verified", the corresponding hardware

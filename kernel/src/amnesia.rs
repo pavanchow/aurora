@@ -229,6 +229,7 @@ pub fn prove() -> bool {
 
     // A live agent session with a real secret in the encrypted vault.
     session::start();
+    crate::smp::user_probe::prove();
     let secret = b"AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key";
     session::vault_put("agent-secret", secret);
     // A REAL read: this decrypts the secret into a stack buffer, the exact path
@@ -266,6 +267,13 @@ pub fn prove() -> bool {
 
     // The kill switch.
     wipe::wipe_and_report();
+
+    let (pages, bound) = crate::aspace::peer_wipe_evidence();
+    if pages > 0 {
+        assert_eq!(bound as u32, crate::smp::parked_mask());
+        assert!(!crate::smp::users::active() && !session::time_granted());
+        println!("[smp-el0] peer pages checked zero={} cohort closed", pages);
+    }
 
     // Re-scan every managed byte.
     let post = scan(vs, ve, SENTINEL) + scan(fs, fe, SENTINEL);

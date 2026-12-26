@@ -163,12 +163,17 @@ pub fn spawn_user_with_caps(
     arg2: usize,
     caps: u32,
 ) -> Option<usize> {
-    if cpu_id() != 0 || aspace_id >= aspace::MAX_ASPACES {
+    if cpu_id() != 0 && !crate::smp::users::active() {
         return None;
     }
     crate::exceptions::without_irqs(|| {
         let mut s = local().lock();
         let id = s.rq.add()?;
+        if !aspace::bind(aspace_id) {
+            s.rq.exit(id);
+            assert!(s.rq.reclaim(id));
+            return None;
+        }
         clear_task_stack(id);
         let top = unsafe { (ptr::addr_of!(STACKS[task_id(cpu_id(), id)]) as usize) + STACK_SIZE };
         let sp = unsafe { build_initial_frame(top, entry, arg0 as u64) };
@@ -187,7 +192,7 @@ pub fn spawn_user_with_caps(
         s.tcb[id].sp = sp;
         s.tcb[id].aspace = aspace_id;
         s.tcb[id].caps = caps;
-        Some(id)
+        Some(task_id(cpu_id(), id))
     })
 }
 
@@ -201,6 +206,8 @@ unsafe fn build_initial_frame(stack_top: usize, entry: usize, arg: u64) -> usize
             elr: entry as u64,
             spsr: TASK_SPSR,
             sp_el0: 0,
+            tpidr_el0: 0,
+            padding: 0,
         },
     );
     (*f).x[0] = arg;
@@ -245,7 +252,7 @@ pub fn exit_current(current_sp: usize) -> (usize, usize) {
     let cur_aspace = s.tcb[cur].aspace;
     if next != cur {
         if cur_aspace < aspace::MAX_ASPACES {
-            aspace::destroy(cur_aspace);
+            assert!(aspace::reclaim(cur_aspace));
         }
         if cur != 0 {
             s.rq.reclaim(cur);
@@ -320,7 +327,7 @@ pub fn kill_task(id: usize) -> bool {
         let space = s.tcb[id].aspace;
         s.tcb[id] = EMPTY_TCB;
         if space < aspace::MAX_ASPACES {
-            aspace::destroy(space);
+            assert!(aspace::reclaim(space));
         }
         clear_task_stack(id);
         if cpu_id() == 0 {

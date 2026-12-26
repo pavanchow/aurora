@@ -23,6 +23,7 @@ pub const ATTR_DEVICE: u64 = 1; // MAIR attr1 = 0x00 (device nGnRnE)
 const VALID: u64 = 1 << 0;
 const BLOCK: u64 = 0 << 1; // block entry at L1/L2
 const TABLE: u64 = 1 << 1; // table entry, or page at L3
+const NON_GLOBAL: u64 = 1 << 11;
 const AF: u64 = 1 << 10; // access flag
 const SH_INNER: u64 = 0b11 << 8; // inner shareable
 const SH_NONE: u64 = 0b00 << 8;
@@ -75,7 +76,7 @@ pub const fn block_1g(pa: usize, device: bool) -> u64 {
 /// (PXN clear) but never at EL0 (UXN set): EL0 code runs from 4 KiB pages.
 pub const fn block_2m(pa: usize, el0: bool) -> u64 {
     let mut d = ((pa as u64) & OA_2M_MASK) | AF | BLOCK | VALID | SH_INNER | (ATTR_NORMAL << 2);
-    d |= if el0 { AP_RW_ALL } else { AP_RW_EL1 };
+    d |= if el0 { AP_RW_ALL | NON_GLOBAL } else { AP_RW_EL1 };
     d |= UXN;
     d
 }
@@ -137,7 +138,7 @@ pub const fn table_desc(pa: usize) -> u64 {
 pub const fn page_4k(pa: usize, el0: bool, exec: bool) -> u64 {
     // At level 3 a page descriptor's low bits are 0b11 (TABLE | VALID).
     let mut d = ((pa as u64) & ADDR_4K_MASK) | AF | SH_INNER | (ATTR_NORMAL << 2) | TABLE | VALID;
-    d |= if el0 { AP_RW_ALL } else { AP_RW_EL1 };
+    d |= if el0 { AP_RW_ALL | NON_GLOBAL } else { AP_RW_EL1 };
     if el0 && exec {
         d |= PXN; // EL0 may execute (UXN clear); EL1 may not (PXN set).
     } else {
@@ -155,6 +156,7 @@ pub const fn user_code_page(pa: usize) -> u64 {
         | SH_INNER
         | (ATTR_NORMAL << 2)
         | AP_RO_ALL
+        | NON_GLOBAL
         | PXN
         | TABLE
         | VALID
@@ -167,6 +169,7 @@ pub const fn user_code_page_writable(pa: usize) -> u64 {
         | SH_INNER
         | (ATTR_NORMAL << 2)
         | AP_RW_ALL
+        | NON_GLOBAL
         | PXN
         | UXN
         | TABLE
@@ -218,6 +221,14 @@ pub const fn is_valid(desc: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_user_leaves_are_asid_scoped() {
+        for desc in [page_4k(0, true, false), user_code_page(0), user_code_page_writable(0)] {
+            assert_ne!(desc & (1 << 11), 0);
+        }
+        assert_eq!(page_4k(0, false, false) & (1 << 11), 0);
+    }
 
     #[test]
     fn indices_decode_known_addresses() {

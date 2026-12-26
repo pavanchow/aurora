@@ -21,6 +21,7 @@ struct PageTable([u64; ENTRIES]);
 const IMAGE_TABLES: usize = 8;
 
 #[link_section = ".bss.pagetables"]
+#[export_name = "aurora_kernel_root"]
 static mut L1: PageTable = PageTable([0; ENTRIES]);
 
 /// Level-2 table for the 1 GiB block containing the guard page.
@@ -72,7 +73,7 @@ pub unsafe fn copy_kernel_root(dst: *mut u64) {
 
 /// Install `root` in TTBR0_EL1 and invalidate the EL1 TLB. Caller must have
 /// masked interrupts and must not free the old root before this completes.
-pub fn switch_ttbr0(root: usize) {
+pub fn switch_ttbr0(root: usize, asid: u8) {
     unsafe {
         core::arch::asm!(
             "dsb ish",
@@ -81,7 +82,7 @@ pub fn switch_ttbr0(root: usize) {
             "tlbi vmalle1",
             "dsb ish",
             "isb",
-            r = in(reg) root as u64,
+            r = in(reg) root as u64 | ((asid as u64) << 48),
             options(nostack),
         );
     }
@@ -89,7 +90,7 @@ pub fn switch_ttbr0(root: usize) {
 
 /// Return to the kernel root (no EL0 mappings).
 pub fn switch_kernel_root() {
-    switch_ttbr0(kernel_root_pa());
+    switch_ttbr0(kernel_root_pa(), 0);
 }
 
 /// Clean the D-cache to the point of unification and invalidate the instruction

@@ -70,6 +70,17 @@ fn el0_range_ok(num: u64, ptr: usize, len: usize) -> bool {
 pub fn dispatch(sp: usize, from_el0: bool) -> usize {
     let frame = unsafe { &mut *(sp as *mut TrapFrame) };
     let num = frame.x[8];
+    if from_el0 && crate::smp::users::active() {
+        match num {
+            SYS_YIELD => {}
+            SYS_GETTIME if session::time_granted() && sched::current_caps() & session::CAP_TIME != 0 => {}
+            SYS_EXIT => crate::smp::users::observe_exit(frame.x[0]),
+            _ => {
+                frame.x[0] = EPERM;
+                return sp;
+            }
+        }
+    }
     if crate::smp::cpu_id() != 0 && !matches!(num, SYS_YIELD | SYS_GETTIME | SYS_EXIT) {
         frame.x[0] = EPERM;
         return sp;

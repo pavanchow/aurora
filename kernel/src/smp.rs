@@ -1,4 +1,4 @@
-//! Pinned kernel tasks on PSCI or Pi spin-table CPUs until the first wipe.
+//! Pinned kernel and user tasks on PSCI or Pi spin-table CPUs until the first wipe.
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{exceptions, gic, mmu, println};
@@ -53,7 +53,15 @@ secondary_fatal:
 .global secondary_park
 secondary_park:
     msr     daifset, #0xf
+    msr     tpidr_el0, xzr
+    msr     sp_el0, xzr
+    ldr     x0, =aurora_kernel_root
     dsb     sy
+    msr     ttbr0_el1, x0
+    isb
+    tlbi    vmalle1
+    dsb     sy
+    isb
     mrs     x0, mpidr_el1
     and     x0, x0, #0xff
     mov     w1, #1
@@ -290,6 +298,8 @@ pub fn start_and_test() -> bool {
 }
 
 mod probe;
+pub mod users;
+pub mod user_probe;
 
 pub fn parked_mask() -> u32 {
     SHUTDOWN_MASK.load(Ordering::Acquire)
@@ -298,6 +308,7 @@ pub fn parked_mask() -> u32 {
 pub fn stop_others() {
     let peers = ADMISSION.close();
     if peers == 0 || SHUTDOWN_MASK.load(Ordering::Acquire) & peers == peers {
+        users::close();
         return;
     }
     gic::send_sgi(SGI_STOP, peers);
@@ -307,6 +318,7 @@ pub fn stop_others() {
     while SHUTDOWN_MASK.load(Ordering::Acquire) & peers != peers {
         core::hint::spin_loop();
     }
+    users::close();
 }
 
 pub fn on_sgi(intid: u32) -> bool {
