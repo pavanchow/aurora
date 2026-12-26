@@ -180,8 +180,8 @@ pub extern "C" fn kernel_main() -> ! {
         timer::ticks()
     );
 
-    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
-    if !smp::start_and_test() {
+    let smp_boot = cfg!(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"));
+    if smp_boot && !smp::start_and_test() {
         smp::stop_others();
         println!("[smp] continuing on CPU 0 (stop mask {:#x})", smp::parked_mask());
     }
@@ -199,9 +199,9 @@ pub extern "C" fn kernel_main() -> ! {
     isolation::run_el0_probe();
     isolation::run_user_runtime_demo();
 
-    #[cfg(not(feature = "raspi4"))]
-    console::init();
-
+    if !cfg!(feature = "raspi4") {
+        console::init();
+    }
     // Hand off to the interactive shell. In headless boot tests, commands are
     // piped in over the UART and the `exit` command powers the machine off.
     #[cfg(not(feature = "raspi4-selftest"))]
