@@ -124,6 +124,7 @@ def main():
     for script in ("one-shot/test_boundary", "one-shot/test_sandbox",
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload"):
         check(script, python, "examples/" + script + ".py")
+    check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
     check("recorded room pairs", python, "examples/room/paired.py", "examples/room/observations/rows.jsonl")
     if mode == "quick":
@@ -135,6 +136,11 @@ def main():
     check("multi", python, "examples/room/multi.py", room)
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
+    check("SMP session restart", python, "scripts/check-smp-restart.py")
+    check("signed parallel jobs", python, "scripts/check-parallel-bundle.py")
+    check("TCP streams", python, "scripts/check-tcp-streams.py")
+    if os.environ.get("MBEDTLS_SERVER"):
+        check("TLS CCM8", python, "scripts/check-ccm8.py")
     if args.paired and check("Alpine packages", packages):
         directory = Path(tempfile.mkdtemp(prefix="paired-", dir=OUT))
         pilot = directory / "pilot.jsonl"

@@ -8,7 +8,12 @@ on:
       - "examples/room/**"
       - "kernel/**"
       - "scripts/boot-test-smp-el0.py"
-      - "scripts/check-smp-stop.py"
+      - "scripts/check-smp-*.py"
+      - "scripts/smp_observer.py"
+      - "scripts/test_smp_restart.py"
+      - "scripts/check-parallel-bundle.py"
+      - "scripts/check-tcp-streams.py"
+      - "scripts/check-ccm8.py"
       - "scripts/check-experiments.py"
       - "scripts/experiments.json"
       - "scripts/gen-testchain.sh"
@@ -45,7 +50,8 @@ jobs:
       - name: Install macOS prerequisites
         if: runner.os == 'macOS'
         run: |
-          brew install python@3.13 openssl@3 qemu llvm
+          brew install python@3.13 openssl@3 qemu llvm mbedtls
+          echo "MBEDTLS_SERVER=$(brew --prefix mbedtls)/bin/ssl_server2" >> "$GITHUB_ENV"
           {
             echo "$(brew --prefix python@3.13)/libexec/bin"
             echo "$(brew --prefix openssl@3)/bin"
