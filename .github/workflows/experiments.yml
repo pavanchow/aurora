@@ -16,6 +16,7 @@ on:
       - "scripts/measured_launch.py"
       - "scripts/test_measured_launch.py"
       - "scripts/winattest/**"
+      - "scripts/nitro/**"
       - "scripts/smp_observer.py"
       - "scripts/test_smp_restart.py"
       - "scripts/check-parallel-bundle.py"
@@ -83,6 +84,11 @@ jobs:
         env:
           GOTOOLCHAIN: go1.27.3
         run: ./scripts/winattest/check.sh "$RUNNER_TEMP/winattest"
+      - name: Exercise local attestation controls and cross-build the ARM64 launchers
+        if: runner.os == 'macOS'
+        env:
+          GOTOOLCHAIN: go1.27.3
+        run: ./scripts/nitro/check.sh "$RUNNER_TEMP/nitro"
       - name: Run native sandbox, portable tests and QEMU gates
         env:
           PAIRED: ${{ github.event_name == 'schedule' || inputs.paired == true }}
