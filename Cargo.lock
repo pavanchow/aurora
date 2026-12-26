@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "aurora"
-version = "0.4.5"
+version = "0.5.0"
 
 [[package]]
 name = "aurora-logic"
-version = "0.4.5"
+version = "0.5.0"

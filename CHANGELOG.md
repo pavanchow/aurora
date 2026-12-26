@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+Research candidate. No tag or release has been published for this candidate.
+
+- Four pinned EL1 queues, per-core timers and address-space state, active
+  stop acknowledgements and late-start admission closure. A missing CPU
+  cannot hold a wipe hostage. The first wipe retires the secondary workers.
+- A one-use health broker, private synthetic provisioning, sandboxed
+  deterministic planner, independent full-RAM scans and withheld completion
+  for incomplete evidence.
+- The 42-session comparison found **no monitored cleanup advantage** over
+  the disposable Linux guest. Both passed 18/18 full T2 scans and withheld
+  3/3 short controls. Timing and memory are specific to the measured builds.
+- The five-operation agent room uses opaque single-use grants, bounded
+  Kindling, sealed credentials and fixed disclosure labels. The external
+  agent can attempt prohibited actions from a note. Only the guest can
+  authorize them.
+- Added sponsor information and support links. Historical results and
+  hardware limits remain part of the research record.
+- Host tests cover scheduling, liveness, capability consumption and disclosure.
+  Experimental QEMU checks are tracked separately from the boot suite.
+
 ## [0.4.5] - 2026-12-25
 
 Hardening checkpoint with first-stage SMP, virtio-console control, POST support,
