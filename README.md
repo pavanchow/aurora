@@ -197,6 +197,8 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 Two layers, both run in CI. The v0.4.5 release records are **282 host tests passed, 0 failed** and **190 boot-gate `ok` lines** (188 deterministic plus two optional live-network checks), 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
+Verification totals: 282 host tests = 35 sim-library + 7 sim gates + 214 logic + 5 Kindling differential + 18 network protocol + 3 X.509 mutation. Boot gate: 190 ok = 188 deterministic + 2 optional, with 0 MISS and 0 BAD (2026-12-25). Repro: 5 files in 2 clean worktrees, Rust 1.101.0. Kernel: 29,601 lines across 66 Rust files; largest: net 2717, TLS 1559, X.509 1299, protocol 997, certificate chain 892, Kindling VM 889, wipe 699, SHA-2 666, session 644, bigint 626, Ed25519 602. SMP: 4 CPUs, 3 secondaries, 2 SGI checks, scheduler 1-core. From v0.4.4 to v0.4.5: 256 to 282 host tests (+26), 158 to 190 gates (+32). Roadmap 29.1–29.19: 6 closed, 3 partial, 10 open of 19.
+
 The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe. A physical Raspberry Pi 4B also booted the experimental raspi4 headless selftest, used its RNG200 and brought up the three secondary cores on 2026-12-25; see [docs/BOARD-PORT.md](docs/BOARD-PORT.md) for the transcripts and the limits.
 
 ```sh

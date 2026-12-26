@@ -61,7 +61,8 @@ Pull-request builds smoke their local candidate image because nothing is pushed.
   `kernel/` at version 0.4.5 with Rust 1.100.1: `cargo build --release --locked
   --offline --target aarch64-unknown-none-softfloat`. This is the **default
   feature set**; the `test-anchors` feature is not enabled, so the public test
-  PKI is not trusted.
+  PKI is not trusted. The v0.4.5 source has 66 Rust files, 29,601 lines and 282
+  host tests.
 - `/usr/local/bin/aurora`, the entrypoint. It runs QEMU with the machine, CPU,
   memory (512 MiB, 1 vCPU), virtio-net options and PSCI shutdown from
   `scripts/demo.sh`, with `-kernel` pointing at the bundled ELF. Extra

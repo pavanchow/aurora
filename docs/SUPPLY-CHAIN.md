@@ -29,7 +29,8 @@ kernel crate is excluded from the root workspace. When a lockfile is present,
 the metadata call is locked.
 
 For v0.4.5 this resolves 3 Cargo packages (aurora, aurora-kernel and
-aurora-logic, all 0.4.5) and produces 6 top-level components: the 3 packages
+aurora-logic, all 0.4.5). v0.4.5 ships 5 assets and its snapshot has 282 host
+tests and 190 gates and produces 6 top-level components: the 3 packages
 plus 3 file components. The document is CycloneDX 1.5. The generator was
 tested locally with Python 3.15.0 and cargo 1.100.1.
 
