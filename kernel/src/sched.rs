@@ -23,6 +23,7 @@ const STACK_SIZE: usize = 64 * 1024;
 #[allow(dead_code)]
 struct Stack([u8; STACK_SIZE]);
 
+#[export_name = "TASK_STACKS"]
 static mut STACKS: [Stack; TOTAL] = [const { Stack([0; STACK_SIZE]) }; TOTAL];
 
 #[derive(Clone, Copy)]
@@ -346,10 +347,13 @@ pub fn reset_after_wipe() {
         let mut s = local().lock();
         assert_eq!(cpu_id(), 0);
         for other in &SCHED[1..] {
-            // The permanent stop barrier excludes all other owners.
+            // Peers cannot wake until session start publishes the new idle queues.
             let parked = unsafe { other.force_access() };
             parked.rq = RunQueue::new();
             parked.tcb = [EMPTY_TCB; MAX_TASKS];
+            let idle = parked.rq.add().expect("peer idle");
+            parked.rq.set_running(idle);
+            parked.tcb[idle].caps = u32::MAX;
         }
         assert_eq!(s.rq.current(), 0, "normal wipe must run on the boot task");
         s.rq = RunQueue::new();

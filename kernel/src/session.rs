@@ -151,6 +151,7 @@ pub fn start() -> u64 {
         );
     }
 
+    crate::smp::resume_session();
     let mut key = entropy::session_key();
     {
         // Drop any prior vault (releasing its &'static mut to the region) BEFORE
@@ -239,7 +240,7 @@ pub fn copy_authorized_secret(
     g.as_ref()?.get(key, out).map(|n| (n, limit))
 }
 
-fn has_cap(cap: u32) -> bool {
+pub(crate) fn has_cap(cap: u32) -> bool {
     let s = SESSION.lock();
     s.active && (s.caps & cap != 0)
 }
