@@ -38,6 +38,7 @@ records disagreements and corrections.
 | Evidence review | Room rows accepted failure fields beside successful results | Medium | Exact success schema, negative tests and original six rows revalidated |
 | Evidence review | Health report accepted duplicate JSON keys and mixed timing formats | Medium | Reject duplicate keys and mixed formats. Legacy loading accepts only bytes identical to the historical pilot |
 | Evidence review | Pi checker accepted prefixes such as wrong masks and truncated wipe | Medium | Exact fixed lines, full variable-line regexes. Both physical raw windows revalidated and altered lines rejected |
+| Evidence review | Rejected collector rows could still be read as a completed report | Medium | Collectors now retain .partial files until source, artifact and trial checks succeed. Explicit partial-report rejection tested |
 | Boundary review | Budget failures and stale probes undercounted charges/denials | Medium | Isolation gate asserts charged counts 8/13/13 and denials 6/7/7. Reviewer reran all eight rooms |
 | Evidence review | Development comparison crossed commits or had tracked edits | Evidence limitation | Preserved attempts as development logs. Both collectors now reject modified sources and changed HEAD before/after collection. One reused checkout was rejected. Final collection runs in a separate untouched checkout |
 | Boundary review | Linux QEMU default display module aborted the SMP test | Portability failure | Explicit nodefaults, display none and serial stdio. Linux full rerun includes 1/2/4 CPU and both forced-stop results |
@@ -49,6 +50,15 @@ The lead also corrected a host-dependent Cargo identifier after the first
 cross-host package attempt failed. The release wrapper preserves symbols and
 normalizes only the standalone binary metadata. The policy tests reject
 unsupported argument shapes. Two hosts now match all five artifacts.
+
+At 82bab78 the evidence reviewer exercised both collectors with real file
+I/O and mocked guests. Two successful runs published only final row paths.
+Six failures covering source changes, trial exceptions and altered artifacts
+kept only partial files. Both standalone validators rejected each partial
+file. The reviewer reran six room tests, ten comparison tests and link checks.
+The boundary reviewer independently counted the final 191 unique labels,
+verified strict certificate chains and both forced-stop paths. All reported
+review findings have corrections verified by the reviewer who raised them.
 
 ## Scope and remaining dependencies
 
@@ -73,6 +83,18 @@ unsupported argument shapes. Two hosts now match all five artifacts.
   engineering/review dependencies, rather than completed features or hardware
   blockers. No superiority over Linux or claim of unique wiping is made.
 
+## Final review disposition
+
+Both fresh reviewers verified their corrections. No reported finding remains
+unresolved. The hardware and general-concurrency work above remains partial
+and is not counted as a resolved feature request.
+
+The lead chose sequential fresh VMs for independent rooms, two finite typed
+predicates and a restricted pinned EL0 cohort. These choices bound authority
+and test scope, and leave wider OS concurrency for further engineering.
+A source-change rejection from a reused development checkout was retained
+as a failed attempt. It contributes no accepted comparison result.
+
 ## Evidence locations
 
 [Current boot log](boot-test.log), [packaged board log](raspi4-v0.5.0-packaged.log),
@@ -82,3 +104,98 @@ unsupported argument shapes. Two hosts now match all five artifacts.
 [reproduction command](EXPERIMENTS.md), [release reconstruction](REPRODUCIBILITY.md).
 Raw local logs and aborted development collections are kept outside the committed
 evidence. The historical 42 rows were never rewritten.
+
+## Verification commands and raw result excerpts
+
+Run from the repository root. Build logs below are path-sanitized. The final
+Rust suite has 306 passing tests, with 233 pure logic and 23 network protocol
+tests. Experimental checks remain separate from the boot suite.
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test --workspace
+cargo clippy --workspace -- -D warnings
+for f in default test-anchors raspi4 raspi4-bootlog,raspi4-selftest raspi4-hw-selftest health-experiment room-experiment smp-stop-test; do
+  (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features "$f" -- -D warnings)
+done
+./scripts/boot-test.sh
+RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh
+./scripts/boot-test-raspi4.sh
+python3 scripts/check-experiments.py
+python3 scripts/check-experiments.py --paired
+python3 scripts/physical-memory-test.py
+python3 scripts/test-release-workflow.py
+python3 scripts/test-platform-evidence.py
+python3 scripts/test-gen-public-roots.py
+python3 scripts/live-results.py --test
+python3 scripts/check-links.py
+python3 examples/ai-agent/test_aurora_agent.py
+./scripts/check-reproducible-release.sh
+actionlint .github/workflows/{release,container,cross-host,ci,experiments}.yml
+```
+
+The experiment runner invokes one-shot boundary, native sandbox, comparison
+regressions, room diagnostic and workload tests, plus the original pilot
+report and six recorded room rows. Its full mode compiles both experimental
+features, executes the six health cases and short control, six disclosure
+trials, eight-room batch, 1/2/4-CPU test and two forced stops.
+
+Raw Rust result lines from the final run follow.
+
+```text
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 233 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+```
+
+Host clippy and all eight listed kernel configurations completed with exit 0.
+Both Pi QEMU modes ended with `RASPI4 SMOKE TEST PASSED`.
+The full boot run printed 191 distinct `ok` lines, no MISS or BAD lines,
+four unconfirmed live notes and `BOOT TEST PASSED`.
+
+```text
+[physmem] pre-wipe occurrences: 3
+[physmem] post-wipe occurrences: 0
+[physmem] PASS: no plaintext canary in the full declared QEMU RAM after the wipe
+P live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero
+F live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero
+release metadata: two host identities normalized, three unsupported forms rejected
+release dispatch: matching tag accepted, 5 invalid references rejected
+release downloads: exact copy accepted, 9 invalid asset sets rejected
+release workflow policy: native smoke and cross-host comparison configured
+release workflow policy: all cases passed
+trust-anchor generator policy: all cases passed
+live reporting: 4 local follow-ups excluded, 4 in-command markers recognized
+```
+
+The six platform-evidence tests passed. The agent-library suite passed 20.
+Actionlint and the documentation link checker returned 0.
+
+The independent clean reproduction at 9cd7e5a passed 15 checks. Its
+independent two-worktree packaging result and the two-host result matched.
+
+```text
+fingerprint=5bd23b549508071f0dbf4ee11a890dc31524738b09b3454520226f64cdc1e13c
+```
+
+The later local two-worktree check at 28fbdb3 returned the following.
+Commit time changes the archive and SBOM. This fingerprint is specific
+to that commit.
+
+```text
+fingerprint=baf0d92ee47e6d8405809fe4c669faec7bc40d512349f7108ba9c88361bd7c6a
+reproducible: all 5 files match at 1798273813
+```
+
+Both packaging revisions produced the exact physical Pi image documented
+in the board log. The candidate is prepared for review, and has unresolved
+engineering and hardware dependencies listed above. It is not a completed
+implementation of all nineteen roadmap items.
+
+The final quick runner ran 26 Python tests with two Linux-only skips and zero failures on
+macOS. This includes 5 boundary, 3 sandbox, 10 comparison, 2 room diagnostic
+and 6 workload tests. The earlier independent clean default run used
+9cd7e5a, before the final partial-file correction. The finalization tests
+above cover the later change separately.
