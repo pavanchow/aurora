@@ -66,7 +66,7 @@ def cancel_team():
     for i in range(4):
         to = (i + 1) % 4
         code = (fixture["MOVE"], fixture["SVC"], 0xf100001f | (to << 10), 0x54000040, 0,
-                fixture["BASE"], fixture["peer"](to), 0xd2800001 | ((0x5a11 + i) << 5),
+                fixture["BASE"], 0xF104009F, 0x54000040, 0, fixture["peer"](to), 0xd2800001 | ((0x5a11 + i) << 5),
                 fixture["SEND"], fixture["SVC"], 0x14000000)
         tasks.append((code, sentinels[i], 1 << to, 1 << ((i - 1) % 4)))
     command = fixture["signed"](tasks).encode()

@@ -143,7 +143,7 @@ services. Session creation, the shell, devices and vault remain on CPU 0.
 The ordinary cohort restricts user calls on **every** CPU to yield, exit
 and grant-checked time. [Signed teams](SMP-WORK.md#signed-teams) have a
 separate subset. They can yield, exit, request one checkpoint migration
-and exchange one word per directed channel. Ordinary mailbox calls stay
+and exchange one word at a time per directed channel. Ordinary mailbox calls stay
 disabled. A signature binds both ends of every allowed edge. All source
 tasks retire before their continuations enter fresh roots on other CPUs.
 Time requires both a per-task grant and a session grant, checked through

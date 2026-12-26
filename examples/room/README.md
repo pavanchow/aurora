@@ -122,14 +122,16 @@ host can inspect everything. The deterministic caller begins after the
 macOS sandbox or Linux seccomp filter, file-open and socket creation or bind checks.
 The launcher uses isolated Python, an empty environment, closed extra
 descriptors, two pipes and discarded stderr. Replacing the trusted launcher
-is outside scope. There is no real model or guest shell in this experiment.
+is outside scope. The default trace uses a scripted caller. A separate
+[learned actor](LEARNED.md) uses the same boundary. Neither can reach
+a guest shell.
 
 The supervisor generates all grants and sends a private 186-byte AR03 or AR04
 record through the one-shot virtconsole channel. Its fields are magic,
 INSPECT flag, reserved zero, big-endian port, 32-byte synthetic credential,
 24-byte independent canary, six binary handles in catalog order, two
 version bytes, the 14-byte note, then one label byte each for left,
-right, note, credential, equality and health in that order. The record ends with a call count and step count (one byte each)
+right, note, credential, comparison and health in that order. The record ends with a call count and step count (one byte each)
 and a big-endian 16-bit VM allocation ceiling. Earlier setup formats are rejected. The agent command grammar is
 unchanged. The guest resets the device and clears setup
 scratch. The host closes the channel at SEALED. The agent has no file,
