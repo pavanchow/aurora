@@ -1,16 +1,11 @@
-//! First-stage SMP support.
-//!
-//! Boot CPU brings up the other three Cortex-A72 cores.  QEMU `virt` uses
-//! PSCI over HVC; the Raspberry Pi 4 firmware device tree uses spin-table
-//! release addresses.  Secondary cores have their own boot stacks, enable the
-//! shared kernel page tables, configure their banked GIC CPU interface, and
-//! wait for SGIs.  They do not participate in the task scheduler yet.
-
+//! Pinned kernel tasks on PSCI or Pi spin-table CPUs until the first wipe.
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{exceptions, gic, mmu, println};
 
-extern "C" { fn smp_secondary_entry(); }
+extern "C" {
+    fn smp_secondary_entry();
+}
 
 pub const MAX_CPUS: usize = 4;
 pub const SGI_IPI_TEST: u32 = 0;
@@ -24,22 +19,48 @@ const STACK_SIZE: usize = 64 * 1024;
 pub struct CoreStack([u8; STACK_SIZE]);
 
 #[no_mangle]
-pub static mut SMP_STACKS: [CoreStack; MAX_CPUS] =
-    [const { CoreStack([0; STACK_SIZE]) }; MAX_CPUS];
+pub static mut SMP_STACKS: [CoreStack; MAX_CPUS] = [const { CoreStack([0; STACK_SIZE]) }; MAX_CPUS];
 
 static ONLINE_MASK: AtomicU32 = AtomicU32::new(1);
 static IPI_ACK_MASK: AtomicU32 = AtomicU32::new(0);
 static TLB_ACK_MASK: AtomicU32 = AtomicU32::new(0);
-static STOP_MASK: AtomicU32 = AtomicU32::new(0);
+static RELEASED: AtomicU32 = AtomicU32::new(1);
+#[no_mangle]
 static SHUTDOWN_MASK: AtomicU32 = AtomicU32::new(0);
 
 core::arch::global_asm!(
     r#"
 .section .text
+// Secondary faults cannot borrow the BSP exception or panic stack.
+.global secondary_fatal
+secondary_fatal:
+    msr     daifset, #0xf
+    ldr     x0, ={sgir}
+    mov     w1, #0x10000
+    add     w1, w1, #3
+    str     w1, [x0]
+.global secondary_park
+secondary_park:
+    msr     daifset, #0xf
+    dsb     sy
+    mrs     x0, mpidr_el1
+    and     x0, x0, #0xff
+    mov     w1, #1
+    lsl     w1, w1, w0
+    ldr     x0, =SHUTDOWN_MASK
+2:
+    ldxr    w2, [x0]
+    orr     w2, w2, w1
+    stlxr   w3, w2, [x0]
+    cbnz    w3, 2b
+3:
+    wfe
+    b       3b
 .global smp_secondary_entry
 smp_secondary_entry:
     // Read our affinity and choose a private 64 KiB boot stack.  The BSS was
     // already zeroed by the boot CPU before PSCI CPU_ON was issued.
+    msr     daifset, #0xf
     mrs     x0, mpidr_el1
     and     x1, x0, #0xff
     cmp     x1, #4
@@ -106,7 +127,7 @@ smp_secondary_entry:
 .Lsec_park:
     wfe
     b       .Lsec_park
-"#
+"#, sgir = const gic::SGIR_ADDRESS
 );
 
 #[inline]
@@ -129,6 +150,7 @@ pub fn stack_region() -> (usize, usize) {
     (base, base + core::mem::size_of::<[CoreStack; MAX_CPUS]>())
 }
 
+#[cfg(not(feature = "raspi4"))]
 fn psci_cpu_on(target: u64, entry: u64, context: u64) -> i64 {
     let ret: u64;
     unsafe {
@@ -178,8 +200,12 @@ fn release_address(cpu: usize) -> Option<usize> {
 #[cfg(feature = "raspi4")]
 fn start_spin_table() -> u32 {
     let entry = smp_secondary_entry as *const () as u64;
+
     for cpu in 1..MAX_CPUS {
-        let Some(addr) = release_address(cpu) else { continue };
+        let Some(addr) = release_address(cpu) else {
+            continue;
+        };
+        RELEASED.fetch_or(1 << cpu, Ordering::Release);
         unsafe { core::ptr::write_volatile(addr as *mut u64, entry) };
         // The boot CPU has caches on; the firmware spin loop watches memory.
         // Clean the line to the point of coherency before the DSB/SEV.
@@ -195,7 +221,11 @@ fn start_spin_table() -> u32 {
         core::hint::spin_loop();
     }
     let started = ONLINE_MASK.load(Ordering::Acquire).count_ones();
-    if started >= MAX_CPUS as u32 { (1 << MAX_CPUS) - 1 } else { 1 }
+    if started >= MAX_CPUS as u32 {
+        (1 << MAX_CPUS) - 1
+    } else {
+        1
+    }
 }
 
 pub fn start_and_test() -> bool {
@@ -206,6 +236,7 @@ pub fn start_and_test() -> bool {
     if boot != 0 {
         return false;
     }
+    gic::enable(3);
     #[cfg(feature = "raspi4")]
     {
         // The boot CPU has already enabled MMU and ran init.  Publish entry
@@ -221,25 +252,27 @@ pub fn start_and_test() -> bool {
         let entry = smp_secondary_entry as *const () as u64;
         let mut started = 1u32;
         for cpu in 1..MAX_CPUS {
-            let rc = psci_cpu_on(cpu as u64, entry, 0);
-            if rc == 0 {
-                started |= 1 << cpu;
-            }
+            exceptions::without_irqs(|| {
+                if psci_cpu_on(cpu as u64, entry, 0) == 0 {
+                    started |= 1 << cpu;
+                    RELEASED.store(started, Ordering::Release);
+                }
+            });
         }
         if started == 1 {
             return false; // single-vCPU QEMU; no secondary exists
         }
         if !wait_mask(&ONLINE_MASK, started) {
-            println!("[smp] timeout waiting for secondary cores (online mask {:#x})", online_mask());
+            println!(
+                "[smp] timeout waiting for secondary cores (online mask {:#x})",
+                online_mask()
+            );
             return false;
         }
     }
 
     let mask = ONLINE_MASK.load(Ordering::Acquire);
     println!("[smp] {} CPUs online (mask {:#x})", mask.count_ones(), mask);
-    if mask.count_ones() != MAX_CPUS as u32 {
-        return false;
-    }
 
     // 1. All secondary cores must receive and acknowledge an SGI.
     IPI_ACK_MASK.store(0, Ordering::Release);
@@ -250,28 +283,38 @@ pub fn start_and_test() -> bool {
     }
     println!("[smp] IPI acknowledged by all secondary cores");
 
-    // 2. Ask every secondary core to invalidate its TLB, as a shootdown would.
+    mmu::invalidate_local_tlb();
     TLB_ACK_MASK.store(0, Ordering::Release);
     gic::send_sgi(SGI_TLB_SHOOTDOWN, mask & !1);
     if !wait_mask(&TLB_ACK_MASK, mask & !1) {
-        println!("[smp] timeout waiting for TLB shootdown acknowledgements");
         return false;
     }
     println!("[smp] TLB shootdown acknowledged by all secondary cores");
-
-    // 3. Stop/quiet the secondary cores before returning to the single-core
-    // scheduler demo.  They will not be used by the task scheduler in this
-    // first-stage implementation.
-    STOP_MASK.store(0, Ordering::Release);
-    gic::send_sgi(SGI_STOP, mask & !1);
-    if !wait_mask(&STOP_MASK, mask & !1) {
-        println!("[smp] timeout stopping secondary cores");
-        return false;
-    }
-    println!("[smp] secondary cores parked");
+    probe::run(mask);
     true
 }
 
+mod probe;
+
+pub fn parked_mask() -> u32 {
+    SHUTDOWN_MASK.load(Ordering::Acquire)
+}
+
+pub fn stop_others() {
+    let peers = RELEASED.load(Ordering::Acquire) & !1;
+    if peers == 0 || SHUTDOWN_MASK.load(Ordering::Acquire) & peers == peers {
+        return;
+    }
+    // A CPU may still be configuring its banked interrupt interface.
+    while (online_mask() | parked_mask()) & peers != peers {
+        core::hint::spin_loop();
+    }
+    gic::send_sgi(SGI_STOP, peers);
+    // No timeout may authorize scrubbing an unacknowledged CPU's stack.
+    while SHUTDOWN_MASK.load(Ordering::Acquire) & peers != peers {
+        core::hint::spin_loop();
+    }
+}
 
 pub fn on_sgi(intid: u32) -> bool {
     match intid {
@@ -284,52 +327,27 @@ pub fn on_sgi(intid: u32) -> bool {
             TLB_ACK_MASK.fetch_or(1 << cpu_id(), Ordering::Release);
             false
         }
-        SGI_STOP => {
-            STOP_MASK.fetch_or(1 << cpu_id(), Ordering::Release);
-            true
-        }
+        SGI_STOP => cpu_id() != 0,
+        3 if cpu_id() == 0 => panic!("secondary fault"),
         _ => false,
     }
 }
 
 /// Called in the SGI handler after the GIC EOI for a stop SGI.  Never returns.
 pub fn halt_forever() -> ! {
-    SHUTDOWN_MASK.fetch_or(1 << cpu_id(), Ordering::Release);
-    unsafe { core::arch::asm!("msr daifset, #2", options(nostack)) };
-    loop {
-        unsafe { core::arch::asm!("wfe", options(nostack)) };
-    }
+    unsafe { core::arch::asm!("b secondary_park", options(noreturn, nostack)) }
 }
 
-/// Called from the secondary entry after the shared page tables are enabled.
-/// It must not take any lock shared with early boot until this core is fully
-/// configured; it only touches its own GIC CPU interface and dedicated stack.
 #[no_mangle]
 pub extern "C" fn smp_secondary_main(cpu: usize) -> ! {
-    if cpu == 0 || cpu >= MAX_CPUS {
-        halt_forever();
-    }
     mmu::enable_secondary();
     gic::init_cpu();
-    gic::enable(SGI_IPI_TEST);
-    gic::enable(SGI_TLB_SHOOTDOWN);
-    gic::enable(SGI_STOP);
-    exceptions::enable_irqs();
-    println!("[smp] cpu {} online", cpu);
-    ONLINE_MASK.fetch_or(1 << cpu, Ordering::Release);
-    loop {
-        unsafe { core::arch::asm!("wfi", options(nostack)) };
+    for sgi in [SGI_IPI_TEST, SGI_TLB_SHOOTDOWN, SGI_STOP] {
+        gic::enable(sgi);
     }
-}
-
-/// Wipe hook.  The secondary stacks live outside the scheduler/stack regions,
-/// so the normal and forced wipe paths scrub them explicitly.  The cores are
-/// parked after the bring-up self-test and are not running schedulable tasks.
-pub fn on_wipe() {
-    let (start, end) = stack_region();
-    crate::zeroize::bytes(unsafe { core::slice::from_raw_parts_mut(start as *mut u8, end - start) });
-    SHUTDOWN_MASK.store(0, Ordering::Release);
-    STOP_MASK.store(0, Ordering::Release);
-    IPI_ACK_MASK.store(0, Ordering::Release);
-    TLB_ACK_MASK.store(0, Ordering::Release);
+    crate::sched::init_boot_task();
+    crate::timer::init();
+    ONLINE_MASK.fetch_or(1 << cpu, Ordering::Release);
+    exceptions::enable_irqs();
+    probe::idle()
 }

@@ -41,7 +41,7 @@ pub fn init() {
 pub fn on_tick() {
     let interval = INTERVAL.load(Ordering::Relaxed);
     write_tval(interval);
-    TICKS.fetch_add(1, Ordering::Relaxed);
+    if crate::smp::cpu_id() == 0 { TICKS.fetch_add(1, Ordering::Relaxed); }
 }
 
 pub fn ticks() -> u64 {

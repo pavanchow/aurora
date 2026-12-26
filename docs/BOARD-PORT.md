@@ -105,15 +105,30 @@ stack/banked GIC CPU interface, and proves SGI IPI plus TLB shootdown
 acknowledgement. It is hardware-tested on the Pi 4B via tryboot: all three
 secondaries came online, the IPI/TLB acknowledgements passed, they parked, and
 the selftest continued to exit code 0. Transcript:
-[raspi4-smp-2026-12-25.log](raspi4-smp-2026-12-25.log). The scheduler and
-address spaces are still BSP-only, so this is not full SMP.
+[raspi4-smp-2026-12-25.log](raspi4-smp-2026-12-25.log). That image ran all tasks on CPU 0.
+
+**SMP second stage.** A Pi 4B hardware selftest retry produced these
+[reserved-window excerpts](raspi4-smp-stage2.log). The image SHA-256 was
+`cbba4f191f776a49e3778210f7602c82f6a765c82d171de9e91db6e6a93c3c85`.
+The 1 MiB window SHA-256 was
+`1352d32028c66c0a6c23e0052ad0d69c3cdd4ca33782f57d1d8d01bce3daee91`.
+Four pinned kernel workers entered, were preempted, resumed and drained
+(mask `0xf` throughout). The first wipe reported stop mask `0xe`. CPU 0
+continued through the deliberate EL0 faults, session tests and exit 0.
+The final line is the shutdown wipe. Linux came back with a new boot ID.
+
+The first attempt yielded no recognizable log. Its delay is unexplained.
+The retry log contains the amnesia test's forced heap scan and no kernel
+panic or fatal EL1 exception. The image calls the early PM watchdog routine,
+but the log does not identify the reset source. Fatal-path parking, wipe and
+watchdog recovery on physical hardware remain unverified.
 
 **Silicon rerun (2026-12-25).** The current `raspi4-hw-selftest` build passed
 on the same Pi 4B: `RNG200` was selected, startup amnesia/cache-pressure and
 EL0 isolation gates passed, the smoke session wiped and exited with
 `[shutdown] powering off (exit code 0)`. The transcript is
 [raspi4-2026-12-25-selftest.log](raspi4-2026-12-25-selftest.log). RTC/network,
-SMP, an immediate physical oracle and a physical power-cut test remain open.
+general SMP, an immediate physical oracle and a physical power-cut test remain open.
 
 **Current silicon result (2026-12-24).** A real Raspberry Pi 4 Model B Rev 1.5
 (8 GB, 4x Cortex-A72, Linux 6.18.50) booted the Aurora v0.4.4

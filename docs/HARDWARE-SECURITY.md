@@ -112,7 +112,7 @@ machine. The experimental **raspi4** target now has both a QEMU raspi4b path and
 first physical Raspberry Pi 4B boot (headless selftest with RNG200) recorded in
 [BOARD-PORT.md](BOARD-PORT.md). Its cache-pressure probe passed on that board:
 3 MiB of cache thrash, wipe, cleanless cache discard, sentinel 551 -> 0. It has
-no RTC or network model, no SMP, SMMU or secure boot. A post-reset Linux scan
+no RTC or network model, no general SMP, SMMU or secure boot. A post-reset Linux scan
 over all 8,442,081,280 bytes of System RAM found no sentinel (positive control
 found matches); this is not an immediate post-wipe oracle, and physical
 power-cut testing remains open.
@@ -131,23 +131,36 @@ injection, not physical silicon fault injection.
 
 ## SMP
 
-The current kernel parks secondary cores and is single-core by construction. SMP
-is a separate project because every global invariant changes:
+CPU 0 starts up to three peers through PSCI on virt or the firmware spin
+table in the Pi hardware selftest. Each owns its banked GIC interface, timer
+PPI, idle context, run queue, TCBs and stack slots. The timer reloads locally.
+Only CPU 0 advances uptime. The secondary syscall surface is yield, time and
+exit. Only trusted kernel code runs there. Session services, device drivers,
+EL0 address-space mutation and EL0 scheduling stay on CPU 0.
 
-- one boot core brings up secondaries through PSCI; each has its own stack and
-  exception vectors;
-- locks become IRQ-safe per-CPU locks, with a documented ordering; scheduler and
-  allocator state cannot be protected by the current global spinlock alone;
-- TLB maintenance is broadcast with TLBI/DSB and IPIs;
-- a remote core may still execute EL0 while another core wipes: stop all CPUs,
-  enter a barrier, switch each TTBR0 to the kernel root, then scrub;
-- any hardware RNG and crypto scratch need per-CPU state;
-- timer and APIC/GIC affinity need explicit placement;
-- DMA/IOMMU revocation must be visible on every CPU before freeing pages.
+TTBR0 and the active-space index are local. Secondary roots always point to
+the immutable kernel map. A user switch on CPU 0 invalidates its local TLB
+before any old frames are freed. The startup shootdown invalidates locally
+and sends SGI 1 to each peer, which completes `dsb ish; tlbi vmalle1; dsb ish;
+isb` before acknowledging. No shared mapping changes after release. The
+test covers delivery and invalidation, not eviction of a deliberately stale
+translation or concurrent page-table mutation.
 
-A useful first milestone is a two-core boot that proves per-CPU stacks, scheduler
-exclusion and TLB shootdown with the existing tests, then port the wipe barrier.
-Until then Aurora's honest statement is single-core only.
+Normal and forced wipes run on CPU 0 with IRQs masked. SGI 2 stops every
+released peer. After EOI, the peer masks exceptions, drains outstanding
+accesses and publishes its bit with a release-exclusive store in assembly.
+Only a stackless WFE loop follows, even after wakeup. CPU 0 waits with
+acquire loads before zeroing stacks or shared state. The acknowledgement
+survives later wipes. Only reset can bring peers back. No lock held by
+a peer is needed. A missing CPU or permanently masked IRQ can stall the
+wipe indefinitely. There is no timeout that permits an unsafe scrub.
+
+A secondary panic or fatal vector signals CPU 0 with SGI 3 and takes
+the same permanent park path without borrowing a shared exception stack.
+CPU 0 owns the panic stack and forced scrub. This requires a working GIC
+and a responsive boot CPU. The barrier does not erase peer registers.
+Concurrent EL0, DMA revocation, shared allocators and device access from
+secondary tasks, migration and restart require further work.
 
 ## Post-quantum transport
 
@@ -179,10 +192,10 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 | SMMU/IOMMU DMA confinement | not implemented; QEMU proof cannot show it |
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
 | Remote attestation | not implemented; needs hardware root of trust |
-| Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network/SMP, no secure boot/SMMU/attestation |
+| Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network, no secure boot/SMMU/attestation |
 | Physical full-RAM residue | post-reset Linux scan over 8,442,081,280 bytes found 0 sentinel matches; positive control found 3. Immediate post-wipe oracle and power-cut test remain open |
 | Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |
-| SMP | not implemented; secondary cores parked |
+| SMP | Pinned EL1 tasks until first wipe, CPU 0 only afterward |
 | Post-quantum hybrid key exchange | not implemented |
 
 To change a row from "not implemented" to "verified", the corresponding hardware

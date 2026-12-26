@@ -11,17 +11,19 @@ use core::ptr;
 
 use crate::aspace;
 use crate::exceptions::{TrapFrame, TRAP_FRAME_BYTES};
-use crate::runqueue::{RunQueue, State, MAX_TASKS};
+use crate::runqueue::{local_slot, task_id, RunQueue, State, MAX_TASKS};
+use crate::smp::{cpu_id, MAX_CPUS};
 use crate::sync::SpinLock;
 use crate::zeroize;
 
+const TOTAL: usize = MAX_TASKS * MAX_CPUS;
 const STACK_SIZE: usize = 64 * 1024;
 
 #[repr(align(16))]
 #[allow(dead_code)]
 struct Stack([u8; STACK_SIZE]);
 
-static mut STACKS: [Stack; MAX_TASKS] = [const { Stack([0; STACK_SIZE]) }; MAX_TASKS];
+static mut STACKS: [Stack; TOTAL] = [const { Stack([0; STACK_SIZE]) }; TOTAL];
 
 #[derive(Clone, Copy)]
 struct Tcb {
@@ -45,14 +47,19 @@ const EL0_BASE_CAPS: u32 = (1 << 2) | (1 << 3);
 struct Scheduler {
     rq: RunQueue,
     tcb: [Tcb; MAX_TASKS],
-    started: bool,
 }
 
-static SCHED: SpinLock<Scheduler> = SpinLock::new(Scheduler {
-    rq: RunQueue::new(),
-    tcb: [EMPTY_TCB; MAX_TASKS],
-    started: false,
-});
+// Only the owner can allocate or reclaim, even between unlock and eret.
+static SCHED: [SpinLock<Scheduler>; MAX_CPUS] = [const {
+    SpinLock::new(Scheduler {
+        rq: RunQueue::new(),
+        tcb: [EMPTY_TCB; MAX_TASKS],
+    })
+}; MAX_CPUS];
+
+fn local() -> &'static SpinLock<Scheduler> {
+    &SCHED[cpu_id()]
+}
 
 /// SPSR for a fresh kernel task: EL1h, all interrupts unmasked (so it can be
 /// preempted by the timer).
@@ -61,34 +68,33 @@ const TASK_SPSR: u64 = 0x0000_0005;
 /// Register the boot/idle context as task 0. Its stack pointer is filled in on
 /// the first context switch away from it.
 pub fn init_boot_task() {
-    let mut s = SCHED.lock();
+    let mut s = local().lock();
     let id = s.rq.add().expect("task 0");
     debug_assert_eq!(id, 0);
     s.rq.set_running(id);
     s.tcb[id].sp = 0;
     s.tcb[id].aspace = KERNEL_ASPACE;
     s.tcb[id].caps = u32::MAX;
-    s.started = true;
 }
 
 /// Create a new kernel task that begins executing `entry(arg)`.
 pub fn spawn(entry: extern "C" fn(usize) -> !, arg: usize) -> usize {
     crate::exceptions::without_irqs(|| {
-        let mut s = SCHED.lock();
+        let mut s = local().lock();
         let id = s.rq.add().expect("out of task slots");
         clear_task_stack(id);
-        let top = unsafe { (ptr::addr_of!(STACKS[id]) as usize) + STACK_SIZE };
+        let top = unsafe { (ptr::addr_of!(STACKS[task_id(cpu_id(), id)]) as usize) + STACK_SIZE };
         let sp = unsafe { build_initial_frame(top, entry as usize, arg as u64) };
         s.tcb[id].sp = sp;
         s.tcb[id].aspace = KERNEL_ASPACE;
         s.tcb[id].caps = u32::MAX;
-        id
+        task_id(cpu_id(), id)
     })
 }
 
 fn clear_task_stack(id: usize) {
     unsafe {
-        let base = ptr::addr_of_mut!(STACKS[id]) as *mut u8;
+        let base = ptr::addr_of_mut!(STACKS[task_id(cpu_id(), id)]) as *mut u8;
         zeroize::bytes(core::slice::from_raw_parts_mut(base, STACK_SIZE));
     }
 }
@@ -97,7 +103,7 @@ fn clear_task_stack(id: usize) {
 /// after a wipe scrub.
 pub fn task_stack_region() -> (usize, usize) {
     let base = ptr::addr_of!(STACKS) as usize;
-    (base, base + MAX_TASKS * STACK_SIZE)
+    (base, base + TOTAL * STACK_SIZE)
 }
 
 /// Scrub every per-task kernel stack that is not the currently executing stack.
@@ -108,7 +114,7 @@ pub fn scrub_task_stacks(sp: usize) -> usize {
     let mut bytes = 0usize;
     unsafe {
         let base = ptr::addr_of_mut!(STACKS) as *mut u8;
-        for id in 0..MAX_TASKS {
+        for id in 0..TOTAL {
             let start = base.add(id * STACK_SIZE) as usize;
             let end = start + STACK_SIZE;
             if sp > start && sp <= end {
@@ -158,14 +164,14 @@ pub fn spawn_user_with_caps(
     arg2: usize,
     caps: u32,
 ) -> Option<usize> {
-    if aspace_id >= aspace::MAX_ASPACES {
+    if cpu_id() != 0 || aspace_id >= aspace::MAX_ASPACES {
         return None;
     }
     crate::exceptions::without_irqs(|| {
-        let mut s = SCHED.lock();
+        let mut s = local().lock();
         let id = s.rq.add()?;
         clear_task_stack(id);
-        let top = unsafe { (ptr::addr_of!(STACKS[id]) as usize) + STACK_SIZE };
+        let top = unsafe { (ptr::addr_of!(STACKS[task_id(cpu_id(), id)]) as usize) + STACK_SIZE };
         let sp = unsafe { build_initial_frame(top, entry, arg0 as u64) };
         let f = sp as *mut TrapFrame;
         unsafe {
@@ -214,7 +220,7 @@ extern "C" fn task_return(_: usize) -> ! {
 /// yield syscall (cooperation).
 pub fn switch(current_sp: usize) -> usize {
     crate::sync::assert_no_spin_guard_held();
-    let mut s = SCHED.lock();
+    let mut s = local().lock();
     let cur = s.rq.current();
     s.tcb[cur].sp = current_sp;
     let next = s.rq.schedule();
@@ -231,7 +237,7 @@ pub fn on_tick(current_sp: usize) -> usize {
 /// and the id that exited (so the caller can special-case task 0).
 pub fn exit_current(current_sp: usize) -> (usize, usize) {
     crate::sync::assert_no_spin_guard_held();
-    let mut s = SCHED.lock();
+    let mut s = local().lock();
     let cur = s.rq.current();
     s.tcb[cur].sp = current_sp;
     s.rq.exit(cur);
@@ -245,10 +251,12 @@ pub fn exit_current(current_sp: usize) -> (usize, usize) {
         if cur != 0 {
             s.rq.reclaim(cur);
             s.tcb[cur] = EMPTY_TCB;
-            crate::session::clear_task_mailbox(cur);
+            if cpu_id() == 0 {
+                crate::session::clear_task_mailbox(cur);
+            }
         }
     }
-    (s.tcb[next].sp, cur)
+    (s.tcb[next].sp, task_id(cpu_id(), cur))
 }
 
 /// Install the next task's root only when the privilege/address-space domain
@@ -259,7 +267,7 @@ fn install_aspace(from: usize, to: usize) {
         return;
     }
     if to < aspace::MAX_ASPACES {
-        aspace::activate(to);
+        assert!(aspace::activate(to));
     } else {
         aspace::deactivate();
     }
@@ -267,70 +275,58 @@ fn install_aspace(from: usize, to: usize) {
 
 pub fn current_caps() -> u32 {
     crate::exceptions::without_irqs(|| {
-        let s = SCHED.lock();
+        let s = local().lock();
         s.tcb[s.rq.current()].caps
     })
 }
 
 pub fn current_id() -> usize {
-    crate::exceptions::without_irqs(|| SCHED.lock().rq.current())
+    crate::exceptions::without_irqs(|| task_id(cpu_id(), local().lock().rq.current()))
 }
 
 pub fn current_aspace() -> usize {
     crate::exceptions::without_irqs(|| {
-        let s = SCHED.lock();
+        let s = local().lock();
         s.tcb[s.rq.current()].aspace
     })
 }
 
+/// Counts and state queries describe the caller's queue. Foreign IDs are invisible.
 pub fn task_count() -> usize {
-    crate::exceptions::without_irqs(|| SCHED.lock().rq.task_count())
+    crate::exceptions::without_irqs(|| local().lock().rq.task_count())
 }
 
 pub fn runnable_count() -> usize {
-    crate::exceptions::without_irqs(|| SCHED.lock().rq.runnable_count())
+    crate::exceptions::without_irqs(|| local().lock().rq.runnable_count())
 }
 
 pub fn state_of(id: usize) -> State {
-    crate::exceptions::without_irqs(|| SCHED.lock().rq.state_of(id))
+    local_slot(cpu_id(), id).map_or(State::Unused, |slot| local().lock().rq.state_of(slot))
 }
 
 /// Terminate a non-current task and reclaim its slot, address space, and mailbox.
 /// Used as a watchdog kill for a runnable host bundle that never returns. Returns
 /// false for the caller's own slot or an already-dead task.
 pub fn kill_task(id: usize) -> bool {
+    let Some(id) = local_slot(cpu_id(), id) else {
+        return false;
+    };
     crate::exceptions::without_irqs(|| {
-        let mut s = SCHED.lock();
-        let cur = s.rq.current();
-        if id == cur || id >= MAX_TASKS || s.rq.state_of(id) == State::Unused {
-            return false;
-        }
-        if s.rq.state_of(id) == State::Exited {
-            // A task killed just before its normal exit path may still need
-            // reclaiming.
-            if s.rq.reclaim(id) {
-                let space = s.tcb[id].aspace;
-                s.tcb[id] = EMPTY_TCB;
-                if space < aspace::MAX_ASPACES {
-                    aspace::destroy(space);
-                }
-                clear_task_stack(id);
-                crate::session::clear_task_mailbox(id);
-                return true;
-            }
+        let mut s = local().lock();
+        if id == 0 || id == s.rq.current() || s.rq.state_of(id) == State::Unused {
             return false;
         }
         s.rq.exit(id);
-        if !s.rq.reclaim(id) {
-            return false;
-        }
+        assert!(s.rq.reclaim(id));
         let space = s.tcb[id].aspace;
         s.tcb[id] = EMPTY_TCB;
         if space < aspace::MAX_ASPACES {
             aspace::destroy(space);
         }
         clear_task_stack(id);
-        crate::session::clear_task_mailbox(id);
+        if cpu_id() == 0 {
+            crate::session::clear_task_mailbox(id);
+        }
         true
     })
 }
@@ -341,7 +337,14 @@ pub fn kill_task(id: usize) -> bool {
 /// TrapFrame or timed-out bundle cannot be resumed with older authority.
 pub fn reset_after_wipe() {
     crate::exceptions::without_irqs(|| {
-        let mut s = SCHED.lock();
+        let mut s = local().lock();
+        assert_eq!(cpu_id(), 0);
+        for other in &SCHED[1..] {
+            // The permanent stop barrier excludes all other owners.
+            let parked = unsafe { other.force_access() };
+            parked.rq = RunQueue::new();
+            parked.tcb = [EMPTY_TCB; MAX_TASKS];
+        }
         assert_eq!(s.rq.current(), 0, "normal wipe must run on the boot task");
         s.rq = RunQueue::new();
         s.tcb = [EMPTY_TCB; MAX_TASKS];
@@ -350,6 +353,5 @@ pub fn reset_after_wipe() {
         s.rq.set_running(id);
         s.tcb[id].aspace = KERNEL_ASPACE;
         s.tcb[id].caps = u32::MAX;
-        s.started = true;
     });
 }

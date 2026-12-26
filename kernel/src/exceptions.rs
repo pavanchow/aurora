@@ -143,6 +143,9 @@ el1h_sync:
     RESTORE_CTX
     eret
 0:
+    mrs     x0, mpidr_el1
+    tst     x0, #0xff
+    b.ne    secondary_fatal
     ldr     x0, =__estack_top
     mov     sp, x0
     mrs     x0, tpidr_el1
@@ -164,6 +167,9 @@ lower64_sync:
 // The fatal fault vectors never return and never context-switch, so they always
 // switch to the dedicated exception stack before saving the trap frame.
 el1t_sync:
+    mrs     x0, mpidr_el1
+    tst     x0, #0xff
+    b.ne    secondary_fatal
     ldr     x0, =__estack_top
     mov     sp, x0
     SAVE_CTX
@@ -181,6 +187,9 @@ el1t_irq:
     eret
 
 el1t_err:
+    mrs     x0, mpidr_el1
+    tst     x0, #0xff
+    b.ne    secondary_fatal
     ldr     x0, =__estack_top
     mov     sp, x0
     SAVE_CTX
@@ -190,6 +199,9 @@ el1t_err:
     b       .
 
 el1h_err:
+    mrs     x0, mpidr_el1
+    tst     x0, #0xff
+    b.ne    secondary_fatal
     ldr     x0, =__estack_top
     mov     sp, x0
     SAVE_CTX

@@ -55,7 +55,12 @@ static mut L2S: [Table; MAX_ASPACES] = [EMPTY_TABLE; MAX_ASPACES];
 static mut L3S: [Table; MAX_ASPACES] = [EMPTY_TABLE; MAX_ASPACES];
 
 static mut SPACES: [Space; MAX_ASPACES] = [EMPTY_SPACE; MAX_ASPACES];
-static ACTIVE: AtomicUsize = AtomicUsize::new(MAX_ASPACES);
+static ACTIVE: [AtomicUsize; crate::smp::MAX_CPUS] =
+    [const { AtomicUsize::new(MAX_ASPACES) }; crate::smp::MAX_CPUS];
+
+fn active() -> &'static AtomicUsize {
+    &ACTIVE[crate::smp::cpu_id()]
+}
 
 fn table_ptr(base: *mut Table, i: usize) -> *mut u64 {
     unsafe { (base as *mut u64).add(i * ENTRIES) }
@@ -70,6 +75,7 @@ fn zero_page(pa: usize) {
 /// Allocate a new page-table root, user table pair and three user frames.
 /// Returns a slot id, or None without leaking any partial allocation.
 pub fn create() -> Option<usize> {
+    assert_eq!(crate::smp::cpu_id(), 0);
     crate::exceptions::without_irqs(create_inner)
 }
 
@@ -153,7 +159,7 @@ pub fn stack_top_va() -> usize {
 }
 
 pub fn active_range() -> (usize, usize) {
-    if ACTIVE.load(Ordering::SeqCst) < MAX_ASPACES {
+    if active().load(Ordering::SeqCst) < MAX_ASPACES {
         (USER_VA_BASE, USER_VA_BASE + USER_REGION_SIZE)
     } else {
         (0, 0)
@@ -169,7 +175,7 @@ fn table_address(desc: u64) -> usize {
 /// `write` is true). This is deliberately stricter than the coarse range check:
 /// a write to an RX code page passes `uaccess::range_in_region` but fails here.
 pub fn access_ok(ptr: usize, len: usize, write: bool) -> bool {
-    let id = ACTIVE.load(Ordering::SeqCst);
+    let id = active().load(Ordering::SeqCst);
     if id >= MAX_ASPACES {
         return false;
     }
@@ -224,6 +230,7 @@ pub fn write_code(id: usize, words: &[u32]) -> bool {
 
 /// Copy arbitrary flat AArch64 code bytes into the backing code frame.
 pub fn write_code_bytes(id: usize, bytes: &[u8]) -> bool {
+    assert_eq!(crate::smp::cpu_id(), 0);
     if id >= MAX_ASPACES {
         return false;
     }
@@ -241,6 +248,7 @@ pub fn write_code_bytes(id: usize, bytes: &[u8]) -> bool {
 /// Copy a message into the beginning of the public stack page (leaving SP_EL0 at
 /// the page top so a no-push program can still use it).
 pub fn write_stack(id: usize, bytes: &[u8]) -> bool {
+    assert_eq!(crate::smp::cpu_id(), 0);
     if id >= MAX_ASPACES {
         return false;
     }
@@ -257,6 +265,7 @@ pub fn write_stack(id: usize, bytes: &[u8]) -> bool {
 
 /// Copy bytes to the task data page.
 pub fn write_data(id: usize, bytes: &[u8]) -> bool {
+    assert_eq!(crate::smp::cpu_id(), 0);
     if id >= MAX_ASPACES {
         return false;
     }
@@ -273,6 +282,7 @@ pub fn write_data(id: usize, bytes: &[u8]) -> bool {
 
 /// Install a space's root in TTBR0 and mark it as the current user range.
 pub fn activate(id: usize) -> bool {
+    assert_eq!(crate::smp::cpu_id(), 0);
     if id >= MAX_ASPACES {
         return false;
     }
@@ -282,7 +292,7 @@ pub fn activate(id: usize) -> bool {
         if !sp.used {
             return false;
         }
-        ACTIVE.store(id, Ordering::SeqCst);
+        active().store(id, Ordering::SeqCst);
         mmu::switch_ttbr0(sp.root);
         true
     }
@@ -290,18 +300,20 @@ pub fn activate(id: usize) -> bool {
 
 /// Install the kernel root and clear the current user range.
 pub fn deactivate() {
-    ACTIVE.store(MAX_ASPACES, Ordering::SeqCst);
+    active().store(MAX_ASPACES, Ordering::SeqCst);
     mmu::switch_kernel_root();
 }
 
 /// Flush instruction and data caches for the code page after it was written via
 /// its kernel physical alias.
 pub fn sync_code_icache() {
+    assert_eq!(crate::smp::cpu_id(), 0);
     mmu::flush_icache_va(USER_VA_BASE + CODE_OFF, PAGE_SIZE);
 }
 
 /// Release a space and its frames. Must not be the active space.
 pub fn destroy(id: usize) -> bool {
+    assert_eq!(crate::smp::cpu_id(), 0);
     crate::exceptions::without_irqs(|| destroy_inner(id))
 }
 
@@ -309,7 +321,7 @@ fn destroy_inner(id: usize) -> bool {
     if id >= MAX_ASPACES {
         return false;
     }
-    if ACTIVE.load(Ordering::SeqCst) == id {
+    if active().load(Ordering::SeqCst) == id {
         return false;
     }
     unsafe {
@@ -340,8 +352,9 @@ fn destroy_inner(id: usize) -> bool {
 /// they live in BSS, outside the ordinary range scrubs, and must not retain
 /// stale user mappings or code-adjacent metadata across a session boundary.
 pub fn reset_after_wipe() {
+    assert_eq!(crate::smp::cpu_id(), 0);
     crate::exceptions::without_irqs(|| unsafe {
-        ACTIVE.store(MAX_ASPACES, Ordering::SeqCst);
+        active().store(MAX_ASPACES, Ordering::SeqCst);
         let spaces = addr_of_mut!(SPACES) as *mut Space;
         for i in 0..MAX_ASPACES {
             *spaces.add(i) = EMPTY_SPACE;

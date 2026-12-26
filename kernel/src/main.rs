@@ -150,12 +150,6 @@ pub extern "C" fn kernel_main() -> ! {
     }
     println!("[timer] first IRQ received at tick {}", timer::ticks());
 
-    // SMP bring-up self-test.  A single-vCPU QEMU boot simply has no secondaries
-    // to start.  The secondary cores are parked after the IPI/TLB checks; the
-    // task scheduler is still single-core in this stage.
-    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
-    let _ = exceptions::without_irqs(crate::smp::start_and_test);
-
     // Let the two worker tasks run to completion, yielding the CPU to them. Their
     // interleaved output demonstrates the scheduler switching contexts.
     println!("[demo] letting worker tasks run:");
@@ -166,6 +160,9 @@ pub extern "C" fn kernel_main() -> ! {
         "[demo] both workers finished after {} ticks",
         timer::ticks()
     );
+
+    #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
+    crate::smp::start_and_test();
 
     // Demonstrate a syscall round-trip from the running task.
     let t = syscall::sys_gettime();
@@ -336,6 +333,9 @@ core::arch::global_asm!(
 
 .global panic_wipe_entry
 panic_wipe_entry:
+    mrs     x9, mpidr_el1
+    tst     x9, #0xff
+    b.ne    secondary_fatal
     ldr     x9, =PANIC_WIPE_STACK
     add     x9, x9, #32768
     mov     sp, x9

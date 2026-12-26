@@ -655,7 +655,7 @@ The scheduling policy is pure and lives in `kernel/src/runqueue.rs`. It tracks a
 fixed set of task slots, each Ready, Running, Blocked, or Exited, and rotates
 round-robin over the runnable ones, skipping blocked and exited tasks. It is
 exercised directly by host tests for fairness, for the invariant that exactly one
-task runs at a time, for skipping and resuming blocked tasks, and for never
+task runs at a time per queue, for skipping and resuming blocked tasks, and for never
 scheduling an exited task.
 
 The machine half lives in `kernel/src/sched.rs`. Each task has a control block
@@ -664,6 +664,14 @@ an initial `TrapFrame` synthesized at the top of that stack, with the entry poin
 in `ELR`, interrupts unmasked in `SPSR`, and a return trampoline in the link
 register. Task 0 is the boot context itself, and its saved stack pointer is
 filled in on the first switch away from it.
+
+A task ID is 16 times the CPU number plus the local slot. Slot zero is
+the CPU's boot or idle context. Counts describe the local queue, as do
+shell listings. Foreign IDs cannot be killed or reclaimed locally. There
+is no migration. Only the owner allocates slots, with local IRQs masked,
+so dropping the queue lock before the assembly restore cannot expose a
+still-live outgoing stack to reuse on another CPU. A normal wipe discards
+the other queues only after [permanent stop](docs/HARDWARE-SECURITY.md#smp).
 
 A context switch is a stack-pointer swap. On a timer IRQ the handler saves the
 outgoing task's context onto its stack, calls the run-queue to pick the next
@@ -812,7 +820,7 @@ TLS 1.3 for `https://`), with no congestion control and only minimal retransmit.
 The ordinary wipe now covers the
 whole kernel heap and the static shell history, and rebuilds the heap before the
 shell continues; it still does not scrub the live kernel stack frames it is running
-on or CPU registers. The kernel remains single-core with secondary cores parked.
+on or CPU registers. Only pinned kernel tasks run on secondary CPUs, until the first wipe.
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
 P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256
 and TLS_AES_128_GCM_SHA256 with x25519 (P-384 is signature-only); there is no

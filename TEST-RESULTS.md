@@ -1,6 +1,29 @@
 # Aurora test results
 
-> This file is the v0.4.5 release snapshot (282 host tests, 190 boot gates).
+## Development checks for 29.16
+
+The host suite now has 283 tests (35 sim-library, 7 sim gates, 215 logic,
+5 Kindling differential, 18 network protocol and 3 X.509 mutation). The
+new policy test checks foreign IDs and independent slot reuse. The QEMU
+suite has 191 gates including two optional live checks.
+
+In the four-CPU boot, each worker checks its affinity and global ID on
+entry and after yield. Atomic masks reject duplicate entries, finishes
+and drains. Each worker waits for its own idle context to run before its
+first yield. That requires a timer switch. The boot CPU waits for every
+queue to return to its single boot or idle task before reporting.
+
+```text
+[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf
+[smp] secondary cores parked (stop mask 0xe)
+```
+
+Separate QEMU runs used one through four CPUs. In temporary fault-injection
+builds a panic and a BRK in the worker on CPU 0 and CPU 2 each reached
+the forced wipe. These four cases are manual checks outside the gate count.
+See [the board record](docs/BOARD-PORT.md) for the scope of physical tests.
+
+## v0.4.5 release snapshot (282 host tests, 190 boot gates)
 
 These are the results of the two test layers described in the README, captured
 from a real run of **v0.4.5** on a 64-bit host (
