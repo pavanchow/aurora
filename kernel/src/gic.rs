@@ -14,6 +14,7 @@ const GICC_BASE: usize = 0x0801_0000;
 const GICD_CTLR: usize = 0x000;
 const GICD_ISENABLER: usize = 0x100;
 const GICD_IPRIORITYR: usize = 0x400;
+const GICD_SGIR: usize = 0xF00;
 
 // CPU interface registers.
 const GICC_CTLR: usize = 0x000;
@@ -35,10 +36,25 @@ pub fn init() {
     unsafe {
         // Enable the distributor.
         gicd(GICD_CTLR).write_volatile(1);
-        // Accept all priorities on the CPU interface and enable it.
+    }
+    init_cpu();
+}
+
+/// Configure the calling CPU's banked GICv2 CPU interface.  Every secondary
+/// core must run this before it can acknowledge SGIs or its timer PPI.
+pub fn init_cpu() {
+    unsafe {
         gicc(GICC_PMR).write_volatile(0xFF);
         gicc(GICC_CTLR).write_volatile(1);
     }
+}
+
+/// Send a software-generated interrupt to the CPU bitmask in `targets` through
+/// the distributor's SGIR (target-list filter, GICv2).
+pub fn send_sgi(intid: u32, targets: u32) {
+    let value = ((targets & 0xFF) << 16) | (intid & 0xF);
+    unsafe { gicd(GICD_SGIR).write_volatile(value) };
+    unsafe { core::arch::asm!("dsb ishst", options(nostack)) };
 }
 
 /// Enable an interrupt id (PPI or SPI) and give it the highest priority.

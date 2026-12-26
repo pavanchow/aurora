@@ -222,15 +222,22 @@ extern "C" fn rust_irq_handler(sp: usize) -> usize {
     let intid = iar & 0x3ff;
 
     let mut next = sp;
+    let mut halt = false;
     match intid {
         timer::TIMER_INTID => {
             timer::on_tick();
             next = sched::on_tick(sp);
         }
+        0..=15 => {
+            halt = crate::smp::on_sgi(intid);
+        }
         1023 => {} // spurious
         _ => {}
     }
     gic::end_of_interrupt(iar);
+    if halt {
+        crate::smp::halt_forever();
+    }
     next
 }
 

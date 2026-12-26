@@ -158,25 +158,42 @@ pub fn init() {
         refine_guard_mapping();
         refine_wipe_guard_mapping();
 
-        core::arch::asm!(
-            "msr mair_el1, {mair}",
-            "msr tcr_el1,  {tcr}",
-            "msr ttbr0_el1, {ttbr}",
-            "isb",
-            mair = in(reg) ptable::mair_value(),
-            tcr  = in(reg) ptable::tcr_value(),
-            ttbr = in(reg) l1 as u64,
-        );
-
-        core::arch::asm!("tlbi vmalle1", "dsb ish", "isb");
-
-        // Enable MMU (M), data cache (C), instruction cache (I).
-        let mut sctlr: u64;
-        core::arch::asm!("mrs {}, sctlr_el1", out(reg) sctlr);
-        // M, C, I, and WXN: writable mappings can never be executable.
-        sctlr |= (1 << 0) | (1 << 2) | (1 << 12) | (1 << 19);
-        core::arch::asm!("msr sctlr_el1, {}", "isb", in(reg) sctlr);
+        enable_translation(l1 as u64);
     }
+}
+
+/// Enable the same kernel translation tree on another CPU.  The page tables
+/// and MAIR/TCR values are immutable after mmu::init(), so this only installs
+/// per-CPU registers.
+pub fn enable_secondary() {
+    unsafe { enable_translation(core::ptr::addr_of!(L1) as u64) };
+}
+
+unsafe fn enable_translation(root: u64) {
+    core::arch::asm!(
+        "msr mair_el1, {mair}",
+        "msr tcr_el1,  {tcr}",
+        "msr ttbr0_el1, {ttbr}",
+        "isb",
+        mair = in(reg) ptable::mair_value(),
+        tcr  = in(reg) ptable::tcr_value(),
+        ttbr = in(reg) root,
+    );
+
+    core::arch::asm!("tlbi vmalle1", "dsb ish", "isb");
+
+    // Enable MMU (M), data cache (C), instruction cache (I).
+    let mut sctlr: u64;
+    core::arch::asm!("mrs {}, sctlr_el1", out(reg) sctlr);
+    // M, C, I, and WXN: writable mappings can never be executable.
+    sctlr |= (1 << 0) | (1 << 2) | (1 << 12) | (1 << 19);
+    core::arch::asm!("msr sctlr_el1, {}", "isb", in(reg) sctlr);
+}
+
+/// Invalidate the calling CPU's EL1 translation cache.  Used by the SGI TLB
+/// shootdown handler after another CPU rewrites a shared mapping.
+pub fn invalidate_local_tlb() {
+    unsafe { core::arch::asm!("dsb ish", "tlbi vmalle1", "dsb ish", "isb", options(nostack)) };
 }
 
 /// Split the 1 GiB block holding the guard page into 2 MiB EL1-only blocks.

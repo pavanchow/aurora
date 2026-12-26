@@ -54,6 +54,7 @@ mod sched;
 mod session;
 mod sha2;
 mod shell;
+mod smp;
 mod sync;
 mod syscall;
 mod timer;
@@ -148,6 +149,12 @@ pub extern "C" fn kernel_main() -> ! {
         core::hint::spin_loop();
     }
     println!("[timer] first IRQ received at tick {}", timer::ticks());
+
+    // SMP bring-up self-test.  A single-vCPU QEMU boot simply has no secondaries
+    // to start.  The secondary cores are parked after the IPI/TLB checks; the
+    // task scheduler is still single-core in this stage.
+    #[cfg(not(feature = "raspi4"))]
+    let _ = exceptions::without_irqs(crate::smp::start_and_test);
 
     // Let the two worker tasks run to completion, yielding the CPU to them. Their
     // interleaved output demonstrates the scheduler switching contexts.
