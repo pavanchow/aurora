@@ -199,3 +199,31 @@ macOS. This includes 5 boundary, 3 sandbox, 10 comparison, 2 room diagnostic
 and 6 workload tests. The earlier independent clean default run used
 9cd7e5a, before the final partial-file correction. The finalization tests
 above cover the later change separately.
+
+## Clean paired reproduction
+
+A separate untouched ff6c480 checkout completed the full paired command.
+Its [sanitized report](experiments-v0.5.0/report.json) records every check
+passed. [Health rows](experiments-v0.5.0/health.jsonl) cover 42 new guests.
+[Room rows](experiments-v0.5.0/room.jsonl) cover six.
+Both metadata files record that commit, clean tracked sources, tool versions
+and artifact hashes. This run includes the source guard. Atomic final row
+publication was added afterward and verified separately by the reviewer.
+The other checkout was reused accidentally and its source guard rejected
+that development run. It is excluded from accepted results.
+
+The fresh health report again printed aurora normal 18 / 18 controls 3 / 3
+and linux normal 18 / 18 controls 3 / 3. The room report printed
+AR03 validated 3 pairs, 6 full scans at each phase, 6 expected decisions.
+The old pilot and original AR03 rows remain unchanged. Concurrent host
+verification work affects these timings. No performance ranking is inferred.
+
+The native Linux full command at ff6c480 and the macOS command at 28fbdb3
+ended with the following. Later CLI finalization regressions passed separately.
+
+    ONE-SHOT GATE PASSED
+    DISCLOSURE GATE PASSED
+    8 independent teardowns, 7 stale grants denied, 3 explicit budget stops
+    SMP EL0 PASSED
+    P live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero
+    F live=17,33,49 stop=0xe frames=33554432 stacks=262144 all zero
