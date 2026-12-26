@@ -13,7 +13,7 @@ mod routes;
 mod team;
 #[cfg(feature = "smp-stop-test")]
 pub(super) use team::arm_cancel;
-pub use team::exchange;
+pub use team::{exchange, move_task};
 #[path = "work.rs"]
 mod work;
 #[path = "workload.rs"]

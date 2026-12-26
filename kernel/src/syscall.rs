@@ -24,6 +24,7 @@ pub const SYS_REQUEST_CAP: u64 = 9;
 pub const SYS_COMPUTE: u64 = 10;
 const SYS_TEAM_SEND: u64 = 11;
 const SYS_TEAM_RECV: u64 = 12;
+const SYS_TEAM_MOVE: u64 = 13;
 
 /// Error returned to EL0 when a supplied (ptr, len) fails validation. A large
 /// sentinel value, distinct from any legitimate byte count.
@@ -74,6 +75,7 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
     let num = frame.x[8];
     if from_el0 && crate::smp::users::active() {
         match num {
+            SYS_TEAM_MOVE if crate::smp::users::move_task(frame) => return sched::exit_current(sp).0,
             SYS_TEAM_SEND | SYS_TEAM_RECV => {
                 let word = (num == SYS_TEAM_SEND).then_some(frame.x[1]);
                 frame.x[0] = crate::smp::users::exchange(frame.x[0], word);

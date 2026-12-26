@@ -63,7 +63,7 @@ extern "C" {
     static relay_end: u8;
 }
 
-struct Page(usize);
+pub(super) struct Page(pub(super) usize);
 
 impl Drop for Page {
     fn drop(&mut self) {
@@ -155,7 +155,7 @@ fn stage(t: &mut Transfer, space: usize) -> Option<usize> {
             return None;
         }
         frame.x[0] = cpu_id() as u64;
-        sched::resume_user(space, frame)
+        sched::resume_user(space, frame, 0)
     } else {
         sched::spawn_user_with_caps(
             space,

@@ -62,11 +62,13 @@ def cancel_team():
     areas = regions(ELF)
     fixture = runpy.run_path(str(ROOT / "scripts/check-smp-team.py"))
     tasks = []
+    sentinels = [f"transition-{i}-page".encode() for i in range(4)]
     for i in range(4):
         to = (i + 1) % 4
-        code = (fixture["BASE"], fixture["peer"](to), 0xd2800001 | ((0x5a11 + i) << 5),
+        code = (fixture["MOVE"], fixture["SVC"], 0xf100001f | (to << 10), 0x54000040, 0,
+                fixture["BASE"], fixture["peer"](to), 0xd2800001 | ((0x5a11 + i) << 5),
                 fixture["SEND"], fixture["SVC"], 0x14000000)
-        tasks.append((code, b"", 1 << to, 1 << ((i - 1) % 4)))
+        tasks.append((code, sentinels[i], 1 << to, 1 << ((i - 1) % 4)))
     command = fixture["signed"](tasks).encode()
     with guest(ELF, 4, fixture_time=True) as (proc, observer):
         def send(value, marker=b"aurora> "):
@@ -84,6 +86,7 @@ def cancel_team():
         require(live["SHUTDOWN_MASK"] == bytes(4), "stale ACK")
         for i in range(4):
             word = struct.pack("<Q", (1 << 32) | (0x5a11 + i))
+            require(live["frames"].count(sentinels[i]) == 3, "staged, saved and resumed copies expected")
             require(live["frames"].count(word) == 1, "missing or duplicate queued word")
         send(b"W")
         names = ("frames", "vault", "SMP_STACKS", "TASK_STACKS", "estack", "main_stack")
@@ -97,7 +100,7 @@ def cancel_team():
         proc.stdin.flush()
         require(b"[parallel] team ok=0xf failed=0x0 fault=0x0 timeout=0x0" in until(proc, b"aurora> "),
                 "post-cancellation team failed")
-        print("T queued=4 stop=0xe frames+vault+stacks zero restart=0xf stale endpoints denied")
+        print("T moved=4 copies=12 queued=4 stop=0xe frames+vault+stacks zero restart=0xf stale endpoints denied")
 
 
 if __name__ == "__main__":

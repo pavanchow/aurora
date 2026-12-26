@@ -180,19 +180,22 @@ pub fn spawn_user_with_caps(
     )
 }
 
-pub fn resume_user(aspace_id: usize, mut frame: TrapFrame) -> Option<usize> {
+pub fn resumable(frame: &TrapFrame) -> bool {
     let pc = frame.elr as usize;
     let sp = frame.sp_el0 as usize;
-    if !(aspace::code_va()..aspace::data_va()).contains(&pc)
-        || pc & 3 != 0
-        || !(aspace::stack_page_va()..=aspace::stack_top_va()).contains(&sp)
-        || sp & 15 != 0
-    {
+    (aspace::code_va()..aspace::data_va()).contains(&pc)
+        && pc & 3 == 0
+        && (aspace::stack_page_va()..=aspace::stack_top_va()).contains(&sp)
+        && sp & 15 == 0
+}
+
+pub fn resume_user(aspace_id: usize, mut frame: TrapFrame, caps: u32) -> Option<usize> {
+    if !resumable(&frame) {
         return None;
     }
     // Reconstruct EL0t with interrupts unmasked. Only condition flags cross CPUs.
     frame.spsr &= 0xf000_0000;
-    install_user(aspace_id, 0, frame)
+    install_user(aspace_id, caps, frame)
 }
 
 fn install_user(aspace_id: usize, caps: u32, frame: TrapFrame) -> Option<usize> {

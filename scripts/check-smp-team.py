@@ -6,6 +6,8 @@ import struct
 import subprocess
 import tempfile
 
+from smp_observer import STACK, TASKS, guest, regions, require, snapshot, until
+
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "target/closure/team-gate"
 ELF = TARGET / "aarch64-unknown-none-softfloat/release/aurora-kernel"
@@ -13,8 +15,11 @@ KEY = ROOT / "scripts/tls-testchain/bundle.key"
 NOW = 1767225600
 SVC = 0xD4000001
 SEND, RECV = 0xD2800168, 0xD2800188
+MOVE = 0xD28001A8
 EXIT = (0xD2800000, 0xD2800068, SVC, 0)
+RETIRE = (EXIT, (0xD2800020, *EXIT[1:]), (0,), (0x14000000,))
 BASE = 0x9278DC44  # x4 = x2 & ~255
+PROMPT = b"aurora> "
 
 
 def peer(index):
@@ -50,8 +55,29 @@ def ring(index, count, after_wipe=False):
     return prefix + words, bytes([64 + index]), 1 << following, 1 << prev
 
 
+def mover(cpu, width):
+    index = (cpu + 1) * width - 1
+    dest = (cpu + 1) % 4
+    prev, following = (index - width) % (4 * width), (dest + 1) * width - 1
+    words = (
+        # Save the endpoint in data, stack and TPIDR. Send a private byte before moving.
+        0xAA0003E7, 0x394000E1, 0xF907FCE2, 0xF81F0FE2, 0xD51BD042,
+        BASE, peer(following), SEND, SVC, 0xB50004E0,
+        # Require NZCV=0110, destination CPU, byte and three endpoint copies on return.
+        MOVE, 0xEB02005F, SVC, 0xD53B4206, 0xD35CFCC6, 0xF10018DF, 0x54000401,
+        0xF100001F | dest << 10, 0x540003C1,
+        0xF101003F | index << 10, 0x54000381, 0xD53BD043, 0xEB02007F, 0x54000321,
+        0xF947FCE3, 0xEB02007F, 0x540002C1, 0xF94003E3, 0xEB02007F, 0x54000261,
+        # No second migration or stale endpoint. All four sends must already be visible.
+        MOVE, SVC, 0xB100081F, 0x540001E1,
+        peer(prev), 0xD1040000, RECV, SVC, 0xB100081F, 0x54000121,
+        peer(prev), RECV, SVC, 0xF101001F | prev << 10, 0x54000081, *EXIT,
+    )
+    return words, bytes([64 + index]), 1 << following, 1 << prev
+
+
 def signed(tasks, magic=b"AURTEAM1", mask=15):
-    code, data = bytearray(), bytearray([len(tasks) // 4])
+    code, data = bytearray(), bytearray([len(tasks) // mask.bit_count()])
     private = bytearray()
     for words, payload, send, receive in tasks:
         code.extend(struct.pack(f"<{len(words)}I", *words))
@@ -72,6 +98,66 @@ def signed(tasks, magic=b"AURTEAM1", mask=15):
     return f"parallel team {start} {end} {signature.hex()} {code.hex()} {data.hex()}"
 
 
+def command(proc, text, expected=None):
+    proc.stdin.write(text.encode() + b"\n")
+    proc.stdin.flush()
+    output = until(proc, PROMPT)
+    require(output.endswith(PROMPT) and output.count(PROMPT) == 1, "unexpected prompt")
+    lines = output[:-len(PROMPT)].decode().splitlines()
+    require(lines[0] == text, "missing command echo")
+    if expected:
+        require(lines[1:] == [expected], f"expected {expected}, got {lines[1:]}")
+        print(expected)
+
+
+def migration(cpus, ok, replay):
+    areas = regions(ELF)
+    with guest(ELF, cpus, fixture_time=True) as (proc, observer):
+        until(proc, PROMPT)
+        command(proc, "session start")
+        control = (*denied(MOVE), *EXIT)
+        if cpus == 4:
+            # Substitute the aligned data address for SP, then restore the real stack.
+            control = (0x910003E9, 0x9100001F, *denied(MOVE), 0x9100013F, *EXIT)
+        mask = (1 << cpus) - 1
+        command(proc, signed([(control, b"", 0, 0)] * cpus, mask=mask), ok.format(hex(mask)))
+        last_epoch = 0
+        widths = (1, 2) if cpus == 4 else ()
+        for width in widths:
+            tasks = []
+            for cpu in range(4):
+                if width == 2:
+                    tasks.append((RETIRE[cpu], b"", 0, 0))
+                tasks.append(mover(cpu, width))
+            request = signed(tasks)
+            command(proc, request, ok.format("0xf") if width == 1 else
+                    "[parallel] team ok=0xab failed=0x4 fault=0x10 timeout=0x40")
+            dumps = snapshot(observer, areas, ("TASK_STACKS", "frames"))
+            require(not dumps["frames"].strip(b"\0"), "transfer frame residue")
+            # Slot 2 must compact into slot 1, retaining its origin's logical endpoint.
+            endpoints = []
+            for cpu in range(4):
+                top = (cpu * TASKS + 2) * STACK
+                frame = struct.unpack_from("<36Q", dumps["TASK_STACKS"], top - 288)
+                index = ((cpu - 1) % 4 + 1) * width - 1
+                require(frame[0] == 0 and frame[8] == 3 and frame[32] & 15 == 0, "missing EL0 exit")
+                require(frame[31] == 0x8000000C0 and frame[6] == 6, "wrong continuation or NZCV")
+                require(frame[1] == 64 + index and frame[2] & 255 == index, "wrong destination")
+                require(frame[2] == frame[34] and frame[33] == 0x800004000 - 16, "lost TPIDR or SP")
+                endpoints.append(frame[2])
+            epoch = endpoints[0] >> 8
+            require(epoch > last_epoch and all(v >> 8 == epoch for v in endpoints), "stale epoch")
+            last_epoch = epoch
+            print(f"QMP width={width} retired endpoints by destination CPU={endpoints}")
+            command(proc, request, replay)
+        command(proc, "wipe")
+        data = snapshot(observer, areas, ("TASK_STACKS", "frames"), parked=cpus)
+        require(all(not value.strip(b"\0") for value in data.values()), "post-migration wipe residue")
+        observer.command("quit")
+        require(proc.wait(timeout=10) == 0, "unexpected QEMU exit")
+    print(f"-smp {cpus} checkpoint control and wipe checked")
+
+
 def check():
     subprocess.run(["cargo", "build", "--release", "--locked", "--features", "test-anchors",
                     "--target-dir", str(TARGET)], cwd=ROOT / "kernel", check=True)
@@ -84,8 +170,7 @@ def check():
           BASE, *denied(peer(i ^ 1), SEND if i % 2 == 0 else RECV), *EXIT), b"", 0, 0)
         for i in range(16)
     ])
-    mixed = signed([(words, b"", 0, 0) for words in
-                    (EXIT, (0xD2800020, *EXIT[1:]), (0,), (0x14000000,))])
+    mixed = signed([(words, b"", 0, 0) for words in RETIRE])
     signature = "[bundle] rejected: signature did not verify"
     replay = "[bundle] rejected: this exact signed bundle was already used"
     ok = "[parallel] team ok={} failed=0x0 fault=0x0 timeout=0x0"
@@ -118,6 +203,8 @@ def check():
             or any(marker in result.stdout for marker in ("[panic]", "*** EXCEPTION", "FAIL:"))):
         raise SystemExit(f"team check failed, rc={result.returncode}\n{result.stdout}")
     print(*evidence, sep="\n")
+    for cpus in (1, 4):
+        migration(cpus, ok, replay)
     print("SMP TEAM PASSED")
 
 

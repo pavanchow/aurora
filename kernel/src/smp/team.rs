@@ -1,14 +1,27 @@
 //! CPU-local schedulers share only a signed plan and atomic channels.
+use super::handoff::Page;
 use super::routes::{Routes, DENIED, MAX};
 use super::{active, close, cohort, cpu_id, dispatch, running_mask, work, Cohort};
 use crate::bundle::{VerifiedParallel, MAX_CODE, MAX_DATA};
-use crate::{aspace, exceptions, mem, ptable, runqueue, sched, session, syscall, zeroize};
+use crate::{aspace, exceptions, mem, ptable, runqueue, sched, session, syscall};
 use core::sync::atomic::{AtomicPtr, AtomicU32, AtomicU8, Ordering};
+use exceptions::TrapFrame;
 const OK: u8 = 1;
 const FAILED: u8 = 2;
 const FAULT: u8 = 3;
 const TIMEOUT: u8 = 4;
+const MOVING: u8 = 5;
+struct Saved {
+    data: usize,
+    stack: usize,
+    frame: Option<TrapFrame>,
+}
+const _: () = assert!(size_of::<Saved>() <= ptable::PAGE_SIZE);
+
 struct Team {
+    second: bool,
+    saved: [usize; MAX],
+    slots: [AtomicU8; MAX],
     plan: Routes,
     mask: u32,
     code: [u8; MAX_CODE],
@@ -51,6 +64,42 @@ pub fn exchange(peer: u64, send: Option<u64>) -> u64 {
     }
     result
 }
+pub fn move_task(frame: &TrapFrame) -> bool {
+    if !cohort().is_some_and(|c| core::ptr::eq(c, &TASKS)) || !sched::resumable(frame) {
+        return false;
+    }
+    with_team(|t| {
+        if t.second || t.mask == 1 {
+            return false;
+        }
+        let id = t.caller();
+        let (code, _) = t.plan.image(id, &t.code, &t.data);
+        if frame.elr as usize >= aspace::code_va() + code.len()
+            || !aspace::access_ok(aspace::data_va(), ptable::PAGE_SIZE, false)
+            || !aspace::access_ok(aspace::stack_page_va(), ptable::PAGE_SIZE, false)
+        {
+            return false;
+        }
+        // Each member has one writer before drain and one reader in the next dispatch.
+        unsafe {
+            let saved = &mut *(t.saved[id] as *mut Saved);
+            core::ptr::copy_nonoverlapping(
+                aspace::data_va() as *const u8,
+                saved.data as *mut u8,
+                ptable::PAGE_SIZE,
+            );
+            core::ptr::copy_nonoverlapping(
+                aspace::stack_page_va() as *const u8,
+                saved.stack as *mut u8,
+                ptable::PAGE_SIZE,
+            );
+            saved.frame = Some(*frame);
+        }
+        assert_eq!(t.outcomes[id].swap(MOVING, Ordering::Release), 0);
+        true
+    })
+}
+
 impl Team {
     fn first(&self) -> usize {
         (work::stripe(self.mask, cpu_id()).0 - 1) * self.plan.width
@@ -58,7 +107,7 @@ impl Team {
     fn caller(&self) -> usize {
         let slot = runqueue::local_slot(cpu_id(), sched::current_id()).unwrap();
         assert!((1..=self.plan.width).contains(&slot));
-        self.first() + slot - 1
+        self.slots[self.first() + slot - 1].load(Ordering::Acquire) as usize
     }
     fn finish(&self, id: usize, status: u8) {
         self.plan.retire(id);
@@ -81,6 +130,19 @@ impl Team {
             }
             aspace::sync_code_icache();
             aspace::deactivate();
+            if self.second {
+                let saved = unsafe { &*(self.saved[id] as *const Saved) };
+                let mut frame = saved.frame?;
+                let page =
+                    |p| unsafe { core::slice::from_raw_parts(p as *const u8, ptable::PAGE_SIZE) };
+                if !aspace::write_data(space, page(saved.data))
+                    || !aspace::write_stack(space, page(saved.stack))
+                {
+                    return None;
+                }
+                frame.x[0] = cpu_id() as u64;
+                return sched::resume_user(space, frame, caps);
+            }
             sched::spawn_user_with_caps(
                 space,
                 aspace::code_va(),
@@ -100,15 +162,27 @@ impl Team {
         let cpu = cpu_id();
         let first = self.first();
         assert_eq!(sched::task_count(), 1);
+        let source = if self.second {
+            (first + self.plan.count - self.plan.width) % self.plan.count
+        } else {
+            first
+        };
+        let mut occupied = 0;
         exceptions::without_irqs(|| {
-            for i in 0..self.plan.width {
-                let Some(task) = self.spawn(first + i) else {
-                    for missing in i..self.plan.width {
-                        self.finish(first + missing, FAILED);
+            for id in source..source + self.plan.width {
+                if self.second {
+                    if self.outcomes[id].load(Ordering::Acquire) != MOVING {
+                        continue;
                     }
-                    break;
+                    self.outcomes[id].store(0, Ordering::Release);
+                }
+                let Some(task) = self.spawn(id) else {
+                    self.finish(id, FAILED);
+                    continue;
                 };
-                assert_eq!(task, runqueue::task_id(cpu, i + 1));
+                self.slots[first + occupied].store(id as u8, Ordering::Release);
+                occupied += 1;
+                assert_eq!(task, runqueue::task_id(cpu, occupied));
             }
         });
         let frequency: u64;
@@ -135,9 +209,12 @@ impl Team {
             }
             if now().wrapping_sub(start) >= frequency {
                 exceptions::without_irqs(|| {
-                    for i in 0..self.plan.width {
+                    for i in 0..occupied {
                         if sched::kill_task(runqueue::task_id(cpu, i + 1)) {
-                            self.finish(first + i, TIMEOUT);
+                            self.finish(
+                                self.slots[first + i].load(Ordering::Acquire) as usize,
+                                TIMEOUT,
+                            );
                         }
                     }
                 });
@@ -181,10 +258,31 @@ pub(super) fn run(input: VerifiedParallel<'_>) -> Option<super::workload::Report
     if (0..plan.count).any(|id| plan.enabled(id)) && !session::has_cap(session::CAP_MSG) {
         return None;
     }
-    let frame = mem::alloc_frame()?;
-    let p = frame as *mut Team;
+    let mut pages = [const { None }; MAX];
+    let mut saved = [0; MAX];
+    if mask != 1 {
+        for id in 0..plan.count {
+            let state = Page(mem::alloc_frame()?);
+            let data = Page(mem::alloc_frame()?);
+            let stack = Page(mem::alloc_frame()?);
+            unsafe {
+                (state.0 as *mut Saved).write(Saved {
+                    data: data.0,
+                    stack: stack.0,
+                    frame: None,
+                });
+            }
+            saved[id] = state.0;
+            pages[id] = Some([state, data, stack]);
+        }
+    }
+    let frame = Page(mem::alloc_frame()?);
+    let p = frame.0 as *mut Team;
     unsafe {
         p.write(Team {
+            second: false,
+            saved,
+            slots: [const { AtomicU8::new(u8::MAX) }; MAX],
             plan,
             mask,
             code: [0; MAX_CODE],
@@ -196,9 +294,27 @@ pub(super) fn run(input: VerifiedParallel<'_>) -> Option<super::workload::Report
         t.data[..data.len()].copy_from_slice(data);
     }
     CURRENT.store(p, Ordering::Release);
-    let result = dispatch(&TASKS).then(|| with_team(Team::report));
+    let started = dispatch(&TASKS);
     close();
-    unsafe { zeroize::bytes(core::slice::from_raw_parts_mut(p.cast(), ptable::PAGE_SIZE)) };
-    mem::free_frame(frame);
-    result
+    if !started {
+        return None;
+    }
+    // No source root remains bound and every launcher has returned.
+    let t = unsafe { &*p };
+    if t.outcomes
+        .iter()
+        .any(|out| out.load(Ordering::Acquire) == MOVING)
+    {
+        unsafe { (*p).second = true };
+        CURRENT.store(p, Ordering::Release);
+        let resumed = dispatch(&TASKS);
+        close();
+        if !resumed {
+            let t = unsafe { &*p };
+            for out in &t.outcomes {
+                let _ = out.compare_exchange(MOVING, FAILED, Ordering::AcqRel, Ordering::Acquire);
+            }
+        }
+    }
+    Some(unsafe { &*p }.report())
 }
