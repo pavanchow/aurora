@@ -173,6 +173,8 @@ struct TlsSession {
     hs_order: tls::ServerHandshakeOrder,
     c_hs_secret: [u8; 32],
     s_hs_secret: [u8; 32],
+    c_ap_secret: [u8; 32],
+    s_ap_secret: [u8; 32],
     c_hs: TrafficKeys,
     s_hs: TrafficKeys,
     c_ap: TrafficKeys,
@@ -1080,6 +1082,8 @@ impl Drop for TlsCleanup {
         s.transcript.clear();
         zeroize::bytes(&mut s.c_hs_secret);
         zeroize::bytes(&mut s.s_hs_secret);
+        zeroize::bytes(&mut s.c_ap_secret);
+        zeroize::bytes(&mut s.s_ap_secret);
         s.c_hs.clear();
         s.s_hs.clear();
         s.c_ap.clear();
@@ -1654,10 +1658,10 @@ fn https_request(
         let s = unsafe { &mut (*nb()).tls.session };
         s.ks.derive_master();
         th_sfin = s.transcript.hash();
-        let cap = crate::zeroize::Zeroizing::new(s.ks.client_ap_traffic(&th_sfin));
-        let sap = crate::zeroize::Zeroizing::new(s.ks.server_ap_traffic(&th_sfin));
-        s.c_ap = TrafficKeys::from_secret(&cap, suite);
-        s.s_ap = TrafficKeys::from_secret(&sap, suite);
+        s.c_ap_secret = s.ks.client_ap_traffic(&th_sfin);
+        s.s_ap_secret = s.ks.server_ap_traffic(&th_sfin);
+        s.c_ap = TrafficKeys::from_secret(&s.c_ap_secret, suite);
+        s.s_ap = TrafficKeys::from_secret(&s.s_ap_secret, suite);
         s.ks.clear();
     }
 
@@ -1716,9 +1720,10 @@ fn https_request(
     t.write(&flight[..flen], &mut deadline)?;
 
     // Read encrypted application records; decrypt into the wiped body region.
-    // Post-handshake handshake messages (NewSessionTicket) are ignored.
+    // Reuse bounded handshake scratch and keep key changes on record boundaries.
     let mut total_body = 0usize;
     let mut saw_close_notify = false;
+    let mut post_len = 0usize;
     while let Some(rlen) = tls_read_record(&mut t, &mut deadline) {
         if !budget.charge(rlen) {
             println!("[tls] exceeded post-handshake record/byte budget");
@@ -1731,6 +1736,10 @@ fn https_request(
                     .inspect_err(|&alert| {
                         tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_ap), alert);
                     }).ok()?;
+                if post_len > 0 && ct != tls::CT_HANDSHAKE {
+                    tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_ap), tls::Alert::UnexpectedMessage);
+                    return None;
+                }
                 match ct {
                     tls::CT_APPLICATION_DATA => {
                         let room = BODY_MAX.saturating_sub(total_body);
@@ -1755,7 +1764,37 @@ fn https_request(
                         }
                         break;
                     }
-                    _ => { /* NewSessionTicket / KeyUpdate: ignore */ }
+                    tls::CT_HANDSHAKE => {
+                        if post_len + plen > TLS_HS_MAX {
+                            tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_ap), tls::Alert::DecodeError);
+                            return None;
+                        }
+                        ts.hs_buf[post_len..post_len + plen].copy_from_slice(&ts.rec[5..5 + plen]);
+                        post_len += plen;
+                        while post_len > 0 {
+                            let action = tls::post_handshake(&ts.hs_buf[..post_len])
+                                .inspect_err(|&alert| {
+                                    tls_fatal(&mut t, &mut deadline, Some(&mut ts.session.c_ap), alert);
+                                }).ok()?;
+                            let Some((consumed, action)) = action else { break };
+                            if let tls::PostAction::KeyUpdate(reply) = action {
+                                let s = &mut ts.session;
+                                tls::next_traffic(&mut s.s_ap_secret, &mut s.s_ap).ok()?;
+                                if reply {
+                                    let mut response = [0; 27];
+                                    let n = tls::seal_record(
+                                        &mut s.c_ap, tls::CT_HANDSHAKE,
+                                        &[tls::HS_KEY_UPDATE, 0, 0, 1, 0], &mut response,
+                                    )?;
+                                    t.write(&response[..n], &mut deadline)?;
+                                    tls::next_traffic(&mut s.c_ap_secret, &mut s.c_ap).ok()?;
+                                }
+                            }
+                            ts.hs_buf.copy_within(consumed..post_len, 0);
+                            post_len -= consumed;
+                        }
+                    }
+                    _ => return None,
                 }
             }
             _ => {
@@ -1766,7 +1805,9 @@ fn https_request(
     }
 
     tcp_close(&mut t, &mut deadline);
-
+    if post_len != 0 {
+        return None;
+    }
     http::finish_http_response(total_body, saw_close_notify)
 }
 

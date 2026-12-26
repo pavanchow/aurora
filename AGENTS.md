@@ -23,7 +23,7 @@ request to `main` when the full gates are green.
 
 ```sh
 ./scripts/demo.sh                     # one-command QEMU tour
-cargo test --workspace                # 382 host tests
+cargo test --workspace                # 385 host tests
 ./scripts/boot-test.sh                # full QEMU gate, about 3 minutes
 cargo clippy -p aurora-logic -p aurora -- -D warnings
 python3 scripts/check-links.py       # local files and anchors in the docs
@@ -34,7 +34,7 @@ python3 examples/ai-agent/test_aurora_agent.py
 
 The `test-anchors` feature enables a public test PKI and fixed bundle key. Never
 enable it in a release artifact. A default build must not trust the test root.
-The unpublished v0.7.0 candidate has 382 host tests and 191 deterministic
+The unpublished v0.7.0 candidate has 385 host tests and 191 deterministic
 QEMU checks. The published v0.5.0 release has 327 host tests and 191
 deterministic QEMU checks. v0.6.0 was a validation study.
 Historical snapshot: v0.4.5, 2026-12-25, 282 host tests, 190 QEMU ok (188

@@ -13,7 +13,9 @@
     "cargo",
     "rustc",
     "qemu-system-aarch64",
-    "rustup"
+    "rustup",
+    "cc",
+    "pkg-config"
   ],
   "task_tools": [
     ["llvm-mc", "aarch64-linux-gnu-as"],

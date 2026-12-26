@@ -41,6 +41,13 @@ group. Signing and certificate verification remain classical.
   A failed local decapsulation-key check sends `internal_error`.
   Valid-length ciphertext rejection remains implicit. Protocol errors
   after ServerHello use protected alerts.
+- Post-handshake KeyUpdate advances the receiving secret and record keys.
+  A requested reply uses the old sending keys before advancing them.
+  Bounded framing rejects unknown messages, invalid values, interleaved
+  fragments and key changes away from a record boundary. NewSessionTicket
+  is checked for framing then discarded. There is no ticket cache.
+  Directional application secrets remain in the wiped connection state
+  only until cleanup. See [RFC 8446 sections 4.6.3 and 7.2](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.6.3).
 - A maximum-length 255-byte SNI produces 1768 handshake bytes in a
   2048-byte buffer. TCP segments the record. ServerHello must fit a
   single plaintext record and retain the exact share length. Later
@@ -71,6 +78,7 @@ X25519MLKEM768. The test root is confined to the test build.
 cargo test -p aurora-logic --lib kex::
 cargo test -p aurora-logic --lib tls::
 python3 scripts/check-tls-groups.py
+python3 scripts/check-tls-keyupdate.py
 ```
 
 The key schedule vector combines the OpenSSL exchange described in
@@ -87,3 +95,11 @@ byte and compatibility records after ServerHello and after Finished.
 These peers also check that no response is released and no second
 connection is queued after the guest exits. The [boot gate](../scripts/boot-test.sh) also forces
 X25519 and P-384. The [CCM8 peer](CCM8-INTEROP.md) remains separate.
+
+The [update peer](../scripts/check-tls-keyupdate.py) compiles a small
+[OpenSSL fixture](../scripts/fixtures/tls-keyupdate.c) using a C compiler
+and pkg-config. It checks no update, one unrequested update, one requested
+reply and two requested replies with the HTTP headers and body split
+between key changes. OpenSSL verifies the returned update messages.
+The host key-update vector was generated separately with Python HMAC-SHA256
+from bytes 0 through 31 and the literal TLS HKDF labels.

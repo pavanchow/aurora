@@ -74,6 +74,8 @@ pub fn dummy_ccs(record: &[u8]) -> bool {
 // Handshake message types.
 pub const HS_CLIENT_HELLO: u8 = 1;
 pub const HS_SERVER_HELLO: u8 = 2;
+pub const HS_NEW_SESSION_TICKET: u8 = 4;
+pub const HS_KEY_UPDATE: u8 = 24;
 pub const HS_ENCRYPTED_EXTENSIONS: u8 = 8;
 pub const HS_CERTIFICATE: u8 = 11;
 pub const HS_CERTIFICATE_VERIFY: u8 = 15;
@@ -584,6 +586,87 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Result<(u8, usi
         _ => return Err(Alert::UnexpectedMessage),
     }
     Ok((content_type, plaintext_len))
+}
+
+pub fn next_traffic(secret: &mut [u8; HASH_LEN], keys: &mut TrafficKeys) -> Result<(), Alert> {
+    let suite = keys.suite;
+    let mut next = Zeroizing::new([0; HASH_LEN]);
+    if record_tag_len(suite).is_none()
+        || !hkdf_expand_label(secret, "traffic upd", &[], &mut next[..])
+    {
+        crate::zeroize::bytes(secret);
+        keys.clear();
+        return Err(Alert::InternalError);
+    }
+    keys.clear();
+    crate::zeroize::bytes(secret);
+    secret.copy_from_slice(&next[..]);
+    *keys = TrafficKeys::from_secret(&next, suite);
+    Ok(())
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum PostAction {
+    Discard,
+    KeyUpdate(bool),
+}
+
+pub fn post_handshake(buf: &[u8]) -> Result<Option<(usize, PostAction)>, Alert> {
+    if buf.len() < 4 {
+        return Ok(None);
+    }
+    let len = 4 + ((buf[1] as usize) << 16) + ((buf[2] as usize) << 8) + buf[3] as usize;
+    if len > MAX_PLAINTEXT_LEN {
+        return Err(Alert::DecodeError);
+    }
+    if !matches!(buf[0], HS_NEW_SESSION_TICKET | HS_KEY_UPDATE) {
+        return Err(Alert::UnexpectedMessage);
+    }
+    if buf[0] == HS_KEY_UPDATE && len != 5 {
+        return Err(Alert::DecodeError);
+    }
+    if len > buf.len() {
+        return Ok(None);
+    }
+    let action = if buf[0] == HS_KEY_UPDATE {
+        if len != buf.len() {
+            return Err(Alert::UnexpectedMessage);
+        }
+        match buf[4] {
+            0 => PostAction::KeyUpdate(false),
+            1 => PostAction::KeyUpdate(true),
+            _ => return Err(Alert::IllegalParameter),
+        }
+    } else {
+        let body = &buf[4..len];
+        let nonce_len = *body.get(8).ok_or(Alert::DecodeError)? as usize;
+        let ticket = body.get(9 + nonce_len..).ok_or(Alert::DecodeError)?;
+        let [hi, lo, data @ ..] = ticket else { return Err(Alert::DecodeError) };
+        let size = u16::from_be_bytes([*hi, *lo]) as usize;
+        if size == 0 {
+            return Err(Alert::DecodeError);
+        }
+        let tail = data.get(size..).ok_or(Alert::DecodeError)?;
+        let [hi, lo, exts @ ..] = tail else { return Err(Alert::DecodeError) };
+        if u16::from_be_bytes([*hi, *lo]) as usize != exts.len() {
+            return Err(Alert::DecodeError);
+        }
+        let mut exts = exts;
+        let mut seen = [0u16; 32];
+        let mut count = 0;
+        while !exts.is_empty() {
+            let [th, tl, hi, lo, data @ ..] = exts else { return Err(Alert::DecodeError) };
+            let kind = u16::from_be_bytes([*th, *tl]);
+            if count == seen.len() || seen[..count].contains(&kind) {
+                return Err(Alert::IllegalParameter);
+            }
+            seen[count] = kind;
+            count += 1;
+            exts = data.get(u16::from_be_bytes([*hi, *lo]) as usize..).ok_or(Alert::DecodeError)?;
+        }
+        PostAction::Discard
+    };
+    Ok(Some((len, action)))
 }
 
 // --- CertificateVerify signed content (RFC 8446 4.4.3) -----------------------
@@ -1267,6 +1350,76 @@ mod tests {
             assert_eq!(wk.seq, 1);
             assert_eq!(rk.seq, 1);
         }
+    }
+
+    #[test]
+    fn key_update_uses_external_hkdf_vectors_and_retires_old_keys() {
+        let mut secret = core::array::from_fn(|i| i as u8);
+        let mut keys = TrafficKeys::from_secret(&secret, TLS_CHACHA20_POLY1305_SHA256);
+        for (expected, key, iv) in [
+            ("2cecd0a17506ef5fa73edc062d6e7b5397cf074ec1b4d8f99a120772932f0b45",
+             "c690ede9a7525f64b759094f3bda2da3b5b52e50cffacd89a37bdf85affdd091",
+             "4ef68fed17d39b5f23bb4b30"),
+            ("2d3fb1fe267c2e0126351cc169afb7ca25c0d8867167c55c5533e3715558a6b9",
+             "a0bbbcfeba507420e29aff13ebeaeb194782449236bef1c04640793d86732721",
+             "2739edacb4dc79885391a769"),
+        ] {
+            keys.seq = 19;
+            assert_eq!(next_traffic(&mut secret, &mut keys), Ok(()));
+            assert_eq!(&secret[..], hex(expected));
+            assert_eq!(&keys.key[..], hex(key));
+            assert_eq!(&keys.iv[..], hex(iv));
+            assert_eq!(keys.seq, 0);
+        }
+        keys.suite = 0;
+        assert_eq!(next_traffic(&mut secret, &mut keys), Err(Alert::InternalError));
+        assert_eq!(secret, [0; 32]);
+        assert_eq!(keys.key, [0; KEY_LEN]);
+        assert_eq!(keys.iv, [0; IV_LEN]);
+        assert_eq!(keys.seq, u64::MAX);
+    }
+
+    #[test]
+    fn every_suite_changes_the_record_key_and_rejects_old_traffic() {
+        for suite in [TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256,
+                      TLS_AES_128_CCM_SHA256, TLS_AES_128_CCM_8_SHA256] {
+            let mut secret = [7; 32];
+            let mut keys = TrafficKeys::from_secret(&secret, suite);
+            let mut peer = keys.clone();
+            keys.seq = 19;
+            let mut bytes = [0; 64];
+            let len = seal_record(&mut peer, CT_APPLICATION_DATA, b"old", &mut bytes).unwrap();
+            next_traffic(&mut secret, &mut keys).unwrap();
+            assert_eq!(open_record(&mut keys, &mut bytes[..len]), Err(Alert::BadRecordMac));
+            let mut peer = TrafficKeys::from_secret(&secret, suite);
+            let len = seal_record(&mut peer, CT_APPLICATION_DATA, b"new", &mut bytes).unwrap();
+            assert_eq!(open_record(&mut keys, &mut bytes[..len]), Ok((CT_APPLICATION_DATA, 3)));
+            assert_eq!(&bytes[5..8], b"new");
+        }
+    }
+
+    #[test]
+    fn post_handshake_messages_are_bounded_and_key_changes_end_a_record() {
+        for n in 0..5 {
+            assert_eq!(post_handshake(&[24, 0, 0, 1, 0][..n]), Ok(None));
+        }
+        assert_eq!(post_handshake(&[24, 0, 0, 1, 0]), Ok(Some((5, PostAction::KeyUpdate(false)))));
+        assert_eq!(post_handshake(&[24, 0, 0, 1, 1]), Ok(Some((5, PostAction::KeyUpdate(true)))));
+        assert_eq!(post_handshake(&[24, 0, 0, 1, 2]), Err(Alert::IllegalParameter));
+        for msg in [&[24, 0, 0, 0][..], &[24, 0, 0, 2], &[24, 1, 0, 0]] {
+            assert_eq!(post_handshake(msg), Err(Alert::DecodeError));
+        }
+        for msg in [&[24, 0, 0, 1, 0, 24][..], &[11, 0, 0, 0], &[13, 0, 0, 0]] {
+            assert_eq!(post_handshake(msg), Err(Alert::UnexpectedMessage));
+        }
+        assert_eq!(post_handshake(&[4, 0, 0, 2, 1]), Ok(None));
+        assert_eq!(post_handshake(&[4, 0, 0, 1, 7, 24]), Err(Alert::DecodeError));
+        let mut ticket = vec![4, 0, 0, 14];
+        ticket.extend([0; 8]);
+        ticket.extend([0, 0, 1, 42, 0, 0]);
+        ticket.extend([24, 0, 0, 1, 0]);
+        assert_eq!(post_handshake(&ticket), Ok(Some((18, PostAction::Discard))));
+        assert_eq!(post_handshake(&ticket[18..]), Ok(Some((5, PostAction::KeyUpdate(false)))));
     }
 
     #[test]

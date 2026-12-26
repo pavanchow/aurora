@@ -20,6 +20,7 @@ The [Pi restart log](docs/PI-RELEASE.md) belongs to the published image.
   ECDHE implementation alongside X25519. OpenSSL fixtures check group
   selection and authentication. Signatures remain classical. HMAC,
   SHA-256 and X25519 clear additional temporary state.
+  KeyUpdate rotates traffic secrets and keys with OpenSSL reply checks.
 - [Terminal wipe checks](docs/WIPE-BOUNDARY.md) sample registers and
   every byte of the named stacks on five paths with one and four
   emulated CPUs. A [signed launch policy](docs/SUPERVISED-LAUNCH.md)
@@ -29,7 +30,7 @@ The [Pi restart log](docs/PI-RELEASE.md) belongs to the published image.
   dedicated diagnostic build. Physical Ethernet, independent pre-reset
   RAM observation, power interruption and board-level DMA protection
   remain unverified.
-- The candidate has 382 host tests and 191 deterministic QEMU checks.
+- The candidate has 385 host tests and 191 deterministic QEMU checks.
   The experimental gates run separately.
 
 ## [0.5.0] - 2026-12-26

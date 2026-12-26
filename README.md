@@ -209,8 +209,8 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-**v0.7.0 candidate.** The host suite has **382 tests** across the simulator
-(35 library and 7 gates), logic (306), Kindling differential tests (5),
+**v0.7.0 candidate.** The host suite has **385 tests** across the simulator
+(35 library and 7 gates), logic (309), Kindling differential tests (5),
 network protocols (26) and X.509 mutations (3). The boot gate has
 **191 deterministic checks**. Optional live observations and the following
 experiments are separate.

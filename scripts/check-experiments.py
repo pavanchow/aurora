@@ -176,6 +176,7 @@ def main():
     check("SMP relay", python, "scripts/check-smp-relay.py")
     check("signed parallel jobs", python, "scripts/check-parallel-bundle.py")
     check("TCP streams", python, "scripts/check-tcp-streams.py")
+    check("TLS traffic updates", python, "scripts/check-tls-keyupdate.py")
     groups = subprocess.run(["openssl", "list", "-tls-groups"], capture_output=True, text=True)
     if "X25519MLKEM768" in groups.stdout or os.environ.get("AURORA_REQUIRE_HYBRID") == "1":
         check("TLS key exchanges", python, "scripts/check-tls-groups.py")

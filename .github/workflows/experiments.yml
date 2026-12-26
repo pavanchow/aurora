@@ -21,6 +21,8 @@ on:
       - "scripts/check-tcp-streams.py"
       - "scripts/check-ccm8.py"
       - "scripts/check-tls-groups.py"
+      - "scripts/check-tls-keyupdate.py"
+      - "scripts/fixtures/tls-keyupdate.c"
       - "scripts/tls_guest.py"
       - "logic/testdata/mlkem/**"
       - "scripts/check-experiments.py"
@@ -55,11 +57,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 libseccomp2 openssl qemu-system-arm binutils-aarch64-linux-gnu curl
+          sudo apt-get install -y python3 libseccomp2 openssl libssl-dev pkg-config build-essential qemu-system-arm binutils-aarch64-linux-gnu curl
       - name: Install macOS prerequisites
         if: runner.os == 'macOS'
         run: |
-          brew install python@3.13 openssl@3 qemu llvm mbedtls
+          brew install python@3.13 openssl@3 qemu llvm mbedtls pkgconf
           echo "AURORA_REQUIRE_HYBRID=1" >> "$GITHUB_ENV"
           echo "MBEDTLS_SERVER=$(brew --prefix mbedtls)/bin/ssl_server2" >> "$GITHUB_ENV"
           {
