@@ -26,8 +26,9 @@ checks.
 - A proof. The boot test plants a sentinel, wipes, and asserts the sentinel is
   gone from all managed session RAM.
 
-The point is simple. When the session ends, a stolen or imaged machine yields
-nothing, because the key is gone and the bytes are zero.
+The measured boundary is the defined session-owned RAM and processor
+state at the observed teardown points. A physical memory image, device
+buffer or interrupted wipe outside that boundary has no erasure guarantee.
 
 ## Crate layout and why it is split
 
@@ -62,8 +63,9 @@ QEMU loads the kernel ELF at `0x4008_0000` and begins at `_start`, defined in
    AArch64 EL1, lets EL1 use the physical timer through `CNTHCTL_EL2`, sets a
    sane `SCTLR_EL1`, and performs an `eret` down to EL1h. If QEMU already entered
    at EL1 this step is skipped.
-3. FP and SIMD access is enabled in `CPACR_EL1`. The Rust compiler emits SIMD and
-   floating-point register uses, which otherwise trap as exception class 0x07.
+3. FP and SIMD access is enabled in `CPACR_EL1` for EL1. The kernel
+   compiles for the soft-float target. EL0 FP/SIMD access remains trapped
+   because task switching does not preserve a user vector context.
 4. The exception vector table address is written to `VBAR_EL1`.
 5. The stack pointer is set to the top of the reserved boot stack, and BSS is
    zeroed.
@@ -593,17 +595,24 @@ local UDP server that accepts the query and never replies: `resolve` aborts in a
 few seconds with the deadline error, the shell answers a normal command, and QEMU
 exits cleanly, where an unbounded resolver would be killed by the watchdog.
 
-Amnesia extends to TLS. The x25519 private key, all of the traffic secrets and
-keys, the transcript state, and the decrypted response plaintext live in the
-reserved network region (`TlsScratch` inside the netbuf region), so a wipe scrubs
-every one of them. The boot test proves it: it fetches a sentinel-carrying payload
-over TLS, confirms the decrypted sentinel is present in the network region, wipes,
-and asserts the sentinel is gone.
+Amnesia extends to TLS. The exchange owner keeps fresh X25519, P-384 and
+ML-KEM private state in fixed, guarded stack storage and clears all offers
+on the first agreement attempt. Traffic secrets, keys, transcript and
+buffered records in `TlsScratch` are cleared at connection return. The
+response remains in the reserved network region until its owner releases
+it or a wipe scrubs the region. The boot test fetches a sentinel-carrying
+payload over TLS, confirms its plaintext is present in the network region,
+wipes and asserts the sentinel is gone. That checks the monitored
+plaintext, without proving removal of every compiler-created secret copy.
 
-Honest limits: TLS 1.3 only with no TLS 1.2 fallback, four cipher suites and
-one key-exchange group (x25519; P-384 ECDHE was withdrawn after review), one connection at a time, no session resumption or 0-RTT
-(tickets received after the handshake are ignored), and the certificate-validation
-scope described above.
+The [TLS scope](docs/TLS-GROUPS.md) is TLS 1.3, four SHA-256 record
+suites and three exact initial shares, X25519MLKEM768, X25519 and
+secp384r1. The restored [P-384 exchange](docs/P384-ECDHE.md) uses a
+separate fixed-operation path. The old variable-time withdrawal remains
+historically correct. Hybrid negotiation combines ML-KEM and X25519
+but retains classical server authentication. TLS connections stay serial,
+with no TLS 1.2 fallback, HRR, PSK, resumption or 0-RTT. The
+certificate-validation limits described above remain.
 
 ## The wipe
 
@@ -630,9 +639,14 @@ stale ciphertext lingers in a cache line. The wipe reads the generic timer count
 before and after and prints the duration in generic timer ticks.
 
 Shell wipe, network proof, active session replacement, experiment teardown and shutdown
-move to a clean stack and discard prior caller frames. Internal returning
-wipes retain their live callers. Fatal paths halt after a lock-free scrub.
-Every path stops admitted peers before reusing their memory.
+move to a clean stack and discard prior caller frames. They finish with
+a stackless scrub of the cleanup stack and a defined register clear before
+a continuation starts. Panic and fatal fault use the corresponding
+nonreturning retirement step. The [QMP boundary gate](scripts/check-wipe-boundary.py)
+seeds the active stack, X22 and Q31 before checking six stack ranges and
+CPU 0 registers afterward on one and four CPUs. Internal returning
+wipes retain their live callers. Every path stops admitted peers before
+reusing their memory. Physical register and cache erasure remain unverified.
 
 ## Interrupts and the timer
 
@@ -645,9 +659,10 @@ enable, acknowledge, and end-of-interrupt.
 computes an interval for a 100 Hz tick, loads `CNTP_TVAL_EL0`, enables
 `CNTP_CTL_EL0`, and enables the timer PPI, which on `virt` is interrupt id 30.
 On each interrupt the handler reloads the countdown and increments a tick
-counter. That tick is the heartbeat of preemption. The related generic timer
-physical counter, `CNTPCT_EL0`, sampled across small variable delays, is the
-best-effort entropy source for the session key.
+counter. That tick is the heartbeat of preemption. The related physical
+counter, `CNTPCT_EL0`, bounds elapsed task time. Ordinary session keys
+prefer hardware entropy and retain a labelled best-effort timer fallback.
+TLS ephemeral keys require successful hardware draws on every request.
 
 ## Scheduler and context switch
 
@@ -665,8 +680,8 @@ in `ELR`, interrupts unmasked in `SPSR`, and a return trampoline in the link
 register. Task 0 is the boot context itself, and its saved stack pointer is
 filled in on the first switch away from it.
 
-A task ID is 16 times the CPU number plus the local slot. Slot zero is
-the CPU's boot or idle context. Counts describe the local queue, as do
+A scheduler-local TCB ID is 16 times the CPU number plus the local slot.
+Slot zero is the CPU's boot or idle context. Counts describe the local queue, as do
 shell listings. Foreign IDs cannot be killed or reclaimed locally. There
 is no live kernel stack migration. Only the owner allocates slots with IRQs masked,
 so dropping the queue lock before the assembly restore cannot expose a
@@ -675,6 +690,18 @@ the other queues only after [acknowledged stop](docs/HARDWARE-SECURITY.md#smp).
 Only boot-qualified peers may restart in a fresh session. The
 [cooperative relay](docs/SMP-RELAY.md) moves a fixed user continuation
 between new tasks after retiring the old one.
+
+The [independent-task runtime](docs/SMP-WORK.md#independent-el0-tasks)
+adds stable logical IDs above those local TCBs. A logical ID binds a
+boot-wide generation and one of eight slots. Its private user root,
+physical pages, saved registers, capability mask, original elapsed
+budget, SVC limit and directed endpoint remain with it across repeated
+moves. The source reserves a handoff, switches away and flushes its local
+TLB before releasing the root. The destination acquires exclusive
+ownership and restores only the user frame on a freshly cleared local
+kernel stack. User mappings remain immutable until retirement. A move
+can lose to exit, fault, timeout or cancellation. No privileged stack,
+held guard or kernel worker migrates.
 
 A context switch is a stack-pointer swap. On a timer IRQ the handler saves the
 outgoing task's context onto its stack, calls the run-queue to pick the next
@@ -699,6 +726,18 @@ the length. `gettime` returns the tick count. `yield` switches tasks. `exit`
 marks the task exited and switches away, and if the boot task exits it wipes and
 powers the machine off. User-side wrappers issue the `svc` and read the result
 back from `x0`.
+
+Independent signed tasks use a separate allowlist for explicit migration,
+current CPU identification, generation-bound word channels and
+[clock/sum services](docs/SMP-SERVICES.md). They cannot use the shell,
+ordinary mailboxes, vault or unrestricted network. Each call intersects
+signed task grants with current session grants and charges the signed
+call budget, including a denial or poll. Elapsed time includes queue time
+and remains anchored to initial publication through migration. CPU 0
+issues bounded services from its timer handler without waiting for peers.
+Cancellation or retirement prevents late service results from replacing
+another request. Wipe closes mailboxes and parks all admitted peers
+before clearing the table and returning its frames.
 
 Shutdown uses PSCI `SYSTEM_OFF` over the HVC conduit (function 0x84000008), which
 makes QEMU exit with status 0. A clean shutdown wipes first, so the machine
@@ -825,13 +864,19 @@ which the wipe covers but which is not zeroed the instant a value drops. The
 network stack is polled and can service two HTTP streams or a single
 TLS connection. The returning wipe retains live caller frames. Peers park
 at wipe and restart only on a fresh session after successful boot admission.
-Ordinary signed workers remain pinned. [Teams](docs/SMP-WORK.md#signed-teams)
-can move private user state and directed endpoint grants once after all
-source tasks retire. A fixed EL0 program
-can [move at a checkpoint](docs/SMP-RELAY.md).
+Ordinary synchronous signed workers remain pinned. [Teams](docs/SMP-WORK.md#signed-teams)
+can move private user state and directed endpoint grants at one collective
+checkpoint. A [fixed relay](docs/SMP-RELAY.md) retains its regression
+protocol. [Independent tasks](docs/SMP-WORK.md#independent-el0-tasks)
+now support repeated migration at saved timer/SVC boundaries on all four
+CPUs, with bounded cancellable CPU 0 services. No automatic work stealing,
+shared writable user roots or unrestricted device interface is implemented.
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
-P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256 with x25519 (P-384 is signature-only); there is no
-default revocation check (see the opt-in stapled-OCSP policy) and no TLS 1.2 fallback. Its real RTC date check
+P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains. Its four SHA-256
+record suites use ChaCha20-Poly1305, AES-128-GCM, AES-128-CCM and
+AES-128-CCM-8 with X25519, the separate P-384 ECDHE path or
+X25519MLKEM768. There is no default revocation check (see the opt-in
+stapled-OCSP policy) or TLS 1.2 fallback. Its real RTC date check
 uses a 32-bit PL031 counter that wraps in 2106. `docs/HARDENING-PLAN.md` separates
 what is landed from the remaining work.
 

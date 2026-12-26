@@ -67,3 +67,9 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 
 The public site is [docs/index.html](index.html): a browser model of the amnesic
 session with links to the real kernel and its proof.
+
+
+- [v0.7.0 implementation and remaining dependencies](V0.7.0-IMPLEMENTATION.md)
+- [v0.7.0 work split, findings and review](ROUND-v0.7.0-REVIEW.md)
+- [v0.7.0 selected raw verification output](v0.7.0-evidence.log)
+- [Mac experimental report](v0.7.0-experiments-macos.json) and [Linux experimental report](v0.7.0-experiments-linux.json)

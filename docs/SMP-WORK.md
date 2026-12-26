@@ -4,8 +4,11 @@ The trusted shell can start [independent EL0 tasks](#independent-el0-tasks)
 or submit one synchronous job at a time. Both require an active session
 with `CAP_COMPUTE`. CPU 0 chooses the currently running mask. A guest with
 one CPU, or a guest that fell back to one CPU, uses mask `0x1`.
-The shell commands are separate from the agent room's five operations.
-The untrusted room agent has no shell.
+Independent tasks have stable logical IDs, explicit repeated migration
+and signed elapsed/SVC budgets. The synchronous sum, bundle, team and
+relay paths keep their narrower contracts below. The shell commands are
+separate from the agent room's five operations. The untrusted room agent
+has no shell.
 
 ## Parallel sum
 
@@ -319,6 +322,8 @@ discarding task ownership and clearing the shared memory and roots.
 ```sh
 cargo test -p aurora-logic task_state
 python3 scripts/check-smp-tasks.py
+python3 scripts/check-smp-services.py
+python3 scripts/check-wipe-boundary.py
 ```
 
 The gate uses QEMU, OpenSSL 3 and LLVM tools or AArch64 GNU binutils.
@@ -330,5 +335,9 @@ Eight non-yielding tasks share one CPU before six migrate. Separate
 cases exercise revocation, faults, timeouts, cancellation, active
 replacement and stop acknowledgements with memory readback after
 ordinary wipe, panic and fatal fault. These observations cover QEMU
-guest state. They do not establish physical-board cache or register
-erasure.
+guest state. The [service gate](SMP-SERVICES.md) also checks that an
+issued CPU 0 request keeps its original deadline through migration and
+that a sibling reply survives another task's budget exhaustion. The
+[terminal-boundary gate](../scripts/check-wipe-boundary.py) inspects
+stackless CPU 0 retirement after ordinary and fatal paths. They do not
+establish physical-board cache or register erasure.

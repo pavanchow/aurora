@@ -1,28 +1,28 @@
 [1/3] building kernel (release, aarch64-unknown-none-softfloat)
-   Compiling aurora-kernel v0.5.0 (<local-path>)
-    Finished `release` profile [optimized] target(s) in 6.11s
-[server] starting local HTTP server on <address>:62368 serving collatz.txt
-[server] starting local TLS 1.3 server on <address>:62369 (Ed25519, ChaCha20)
-[server] starting authenticated ECDSA chain server on <address>:62370
-[server] starting untrusted-root server on <address>:62371
-[server] starting broken-chain server on <address>:62372
-[server] starting wrong-name server on <address>:62373
-[server] starting AES-128-GCM TLS 1.3 server on <address>:62374
-[server] starting AES-128-CCM TLS 1.3 server on <address>:62383
-[server] starting P-384 ECDHE TLS 1.3 server on <address>:62375
+   Compiling aurora-kernel v0.7.0 (/private/tmp/aurora-check)
+    Finished `release` profile [optimized] target(s) in 4.81s
+[server] starting local HTTP server on LOOPBACK:49933 serving collatz.txt
+[server] starting local TLS 1.3 server on LOOPBACK:49934 (Ed25519, ChaCha20)
+[server] starting authenticated ECDSA chain server on LOOPBACK:49935
+[server] starting untrusted-root server on LOOPBACK:49936
+[server] starting broken-chain server on LOOPBACK:49937
+[server] starting wrong-name server on LOOPBACK:49938
+[server] starting AES-128-GCM TLS 1.3 server on LOOPBACK:49939
+[server] starting AES-128-CCM TLS 1.3 server on LOOPBACK:49948
+[server] starting P-384 ECDHE TLS 1.3 server on LOOPBACK:49940
 [2/3] booting in QEMU (timeout 60s)
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.5.0)
+  Aurora aarch64 kernel  (v0.7.0)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798278447
+[rtc] PL031 online, unix time 1798308513
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [boot] dedicated wipe guard page is unmapped
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
-[frames] allocated 0x40b8d000 and 0x40b8e000, 8190 of 8192 free
+[frames] allocated 0x40ba9000 and 0x40baa000, 8190 of 8192 free
 [frames] freed both, 8192 free again
 [boot] GICv2 up, generic timer at 100 Hz
 [boot] scheduler ready with 3 tasks
@@ -34,39 +34,39 @@
 [demo] letting worker tasks run:
 [task-A] step 1 (tick 1)
 [task-B] step 1 (tick 1)
-[task-A] step 2 (tick 2)
+[task-A] step 2 (tick 1)
+[task-B] step 2 (tick 1)
 [task-A] step 3 (tick 2)
-[task-B] step 2 (tick 2)
-[task-A] step 4 (tick 3)
-[task-A] step 5 (tick 3)
-[task-B] step 3 (tick 3)
+[task-A] step 4 (tick 2)
+[task-B] step 3 (tick 2)
+[task-A] step 5 (tick 2)
+[task-B] step 4 (tick 3)
+[task-B] step 5 (tick 3)
 [task-A] done
-[task-B] step 4 (tick 4)
-[task-B] step 5 (tick 4)
 [task-B] done
-[demo] both workers finished after 5 ticks
+[demo] both workers finished after 3 ticks
 [smp] continuing on CPU 0 (stop mask 0x0)
-[syscall] gettime -> 5 ticks
+[syscall] gettime -> 3 ticks
 [syscall] write ok
 [syscall] write returned 19
 
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: af9cad726a855f36bed528f49fe1492ac96967f379d467e4d9f2d84c77895a176f80635aff4cfe8476e77508e6 (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: cc4427a56b16ff39f5615fe4df2e4a7c3ba50cdadb52f58fc89e8e3e87ac5573a6ecef6b4b0df8dd9fab2dbafe (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743328 bytes (key+vault+frames+net+heap+stack) in 48249000 cycles (48249 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743344 bytes (key+vault+frames+net+heap+stack) in 29401000 cycles (29401 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
-[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046992 bytes
 [amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
 
 [amnesia] === cache-pressure wipe probe ===
 [amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743296 bytes (key+vault+frames+net+heap+stack) in 44320000 cycles (44320 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743312 bytes (key+vault+frames+net+heap+stack) in 26914000 cycles (26914 us at 1000000000 Hz), caches flushed
 [amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
 [amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
 [persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
@@ -74,12 +74,12 @@
 
 [isolation] === EL0 user-mode isolation probe ===
 [isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
-[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40a8d000 directly, which must fault
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40aa9000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
-[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040a8d000
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040aa9000
 [isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
 [isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
 [isolation] page-walk permission check PASS
@@ -93,15 +93,15 @@
 [runtime] EL0 task C reused a vacated slot
 [runtime] EL0 task C reused a vacated slot
 [runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [runtime] fault task: legal write, then deliberate vault read
-[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
 [runtime] FP task: marker before FMOV
-[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
 [runtime] EL0 busy loop: timer preemption
@@ -119,6 +119,11 @@ aurora shell commands:
   uptime               time since boot
   mem                  heap and physical frame usage
   echo <text>          print text back
+  parallel spawn ...   start one signed EL0 program in the background
+  parallel status ID   read task location, progress and final result
+  parallel migrate ID CPU | parallel link ID PEER
+  parallel cancel ID | parallel reap ID
+  cap [revoke] time|msg|compute  change a session grant
   parallel bundle ...  run a signed, CPU-mask-bound EL0 payload
   parallel team ...    run signed private EL0 tasks with directed channels
   parallel relay N     hand off a suspended EL0 job between CPUs
@@ -155,7 +160,7 @@ aurora> session start
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> vault put api-key s3cr3t-token-value
 [vault] note: inline value is echoed; prefer 'vault put <key>' and the hidden prompt
-[vault] put 'api-key' -> 18 bytes ciphertext: c883fda9099653ca7e5e50aed67fd6797178 (encrypted, RAM-only)
+[vault] put 'api-key' -> 18 bytes ciphertext: 4a46c14a895425feb0aff2d59f7848b4fb60 (encrypted, RAM-only)
 aurora> vault get api-key
 [vault] get 'api-key' -> "s3cr3t-token-value" (decrypted)
 aurora> run hello
@@ -197,82 +202,82 @@ aurora> cap net
 aurora> net aurora-agent-task-01
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
-[net] resolving gateway <address> via ARP...
-[net] ARP reply: gateway is at <mac> (round trip ok)
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
+[net] resolving gateway 10.0.2.2 via ARP...
+[net] ARP reply: gateway is at 52:55:0a:00:02:02 (round trip ok)
 [net] ICMP echo reply received: "aurora-agent-tas" (payload match: true)
 [net] round trip complete: sent a task and received the result back
-aurora> fetch http://<address>:62368/collatz.txt
-[fetch] GET http://<address>:62368/collatz.txt -> resolving <address> ... <address>
+aurora> fetch http://10.0.2.2:49933/collatz.txt
+[fetch] GET http://10.0.2.2:49933/collatz.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch http://<address>:62376/chunked
-[fetch] GET http://<address>:62376/chunked -> resolving <address> ... <address>
+aurora> fetch http://10.0.2.2:49941/chunked
+[fetch] GET http://10.0.2.2:49941/chunked -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 16 bytes
 [fetch] body: CHUNKED-OK-Zx9Q
 
-aurora> post http://<address>:62376/post AURORA-POST-BODY-Zx9Q
-[send] POST http://<address>:62376/post -> resolving <address> ... <address>
+aurora> post http://10.0.2.2:49941/post AURORA-POST-BODY-Zx9Q
+[send] POST http://10.0.2.2:49941/post -> resolving 10.0.2.2 ... 10.0.2.2
 [send] POST HTTP status: 200, body 13 bytes
 [send] body: POST-OK-Zx9Q
 
-aurora> send PUT http://<address>:62376/post AURORA-POST-BODY-Zx9Q
-[send] PUT http://<address>:62376/post -> resolving <address> ... <address>
+aurora> send PUT http://10.0.2.2:49941/post AURORA-POST-BODY-Zx9Q
+[send] PUT http://10.0.2.2:49941/post -> resolving 10.0.2.2 ... 10.0.2.2
 [send] PUT HTTP status: 200, body 12 bytes
 [send] body: PUT-OK-Zx9Q
 
-aurora> send DELETE http://<address>:62376/post AURORA-POST-BODY-Zx9Q
-[send] DELETE http://<address>:62376/post -> resolving <address> ... <address>
+aurora> send DELETE http://10.0.2.2:49941/post AURORA-POST-BODY-Zx9Q
+[send] DELETE http://10.0.2.2:49941/post -> resolving 10.0.2.2 ... 10.0.2.2
 [send] DELETE HTTP status: 200, body 15 bytes
 [send] body: DELETE-OK-Zx9Q
 
-aurora> send POST http://<address>:62376/post/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AURORA-POST-BODY-Zx9Q
-[send] POST http://<address>:62376/post/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -> resolving <address> ... <address>
+aurora> send POST http://10.0.2.2:49941/post/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa AURORA-POST-BODY-Zx9Q
+[send] POST http://10.0.2.2:49941/post/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -> resolving 10.0.2.2 ... 10.0.2.2
 [send] POST HTTP status: 200, body 18 bytes
 [send] body: POST-LONG-OK-Zx9Q
 
-aurora> fetch -L http://<address>:62377/start
-[fetch] GET http://<address>:62377/start -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/next
-[fetch] GET http://<address>:62377/next -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/final
-[fetch] GET http://<address>:62377/final -> resolving <address> ... <address>
+aurora> fetch -L http://10.0.2.2:49942/start
+[fetch] GET http://10.0.2.2:49942/start -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/next
+[fetch] GET http://10.0.2.2:49942/next -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/final
+[fetch] GET http://10.0.2.2:49942/final -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 17 bytes
 [fetch] body: REDIRECT-OK-Zx9Q
 
-aurora> fetch -L http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect limit reached (5 redirects); not following http://<address>:62377/loop
+aurora> fetch -L http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect limit reached (5 redirects); not following http://10.0.2.2:49942/loop
 [fetch] HTTP status: 302, body 0 bytes
 [fetch] body:
-aurora> fetch -L http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect 302 -> http://<address>:62377/loop
-[fetch] GET http://<address>:62377/loop -> resolving <address> ... <address>
-[fetch] redirect limit reached (5 redirects); not following http://<address>:62377/loop
+aurora> fetch -L http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect 302 -> http://10.0.2.2:49942/loop
+[fetch] GET http://10.0.2.2:49942/loop -> resolving 10.0.2.2 ... 10.0.2.2
+[fetch] redirect limit reached (5 redirects); not following http://10.0.2.2:49942/loop
 [fetch] HTTP status: 302, body 0 bytes
 [fetch] body:
-aurora> fetch https://<address>:62370/secure.txt
-[fetch] GET https://<address>:62370/secure.txt -> resolving <address> ... <address>
+aurora> fetch https://10.0.2.2:49935/secure.txt
+[fetch] GET https://10.0.2.2:49935/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -282,50 +287,61 @@ aurora> fetch https://<address>:62370/secure.txt
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch https://<address>:62374/secure.txt
-[fetch] GET https://<address>:62374/secure.txt -> resolving <address> ... <address>
+aurora> fetch https://10.0.2.2:49940/secure.txt
+[fetch] GET https://10.0.2.2:49940/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
+[tls] version: TLS 1.3
+[tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
+[tls] key exchange group: secp384r1 (0x0018)
+[tls] server CertificateVerify scheme: ecdsa_secp256r1_sha256 (0x0403), leaf signature verified: true
+[tls] certificate subject CN: aurora.local
+[tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
+[fetch] HTTP status: 200, body 44 bytes
+[fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
+
+aurora> fetch https://10.0.2.2:49939/secure.txt
+[fetch] GET https://10.0.2.2:49939/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_AES_128_GCM_SHA256 (0x1301)
-[tls] key exchange group: x25519 (0x001d)
+[tls] key exchange group: X25519MLKEM768 (0x11ec)
 [tls] server CertificateVerify scheme: ecdsa_secp256r1_sha256 (0x0403), leaf signature verified: true
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch https://<address>:62383/secure.txt
-[fetch] GET https://<address>:62383/secure.txt -> resolving <address> ... <address>
+aurora> fetch https://10.0.2.2:49948/secure.txt
+[fetch] GET https://10.0.2.2:49948/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_AES_128_CCM_SHA256 (0x1304)
-[tls] key exchange group: x25519 (0x001d)
+[tls] key exchange group: X25519MLKEM768 (0x11ec)
 [tls] server CertificateVerify scheme: ecdsa_secp256r1_sha256 (0x0403), leaf signature verified: true
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [fetch] HTTP status: 200, body 44 bytes
 [fetch] body: COLLATZ-STOP-27=111 PEAK=9232 SENTINEL=Zx9Q
 
-aurora> fetch --require-ocsp https://<address>:62382/secure.txt
-[fetch] GET https://<address>:62382/secure.txt -> resolving <address> ... <address>
+aurora> fetch --require-ocsp https://10.0.2.2:49947/secure.txt
+[fetch] GET https://10.0.2.2:49947/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] OCSP staple verified: good (issuer-signed)
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
-[tls] key exchange group: x25519 (0x001d)
+[tls] key exchange group: X25519MLKEM768 (0x11ec)
 [tls] server CertificateVerify scheme: ecdsa_secp256r1_sha256 (0x0403), leaf signature verified: true
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [fetch] HTTP status: 200, body 13 bytes
 [fetch] body: OCSP-OK-Zx9Q
 
-aurora> fetch --require-ocsp https://<address>:62374/secure.txt
-[fetch] GET https://<address>:62374/secure.txt -> resolving <address> ... <address>
+aurora> fetch --require-ocsp https://10.0.2.2:49939/secure.txt
+[fetch] GET https://10.0.2.2:49939/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: OCSP response missing
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 4
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 204
 [compute] done
-aurora> tlsinfo https://<address>:62370/secure.txt
-[tlsinfo] handshaking with <address>:62370 ... <address>
+aurora> tlsinfo https://10.0.2.2:49935/secure.txt
+[tlsinfo] handshaking with 10.0.2.2:49935 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -333,77 +349,77 @@ aurora> tlsinfo https://<address>:62370/secure.txt
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [tlsinfo] handshake ok, server answered HTTP 200
-aurora> fetch https://<address>:62371/secure.txt
-[fetch] GET https://<address>:62371/secure.txt -> resolving <address> ... <address>
+aurora> fetch https://10.0.2.2:49936/secure.txt
+[fetch] GET https://10.0.2.2:49936/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: no path to an embedded trusted root
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 1
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 201
 [compute] done
-aurora> fetch https://<address>:62372/secure.txt
-[fetch] GET https://<address>:62372/secure.txt -> resolving <address> ... <address>
+aurora> fetch https://10.0.2.2:49937/secure.txt
+[fetch] GET https://10.0.2.2:49937/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: a chain signature did not verify
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 2
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 202
 [compute] done
-aurora> fetch https://<address>:62373/secure.txt
-[fetch] GET https://<address>:62373/secure.txt -> resolving <address> ... <address>
+aurora> fetch https://10.0.2.2:49938/secure.txt
+[fetch] GET https://10.0.2.2:49938/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] certificate rejected: host name does not match certificate
 [fetch] request failed (no response / TLS or HTTP error)
 aurora> compute 200 + 3
 [compute] running 8 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
   -> 203
 [compute] done
-aurora> fetch-with api-key https://<address>:62378/broker
+aurora> fetch-with api-key https://10.0.2.2:49943/broker
 [broker] denied: no matching secret-use grant for this host and port
-aurora> vault grant api-key <address>:62378 /broker
-[broker] granted 'api-key' for https://<address>:62378/broker (max response 32768 bytes)
-aurora> fetch-with api-key https://<address>:62378/other
+aurora> vault grant api-key 10.0.2.2:49943 /broker
+[broker] granted 'api-key' for https://10.0.2.2:49943/broker (max response 32768 bytes)
+aurora> fetch-with api-key https://10.0.2.2:49943/other
 [broker] denied: no matching secret-use grant for this host and port
-aurora> fetch-with api-key https://<address>:62378/broker
-[broker] GET https://<address>:62378/broker with api-key (value hidden) -> resolving ... <address>
+aurora> fetch-with api-key https://10.0.2.2:49943/broker
+[broker] GET https://10.0.2.2:49943/broker with api-key (value hidden) -> resolving ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
-[tls] key exchange group: x25519 (0x001d)
+[tls] key exchange group: X25519MLKEM768 (0x11ec)
 [tls] server CertificateVerify scheme: ecdsa_secp256r1_sha256 (0x0403), leaf signature verified: true
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [broker] HTTP status: 200, body 15 bytes
 [broker] body: BROKER-OK-Zx9Q
 
-aurora> vault grant api-key <address>:62378 /broker 1
-[broker] granted 'api-key' for https://<address>:62378/broker (max response 1 bytes)
-aurora> fetch-with api-key https://<address>:62378/broker
-[broker] GET https://<address>:62378/broker with api-key (value hidden) -> resolving ... <address>
+aurora> vault grant api-key 10.0.2.2:49943 /broker 1
+[broker] granted 'api-key' for https://10.0.2.2:49943/broker (max response 1 bytes)
+aurora> fetch-with api-key https://10.0.2.2:49943/broker
+[broker] GET https://10.0.2.2:49943/broker with api-key (value hidden) -> resolving ... 10.0.2.2
 [broker] denied: response exceeds grant byte cap of 1 bytes
 aurora> vault revoke api-key
 [broker] revoked 'api-key'
-aurora> fetch-with api-key https://<address>:62378/broker
+aurora> fetch-with api-key https://10.0.2.2:49943/broker
 [broker] denied: no matching secret-use grant for this host and port
-aurora> bundle 1798278417 1798279347 1758a7e6ef8b9981f6ae4c754eff04bf43d364c55d05659e4e0b618ae09946aad14e4d5329aa4bcdf18609b52f2741dc26766422bc03f8dc0f4034f774989c07 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
+aurora> bundle 1798308483 1798309413 a44b0def24540392eada6f4942e5e32bab560a6279c0e211279076c0748a8e45dec5a59a0c39f55d4d01a19a192a03da4a33acba3859048001d62b6c5849ac00 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] signature verified; EL0 task 1 started (code 60B, data 33B, aspace 0)
 [bundle] signed EL0 workload ran
 [bundle] signed EL0 workload ran
 [bundle] workload exited; its EL0 address space was destroyed
-aurora> bundle 1798278417 1798279347 1658a7e6ef8b9981f6ae4c754eff04bf43d364c55d05659e4e0b618ae09946aad14e4d5329aa4bcdf18609b52f2741dc26766422bc03f8dc0f4034f774989c07 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
+aurora> bundle 1798308483 1798309413 a54b0def24540392eada6f4942e5e32bab560a6279c0e211279076c0748a8e45dec5a59a0c39f55d4d01a19a192a03da4a33acba3859048001d62b6c5849ac00 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] rejected: signature did not verify
-aurora> bundle 1798278417 1798279347 1758a7e6ef8b9981f6ae4c754eff04bf43d364c55d05659e4e0b618ae09946aad14e4d5329aa4bcdf18609b52f2741dc26766422bc03f8dc0f4034f774989c07 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
+aurora> bundle 1798308483 1798309413 a44b0def24540392eada6f4942e5e32bab560a6279c0e211279076c0748a8e45dec5a59a0c39f55d4d01a19a192a03da4a33acba3859048001d62b6c5849ac00 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] rejected: this exact signed bundle was already used
-aurora> bundle 1798274817 1798275747 7cf7d41a84fd07c2e75cd5bd38157ce143d6f8af70bdaaa9c1144b151325f38dec1f77a0b64e0b68c2c438e3d97ece90767b16a20bf5f530d277a062f4a82b07 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
+aurora> bundle 1798304883 1798305813 b5bdcc502754a830d2be416840a86ce446acdf0f04e86668d61597089839a7d14f09b5884efc8fdb711dbf1dbcdbecc0553b37581e7e550fc487da080bf0a004 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] rejected: signed bundle is outside its validity window
-aurora> bundle 1798278417 1798279347 27524b3a906727b0ef78b8e7a5f5df4d68ae58ee63c7942c299ac1fb7a90a41e6c0e899074744fbb85c9b1869e8b66b4195c7bfaac93d9601c0a3216303a580a f30300aaf40301aae80080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d206e6f2d6361706162696c69747920776f726b6c6f6164206578697465640a
+aurora> bundle 1798308483 1798309413 541aebe5ceae0e9b6c92ff70dcf18d968374ba49a50e0b853d00a920a10b697434e1d5fbbaaf03988ccb35717749808e8ec9551556186c217ebacb56254fe60a f30300aaf40301aae80080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d206e6f2d6361706162696c69747920776f726b6c6f6164206578697465640a
 [bundle] signature verified; EL0 task 1 started (code 44B, data 39B, aspace 0)
 [syscall] DENIED EL0 syscall 7: task lacks capability
 [bundle] no-capability workload exited
 [bundle] workload exited; its EL0 address space was destroyed
-aurora> fetch -k https://<address>:62369/secure.txt
-[fetch] GET https://<address>:62369/secure.txt -> resolving <address> ... <address>
+aurora> fetch -k https://10.0.2.2:49934/secure.txt
+[fetch] GET https://10.0.2.2:49934/secure.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
-[tls] key exchange group: x25519 (0x001d)
+[tls] key exchange group: X25519MLKEM768 (0x11ec)
 [tls] server CertificateVerify scheme: ed25519 (0x0807), leaf signature verified: true
 [tls] certificate subject CN: aurora.local
 [tls] validation level: insecure/pinned self-test mode (-k)
@@ -417,7 +433,7 @@ aurora> fetch https://google.com/
 [fetch] GET https://google.com:443/ -> resolving google.com ... [dns] no response within deadline
 FAILED (dns)
 aurora> resolve example.com
-[dns] resolving example.com via <address>:53 ... [dns] no response within deadline
+[dns] resolving example.com via 10.0.2.3:53 ... [dns] no response within deadline
 no answer (offline or no record); not a gate failure
 aurora> compute
 [compute] enter program, end with a single '.' on its own line
@@ -13804,19 +13820,19 @@ aurora> compute 10 + 7
 [compute] done
 aurora> session start
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] prior session scrubbed before restart: 45743904 bytes in 44638000 cycles
+[wipe] prior session scrubbed before restart: 45743904 bytes in 34105000 cycles
 [session] started id=2 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-aurora> cap net host <address>:62368
-[netcap] granted network access to <address>:62368
-aurora> netamnesia http://<address>:62368/collatz.txt
+aurora> cap net host 10.0.2.2:49933
+[netcap] granted network access to 10.0.2.2:49933
+aurora> netamnesia http://10.0.2.2:49933/collatz.txt
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [netamnesia] === proving fetched network bytes do not survive a wipe ===
-[netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 3 time(s) in the network buffers before wipe
+[netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 2 time(s) in the network buffers before wipe
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 43085000 cycles (43085 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 32173000 cycles (32173 us at 1000000000 Hz), caches flushed
 [netamnesia] post-wipe scan: 0 nonzero bytes in 262144 network buffer bytes
 [netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone
 aurora> session start
@@ -13824,15 +13840,15 @@ aurora> session start
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> cap net
 [cap] granted 0b10000, session caps now 0b11111
-aurora> netamnesia -k https://<address>:62369/secure.txt
+aurora> netamnesia -k https://10.0.2.2:49934/secure.txt
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [netamnesia] === proving fetched network bytes do not survive a wipe ===
 [netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region
-[netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 2 time(s) in the network buffers before wipe
+[netamnesia] fetched 44 body bytes (status 200); 32-byte real-body fingerprint present 1 time(s) in the network buffers before wipe
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 43398000 cycles (43398 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 32147000 cycles (32147 us at 1000000000 Hz), caches flushed
 [netamnesia] post-wipe scan: 0 nonzero bytes in 262144 network buffer bytes
 [netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone
 aurora> session start
@@ -13843,13 +13859,13 @@ aurora> cap net
 aurora> netamnesia http://example.com/
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [netamnesia] === proving fetched network bytes do not survive a wipe ===
 [dns] no response within deadline
 [netamnesia] resolve failed
 aurora> wipe
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 38479000 cycles (38479 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 32194000 cycles (32194 us at 1000000000 Hz), caches flushed
 [wipe] shell restarted on dedicated wipe stack (1048576 bytes)
 aurora> session start
 [session] started id=5 key=32B (RAM-only) caps=0b1111
@@ -13860,7 +13876,7 @@ aurora> residue 5a7839512d5345435245542d574950452d376633613963
 [residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 wipe_stack=0 estack=0 task_stacks=0 history=1 total=1
 aurora> wipe
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 38847000 cycles (38847 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 31054000 cycles (31054 us at 1000000000 Hz), caches flushed
 [wipe] shell restarted on dedicated wipe stack (1048576 bytes)
 aurora> residue 5a7839512d5345435245542d574950452d376633613963
 [residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 wipe_stack=0 estack=0 task_stacks=0 history=0 total=0
@@ -13870,23 +13886,23 @@ aurora> session start
 aurora> cap net
 [cap] granted 0b10000, session caps now 0b11111
 aurora> resolve Zx9Q-WIPE-STACK-RESIDUE-SECRET.invalid
-[dns] resolving Zx9Q-WIPE-STACK-RESIDUE-SECRET.invalid via <address>:53 ... [net] virtio-net at 0xa003e00 (mmio version 2)
+[dns] resolving Zx9Q-WIPE-STACK-RESIDUE-SECRET.invalid via 10.0.2.3:53 ... [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [dns] no response within deadline
 no answer (offline or no record); not a gate failure
 aurora> residue 5a7839512d574950452d535441434b2d524553494455452d534543524554
-[residue] vault=0 frames=0 netbuf=10 heap=0 stack=0 wipe_stack=3 estack=0 task_stacks=0 history=1 total=14
+[residue] vault=0 frames=0 netbuf=10 heap=0 stack=0 wipe_stack=2 estack=0 task_stacks=0 history=1 total=13
 aurora> session start
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] prior session scrubbed before restart: 45743904 bytes in 41863000 cycles
+[wipe] prior session scrubbed before restart: 45743904 bytes in 35647000 cycles
 [session] started id=7 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> residue 5a7839512d574950452d535441434b2d524553494455452d534543524554
 [residue] vault=0 frames=0 netbuf=0 heap=0 stack=0 wipe_stack=0 estack=0 task_stacks=0 history=0 total=0
 aurora> session start
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] prior session scrubbed before restart: 45743904 bytes in 39949000 cycles
+[wipe] prior session scrubbed before restart: 45743904 bytes in 100504000 cycles
 [session] started id=8 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
 aurora> compute 11 + 33
@@ -13894,34 +13910,34 @@ aurora> compute 11 + 33
   -> 44
 [compute] done
 aurora> net scoped-before-grant
-[net] denied: no host-scoped network capability for <address> (try 'cap net host <address>)
+[net] denied: no host-scoped network capability for 10.0.2.2 (try 'cap net host 10.0.2.2)
 aurora> resolve bad@name
 [dns] bad hostname (expected DNS labels, max 253 bytes)
-aurora> tlsinfo https://<address>:62370/secure.txt
-[net] denied: no network capability for <address>:62370 (try 'cap net host <address>)
-aurora> fetch http://<address>:62368/scoped.txt
-[net] denied: no network capability for <address>:62368 (try 'cap net' or 'cap net host <address>)
-aurora> cap net host <address>:62368
-[netcap] granted network access to <address>:62368
-aurora> fetch http://<address>:62368/scoped.txt
+aurora> tlsinfo https://10.0.2.2:49935/secure.txt
+[net] denied: no network capability for 10.0.2.2:49935 (try 'cap net host 10.0.2.2)
+aurora> fetch http://10.0.2.2:49933/scoped.txt
+[net] denied: no network capability for 10.0.2.2:49933 (try 'cap net' or 'cap net host 10.0.2.2)
+aurora> cap net host 10.0.2.2:49933
+[netcap] granted network access to 10.0.2.2:49933
+aurora> fetch http://10.0.2.2:49933/scoped.txt
 [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
-[fetch] GET http://<address>:62368/scoped.txt -> resolving <address> ... <address>
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
+[fetch] GET http://10.0.2.2:49933/scoped.txt -> resolving 10.0.2.2 ... 10.0.2.2
 [fetch] HTTP status: 200, body 19 bytes
 [fetch] body: SCOPED-NET-OK-Q8v3
 
 aurora> net scoped-icmp
-[net] resolving gateway <address> via ARP...
-[net] ARP reply: gateway is at <mac> (round trip ok)
+[net] resolving gateway 10.0.2.2 via ARP...
+[net] ARP reply: gateway is at 52:55:0a:00:02:02 (round trip ok)
 [net] ICMP echo reply received: "scoped-icmp" (payload match: true)
 [net] round trip complete: sent a task and received the result back
-aurora> tlsinfo https://<address>:62370/secure.txt
-[net] denied: no network capability for <address>:62370 (try 'cap net host <address>)
-aurora> cap net host <address>:62370
-[netcap] granted network access to <address>:62370
-aurora> tlsinfo https://<address>:62370/secure.txt
-[tlsinfo] handshaking with <address>:62370 ... <address>
+aurora> tlsinfo https://10.0.2.2:49935/secure.txt
+[net] denied: no network capability for 10.0.2.2:49935 (try 'cap net host 10.0.2.2)
+aurora> cap net host 10.0.2.2:49935
+[netcap] granted network access to 10.0.2.2:49935
+aurora> tlsinfo https://10.0.2.2:49935/secure.txt
+[tlsinfo] handshaking with 10.0.2.2:49935 ... 10.0.2.2
 [tls] version: TLS 1.3
 [tls] cipher suite: TLS_CHACHA20_POLY1305_SHA256 (0x1303)
 [tls] key exchange group: x25519 (0x001d)
@@ -13929,23 +13945,23 @@ aurora> tlsinfo https://<address>:62370/secure.txt
 [tls] certificate subject CN: aurora.local
 [tls] validation level: authenticated (chain verified to a trusted root, CertificateVerify bound to the leaf key, host name matched)
 [tlsinfo] handshake ok, server answered HTTP 200
-aurora> fetch http://<address>:1/scoped.txt
-[net] denied: no network capability for <address>:1 (try 'cap net' or 'cap net host <address>)
+aurora> fetch http://10.0.2.2:1/scoped.txt
+[net] denied: no network capability for 10.0.2.2:1 (try 'cap net' or 'cap net host 10.0.2.2)
 aurora> cap revoke net
 [cap] revoked 0b10000, session caps now 0b01111
-aurora> fetch http://<address>:62368/scoped.txt
-[net] denied: no network capability for <address>:62368 (try 'cap net' or 'cap net host <address>)
-aurora> tlsinfo https://<address>:62370/secure.txt
-[net] denied: no network capability for <address>:62370 (try 'cap net host <address>)
+aurora> fetch http://10.0.2.2:49933/scoped.txt
+[net] denied: no network capability for 10.0.2.2:49933 (try 'cap net' or 'cap net host 10.0.2.2)
+aurora> tlsinfo https://10.0.2.2:49935/secure.txt
+[net] denied: no network capability for 10.0.2.2:49935 (try 'cap net host 10.0.2.2)
 aurora> net scoped-after-revoke
-[net] denied: no host-scoped network capability for <address> (try 'cap net host <address>)
+[net] denied: no host-scoped network capability for 10.0.2.2 (try 'cap net host 10.0.2.2)
 aurora> ps
   ID  STATE
   *0  running
   (1 tasks, 1 runnable)
   session: id=8 active=true
 aurora> uptime
-  up 21040 ms  (2104 timer ticks at 100 Hz)
+  up 20720 ms  (2072 timer ticks at 100 Hz)
 aurora> mem
   heap:   24 / 4194304 bytes used  (4194280 free)
   frames: 8192 / 8192 free (4 KiB each)
@@ -13955,7 +13971,7 @@ hello from aurora
 aurora> exit
 [shutdown] powering off (exit code 0)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 40145000 cycles (40145 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 81822000 cycles (81822 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
 QEMU exit code: 0
 [3/3] asserting boot markers
@@ -14060,7 +14076,7 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
   ok   TLS 1.3 cipher suite
   ok   TLS AES-128-GCM cipher suite
   ok   TLS AES-128-CCM cipher suite
-  ok   TLS P-384 ECDHE offer removed (P-384 signatures kept)
+  ok   TLS P-384 ECDHE authenticated fetch from P-384-only peer
   ok   scoped net host grant
   ok   scoped net fetch marker
   ok   scoped net wrong port denied
@@ -14119,15 +14135,15 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.5.0)
+  Aurora aarch64 kernel  (v0.7.0)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798278480
+[rtc] PL031 online, unix time 1798308544
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [boot] dedicated wipe guard page is unmapped
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
-[frames] allocated 0x40b8d000 and 0x40b8e000, 8190 of 8192 free
+[frames] allocated 0x40ba9000 and 0x40baa000, 8190 of 8192 free
 [frames] freed both, 8192 free again
 [boot] GICv2 up, generic timer at 100 Hz
 [boot] scheduler ready with 3 tasks
@@ -14136,42 +14152,42 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 [task-A] step 0 (tick 1)
 [task-B] step 0 (tick 1)
 [timer] first IRQ received at tick 1
-[demo] letting worker tasks run:
-[task-A] step 1 (tick 1)
+[task-A] step 1 (tick 2)
 [task-B] step 1 (tick 2)
-[task-B] step 2 (tick 2)
+[demo] letting worker tasks run:
 [task-A] step 2 (tick 2)
+[task-B] step 2 (tick 3)
 [task-B] step 3 (tick 3)
-[task-B] step 4 (tick 3)
-[task-A] step 3 (tick 3)
-[task-B] step 5 (tick 3)
+[task-A] step 3 (tick 4)
 [task-A] step 4 (tick 4)
+[task-B] step 4 (tick 4)
 [task-A] step 5 (tick 4)
+[task-B] step 5 (tick 5)
 [task-B] done
 [task-A] done
-[demo] both workers finished after 4 ticks
+[demo] both workers finished after 5 ticks
 [smp] continuing on CPU 0 (stop mask 0x0)
-[syscall] gettime -> 4 ticks
+[syscall] gettime -> 5 ticks
 [syscall] write ok
 [syscall] write returned 19
 
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: bf19f331643c375e789454708a56fa300b59fb5909d7169a02b89e66adb2ba5bd61e0941c5e2ce66ff3b7ac7d2 (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: ec7b52e3a97c3ef9bac006c95b44e7c36a5c7034d4304cb25719334f2c8ca179ff3a78f880a9d321cc86833a92 (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743328 bytes (key+vault+frames+net+heap+stack) in 42410000 cycles (42410 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743344 bytes (key+vault+frames+net+heap+stack) in 36799000 cycles (36799 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
-[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046992 bytes
 [amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
 
 [amnesia] === cache-pressure wipe probe ===
 [amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743296 bytes (key+vault+frames+net+heap+stack) in 38550000 cycles (38550 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743312 bytes (key+vault+frames+net+heap+stack) in 43783000 cycles (43783 us at 1000000000 Hz), caches flushed
 [amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
 [amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
 [persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
@@ -14179,12 +14195,12 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 
 [isolation] === EL0 user-mode isolation probe ===
 [isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
-[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40a8d000 directly, which must fault
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40aa9000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
-[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040a8d000
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040aa9000
 [isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
 [isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
 [isolation] page-walk permission check PASS
@@ -14198,15 +14214,15 @@ usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] [-A num] [-B num] [-C[num]]
 [runtime] EL0 task C reused a vacated slot
 [runtime] EL0 task C reused a vacated slot
 [runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [runtime] fault task: legal write, then deliberate vault read
-[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
 [runtime] FP task: marker before FMOV
-[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
 [runtime] EL0 busy loop: timer preemption
@@ -14224,11 +14240,11 @@ aurora> faulttest
 *** EXCEPTION (kind 3) ***
   ESR_EL1 (EC=0x25)
   data abort
-[fault] trap frame at 0x0000000042becee0: on exception stack = true, in heap = false
+[fault] trap frame at 0x0000000042c08ee0: on exception stack = true, in heap = false
 [wipe] scrubbed 45744128 bytes (forced, lock-free: key+vault+frames+net+heap+stack+history), caches flushed
 [fault] post-scrub sentinel scan: secret plaintext appears 0 times in session RAM
 *** halted ***
-qemu-system-aarch64: terminating on signal 15 from pid 66787 (<unknown process>)
+qemu-system-aarch64: terminating on signal 15 from pid 68765 (<unknown process>)
 ----------------------------------------------------------------
   ok   fault-gate raised a fatal fault
   ok   fault-gate planted a sentinel
@@ -14243,15 +14259,270 @@ qemu-system-aarch64: terminating on signal 15 from pid 66787 (<unknown process>)
 ----------------------------------------------------------------
 
 ======================================================
-  Aurora aarch64 kernel  (v0.5.0)
+  Aurora aarch64 kernel  (v0.7.0)
   Tails for agents: amnesic, encrypted, RAM-only
 ======================================================
 [boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798278505
+[rtc] PL031 online, unix time 1798308569
 [boot] MMU enabled (identity map, 1 GiB blocks, caches on)
 [boot] dedicated wipe guard page is unmapped
 [heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
-[frames] allocated 0x40b8d000 and 0x40b8e000, 8190 of 8192 free
+[frames] allocated 0x40ba9000 and 0x40baa000, 8190 of 8192 free
+[frames] freed both, 8192 free again
+[boot] GICv2 up, generic timer at 100 Hz
+[boot] scheduler ready with 3 tasks
+[boot] interrupts enabled
+
+[task-A] step 0 (tick 1)
+[task-B] step 0 (tick 1)
+[timer] first IRQ received at tick 1
+[demo] letting worker tasks run:
+[task-A] step 1 (tick 1)
+[task-B] step 1 (tick 1)
+[task-A] step 2 (tick 1)
+[task-B] step 2 (tick 2)
+[task-B] step 3 (tick 2)
+[task-A] step 3 (tick 2)
+[task-B] step 4 (tick 2)
+[task-A] step 4 (tick 2)
+[task-B] step 5 (tick 3)
+[task-B] done
+[task-A] step 5 (tick 3)
+[task-A] done
+[demo] both workers finished after 3 ticks
+[smp] continuing on CPU 0 (stop mask 0x0)
+[syscall] gettime -> 3 ticks
+[syscall] write ok
+[syscall] write returned 19
+
+[amnesia] === proving trace-free teardown ===
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: f0592cefaa13e573718cd7e839f7fb0df0fbc4d89e485a7c231e386be692d280d232ef0d4ae3066947785aaa3e (encrypted, RAM-only)
+[vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
+[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
+[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
+[wipe] scrubbed 45743344 bytes (key+vault+frames+net+heap+stack) in 28742000 cycles (28742 us at 1000000000 Hz), caches flushed
+[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
+[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046992 bytes
+[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
+
+[amnesia] === cache-pressure wipe probe ===
+[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
+[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
+[wipe] scrubbed 45743312 bytes (key+vault+frames+net+heap+stack) in 31709000 cycles (31709 us at 1000000000 Hz), caches flushed
+[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
+[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
+[persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
+[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
+
+[isolation] === EL0 user-mode isolation probe ===
+[isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40aa9000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040aa9000
+[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
+[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
+[isolation] page-walk permission check PASS
+
+[isolation] === EL0 scheduler/user runtime demo ===
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] first EL0 task wave completed; slots reclaimed
+[runtime] EL0 task C reused a vacated slot
+[runtime] EL0 task C reused a vacated slot
+[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[runtime] fault task: legal write, then deliberate vault read
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040aa9000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
+[runtime] FP task: marker before FMOV
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040aa9000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
+[runtime] EL0 busy loop: timer preemption
+[runtime] EL0 busy loop: timer preemption
+[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
+[syscall] DENIED EL0 syscall 5: capability not granted
+[runtime] denied-syscall task still ran
+[runtime] PASS: EL0 session_start was denied by the syscall allowlist
+
+[shell] interactive console ready. Type 'help'.
+aurora> session start
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+aurora> cap net
+[cap] granted 0b10000, session caps now 0b11111
+aurora> fetch -k https://10.0.2.2:49944/x
+[net] virtio-net at 0xa003e00 (mmio version 2)
+[net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
+[fetch] GET https://10.0.2.2:49944/x -> resolving 10.0.2.2 ... 10.0.2.2
+[tls] handshake exceeded record/byte budget
+[fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)
+aurora> compute 7 + 7
+[compute] running 6 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
+  -> 14
+[compute] done
+aurora> exit
+[shutdown] powering off (exit code 0)
+[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 31542000 cycles (31542 us at 1000000000 Hz), caches flushed
+----------------------------------------------------------------
+  ok   ccs-gate hit the handshake budget
+  ok   ccs-gate shell alive after flood
+  ok   ccs-gate clean shutdown
+  ok   ccs-gate QEMU exited 0 (flood did not hang the core)
+[dribble-gate] separate QEMU run: a 1-byte/50ms TLS record dribble must hit the receive deadline, not hang
+----------------------------------------------------------------
+
+======================================================
+  Aurora aarch64 kernel  (v0.7.0)
+  Tails for agents: amnesic, encrypted, RAM-only
+======================================================
+[boot] heap 4096 KiB, frame pool 8192 frames
+[rtc] PL031 online, unix time 1798308570
+[boot] MMU enabled (identity map, 1 GiB blocks, caches on)
+[boot] dedicated wipe guard page is unmapped
+[heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
+[frames] allocated 0x40ba9000 and 0x40baa000, 8190 of 8192 free
+[frames] freed both, 8192 free again
+[boot] GICv2 up, generic timer at 100 Hz
+[boot] scheduler ready with 3 tasks
+[boot] interrupts enabled
+
+[task-A] step 0 (tick 1)
+[task-B] step 0 (tick 1)
+[timer] first IRQ received at tick 1
+[demo] letting worker tasks run:
+[task-A] step 1 (tick 1)
+[task-B] step 1 (tick 1)
+[task-A] step 2 (tick 1)
+[task-B] step 2 (tick 2)
+[task-B] step 3 (tick 2)
+[task-A] step 3 (tick 2)
+[task-B] step 4 (tick 2)
+[task-A] step 4 (tick 2)
+[task-B] step 5 (tick 3)
+[task-B] done
+[task-A] step 5 (tick 3)
+[task-A] done
+[demo] both workers finished after 3 ticks
+[smp] continuing on CPU 0 (stop mask 0x0)
+[syscall] gettime -> 3 ticks
+[syscall] write ok
+[syscall] write returned 19
+
+[amnesia] === proving trace-free teardown ===
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: e159c7e1e7988edfd2cc55cfa1e39656b33badbc63bcc73a2d7babcbcf013f64350ff21a1281ae8595e6e4ef72 (encrypted, RAM-only)
+[vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
+[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
+[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
+[wipe] scrubbed 45743344 bytes (key+vault+frames+net+heap+stack) in 28856000 cycles (28856 us at 1000000000 Hz), caches flushed
+[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
+[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046992 bytes
+[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
+
+[amnesia] === cache-pressure wipe probe ===
+[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
+[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
+[wipe] scrubbed 45743312 bytes (key+vault+frames+net+heap+stack) in 32182000 cycles (32182 us at 1000000000 Hz), caches flushed
+[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
+[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
+[persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
+[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
+
+[isolation] === EL0 user-mode isolation probe ===
+[isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40aa9000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040aa9000
+[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
+[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
+[isolation] page-walk permission check PASS
+
+[isolation] === EL0 scheduler/user runtime demo ===
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] EL0 task A: first slice
+[runtime] EL0 task B: first slice
+[runtime] first EL0 task wave completed; slots reclaimed
+[runtime] EL0 task C reused a vacated slot
+[runtime] EL0 task C reused a vacated slot
+[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
+[runtime] fault task: legal write, then deliberate vault read
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040aa9000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
+[runtime] FP task: marker before FMOV
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040aa9000; killing task
+[isolation] EL0 task 1 killed; scheduler continued
+[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
+[runtime] EL0 busy loop: timer preemption
+[runtime] EL0 busy loop: timer preemption
+[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
+[syscall] DENIED EL0 syscall 5: capability not granted
+[runtime] denied-syscall task still ran
+[runtime] PASS: EL0 session_start was denied by the syscall allowlist
+
+[shell] interactive console ready. Type 'help'.
+aurora> session start
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNDR (ARMv8.5 hardware RNG)
+aurora> cap net
+[cap] granted 0b10000, session caps now 0b11111
+aurora> fetch -k https://10.0.2.2:49945/x
+[net] virtio-net at 0xa003e00 (mmio version 2)
+[net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
+[fetch] GET https://10.0.2.2:49945/x -> resolving 10.0.2.2 ... 10.0.2.2
+[net] receive deadline exceeded (connection too slow)
+[fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)
+aurora> compute 7 + 7
+[compute] running 6 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
+  -> 14
+[compute] done
+aurora> exit
+[shutdown] powering off (exit code 0)
+[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 30376000 cycles (30376 us at 1000000000 Hz), caches flushed
+----------------------------------------------------------------
+[dribble-gate] elapsed 16s (a 75s+ hang would be killed at the 45s watchdog)
+  ok   dribble-gate hit the receive deadline
+  ok   dribble-gate shell alive after dribble
+  ok   dribble-gate clean shutdown
+  ok   dribble-gate QEMU exited 0 (dribble did not hang the core)
+[dns-gate] separate QEMU run: a never-answering nameserver must hit the receive deadline, not hang
+----------------------------------------------------------------
+
+======================================================
+  Aurora aarch64 kernel  (v0.7.0)
+  Tails for agents: amnesic, encrypted, RAM-only
+======================================================
+[boot] heap 4096 KiB, frame pool 8192 frames
+[rtc] PL031 online, unix time 1798308586
+[boot] MMU enabled (identity map, 1 GiB blocks, caches on)
+[boot] dedicated wipe guard page is unmapped
+[heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
+[frames] allocated 0x40ba9000 and 0x40baa000, 8190 of 8192 free
 [frames] freed both, 8192 free again
 [boot] GICv2 up, generic timer at 100 Hz
 [boot] scheduler ready with 3 tasks
@@ -14266,163 +14537,36 @@ qemu-system-aarch64: terminating on signal 15 from pid 66787 (<unknown process>)
 [task-A] step 2 (tick 2)
 [task-A] step 3 (tick 2)
 [task-B] step 2 (tick 2)
-[task-A] step 4 (tick 3)
-[task-A] step 5 (tick 3)
-[task-B] step 3 (tick 3)
-[task-A] done
-[task-B] step 4 (tick 4)
-[task-B] step 5 (tick 4)
-[task-B] done
-[demo] both workers finished after 4 ticks
-[smp] continuing on CPU 0 (stop mask 0x0)
-[syscall] gettime -> 4 ticks
-[syscall] write ok
-[syscall] write returned 19
-
-[amnesia] === proving trace-free teardown ===
-[session] started id=1 key=32B (RAM-only) caps=0b1111
-[entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: 54895b9bf667468818d3d1f92e83ceb5e3872ff1f7b354d33e9b8d299d063ca0810db1b3b799e126e67d904224 (encrypted, RAM-only)
-[vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
-[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743328 bytes (key+vault+frames+net+heap+stack) in 43225000 cycles (43225 us at 1000000000 Hz), caches flushed
-[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
-[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
-[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
-[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
-
-[amnesia] === cache-pressure wipe probe ===
-[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
-[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743296 bytes (key+vault+frames+net+heap+stack) in 39033000 cycles (39033 us at 1000000000 Hz), caches flushed
-[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
-[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
-[persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
-[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
-
-[isolation] === EL0 user-mode isolation probe ===
-[isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
-[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40a8d000 directly, which must fault
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
-[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040a8d000
-[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
-[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
-[isolation] page-walk permission check PASS
-
-[isolation] === EL0 scheduler/user runtime demo ===
-[runtime] EL0 task A: first slice
-[runtime] EL0 task B: first slice
-[runtime] EL0 task A: first slice
-[runtime] EL0 task B: first slice
-[runtime] first EL0 task wave completed; slots reclaimed
-[runtime] EL0 task C reused a vacated slot
-[runtime] EL0 task C reused a vacated slot
-[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[runtime] fault task: legal write, then deliberate vault read
-[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040a8d000; killing task
-[isolation] EL0 task 1 killed; scheduler continued
-[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
-[runtime] FP task: marker before FMOV
-[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040a8d000; killing task
-[isolation] EL0 task 1 killed; scheduler continued
-[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
-[runtime] EL0 busy loop: timer preemption
-[runtime] EL0 busy loop: timer preemption
-[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
-[syscall] DENIED EL0 syscall 5: capability not granted
-[runtime] denied-syscall task still ran
-[runtime] PASS: EL0 session_start was denied by the syscall allowlist
-
-[shell] interactive console ready. Type 'help'.
-aurora> session start
-[session] started id=1 key=32B (RAM-only) caps=0b1111
-[entropy] source: RNDR (ARMv8.5 hardware RNG)
-aurora> cap net
-[cap] granted 0b10000, session caps now 0b11111
-aurora> fetch -k https://<address>:62379/x
-[net] virtio-net at 0xa003e00 (mmio version 2)
-[net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
-[fetch] GET https://<address>:62379/x -> resolving <address> ... <address>
-[tls] handshake exceeded record/byte budget
-[fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)
-aurora> compute 7 + 7
-[compute] running 6 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
-  -> 14
-[compute] done
-aurora> exit
-[shutdown] powering off (exit code 0)
-[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 35772000 cycles (35772 us at 1000000000 Hz), caches flushed
-----------------------------------------------------------------
-  ok   ccs-gate hit the handshake budget
-  ok   ccs-gate shell alive after flood
-  ok   ccs-gate clean shutdown
-  ok   ccs-gate QEMU exited 0 (flood did not hang the core)
-[dribble-gate] separate QEMU run: a 1-byte/50ms TLS record dribble must hit the receive deadline, not hang
-----------------------------------------------------------------
-
-======================================================
-  Aurora aarch64 kernel  (v0.5.0)
-  Tails for agents: amnesic, encrypted, RAM-only
-======================================================
-[boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798278506
-[boot] MMU enabled (identity map, 1 GiB blocks, caches on)
-[boot] dedicated wipe guard page is unmapped
-[heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
-[frames] allocated 0x40b8d000 and 0x40b8e000, 8190 of 8192 free
-[frames] freed both, 8192 free again
-[boot] GICv2 up, generic timer at 100 Hz
-[boot] scheduler ready with 3 tasks
-[boot] interrupts enabled
-
-[task-A] step 0 (tick 1)
-[task-B] step 0 (tick 1)
-[timer] first IRQ received at tick 1
-[demo] letting worker tasks run:
-[task-A] step 1 (tick 1)
-[task-B] step 1 (tick 2)
-[task-B] step 2 (tick 2)
-[task-A] step 2 (tick 2)
+[task-A] step 4 (tick 2)
 [task-B] step 3 (tick 2)
-[task-A] step 3 (tick 3)
-[task-A] step 4 (tick 3)
+[task-A] step 5 (tick 2)
 [task-B] step 4 (tick 3)
-[task-A] step 5 (tick 3)
-[task-B] step 5 (tick 4)
-[task-B] done
+[task-B] step 5 (tick 3)
 [task-A] done
-[demo] both workers finished after 4 ticks
+[task-B] done
+[demo] both workers finished after 3 ticks
 [smp] continuing on CPU 0 (stop mask 0x0)
-[syscall] gettime -> 4 ticks
+[syscall] gettime -> 3 ticks
 [syscall] write ok
 [syscall] write returned 19
 
 [amnesia] === proving trace-free teardown ===
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: c5f0fe1da6b60691bce14ea3e925b415fe072d9b79695594651d0aeabcdf7747368e86c81c0c66156f4c34d216 (encrypted, RAM-only)
+[vault] put 'agent-secret' -> 45 bytes ciphertext: 31a72351275090f71cac5c7a63dc9cde5ab4fefb046dc2e25db30a826e199f941c2e272a8c72b897cdb3de1177 (encrypted, RAM-only)
 [vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
 [amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743328 bytes (key+vault+frames+net+heap+stack) in 43205000 cycles (43205 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743344 bytes (key+vault+frames+net+heap+stack) in 31159000 cycles (31159 us at 1000000000 Hz), caches flushed
 [amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
 [amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
-[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
+[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046992 bytes
 [amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
 
 [amnesia] === cache-pressure wipe probe ===
 [amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743296 bytes (key+vault+frames+net+heap+stack) in 38237000 cycles (38237 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743312 bytes (key+vault+frames+net+heap+stack) in 29143000 cycles (29143 us at 1000000000 Hz), caches flushed
 [amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
 [amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
 [persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
@@ -14430,12 +14574,12 @@ aurora> exit
 
 [isolation] === EL0 user-mode isolation probe ===
 [isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
-[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40a8d000 directly, which must fault
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40aa9000 directly, which must fault
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
-[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040a8d000
+[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040aa9000
 [isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
 [isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
 [isolation] page-walk permission check PASS
@@ -14449,15 +14593,15 @@ aurora> exit
 [runtime] EL0 task C reused a vacated slot
 [runtime] EL0 task C reused a vacated slot
 [runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [runtime] fault task: legal write, then deliberate vault read
-[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
 [runtime] FP task: marker before FMOV
-[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
 [runtime] EL0 busy loop: timer preemption
@@ -14471,142 +14615,14 @@ aurora> exit
 aurora> session start
 [session] started id=1 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-aurora> cap net
-[cap] granted 0b10000, session caps now 0b11111
-aurora> fetch -k https://<address>:62380/x
-[net] virtio-net at 0xa003e00 (mmio version 2)
+aurora> resolve blackhole.aurora.test 10.0.2.2 49946
+[net] denied: no network capability for 10.0.2.2:49946 (try 'cap net host 10.0.2.2)
+aurora> cap net host 10.0.2.2:49946
+[netcap] granted network access to 10.0.2.2:49946
+aurora> resolve blackhole.aurora.test 10.0.2.2 49946
+[dns] resolving blackhole.aurora.test via 10.0.2.2:49946 ... [net] virtio-net at 0xa003e00 (mmio version 2)
 [net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
-[fetch] GET https://<address>:62380/x -> resolving <address> ... <address>
-[net] receive deadline exceeded (connection too slow)
-[fetch] request failed. -k relaxes the certificate check but still needs a TLS 1.3 peer offering a supported cipher suite and key exchange (the bundled local self-test server provides one)
-aurora> compute 7 + 7
-[compute] running 6 bytes of Kindling in-session (CAP_COMPUTE, sandboxed, RAM-only)
-  -> 14
-[compute] done
-aurora> exit
-[shutdown] powering off (exit code 0)
-[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 51128000 cycles (51128 us at 1000000000 Hz), caches flushed
-----------------------------------------------------------------
-[dribble-gate] elapsed 16s (a 75s+ hang would be killed at the 45s watchdog)
-  ok   dribble-gate hit the receive deadline
-  ok   dribble-gate shell alive after dribble
-  ok   dribble-gate clean shutdown
-  ok   dribble-gate QEMU exited 0 (dribble did not hang the core)
-[dns-gate] separate QEMU run: a never-answering nameserver must hit the receive deadline, not hang
-----------------------------------------------------------------
-
-======================================================
-  Aurora aarch64 kernel  (v0.5.0)
-  Tails for agents: amnesic, encrypted, RAM-only
-======================================================
-[boot] heap 4096 KiB, frame pool 8192 frames
-[rtc] PL031 online, unix time 1798278522
-[boot] MMU enabled (identity map, 1 GiB blocks, caches on)
-[boot] dedicated wipe guard page is unmapped
-[heap] Box=0xa5a5, Vec(len 128) sum=690880, String="dynamic allocation works"
-[frames] allocated 0x40b8d000 and 0x40b8e000, 8190 of 8192 free
-[frames] freed both, 8192 free again
-[boot] GICv2 up, generic timer at 100 Hz
-[boot] scheduler ready with 3 tasks
-[boot] interrupts enabled
-
-[task-A] step 0 (tick 1)
-[task-B] step 0 (tick 1)
-[timer] first IRQ received at tick 1
-[demo] letting worker tasks run:
-[task-A] step 1 (tick 1)
-[task-B] step 1 (tick 2)
-[task-B] step 2 (tick 2)
-[task-A] step 2 (tick 2)
-[task-B] step 3 (tick 3)
-[task-B] step 4 (tick 3)
-[task-A] step 3 (tick 4)
-[task-A] step 4 (tick 4)
-[task-B] step 5 (tick 4)
-[task-A] step 5 (tick 5)
-[task-A] done
-[task-B] done
-[demo] both workers finished after 5 ticks
-[smp] continuing on CPU 0 (stop mask 0x0)
-[syscall] gettime -> 6 ticks
-[syscall] write ok
-[syscall] write returned 19
-
-[amnesia] === proving trace-free teardown ===
-[session] started id=1 key=32B (RAM-only) caps=0b1111
-[entropy] source: RNDR (ARMv8.5 hardware RNG)
-[vault] put 'agent-secret' -> 45 bytes ciphertext: 81ca4a5efcc992a37e832ad27832e98d362be1b7eae23cb77bfca15938b78c0f04695748e588eb33a39bbf7cd3 (encrypted, RAM-only)
-[vault] get 'agent-secret' -> "AURORA_SENTINEL_DO_NOT_PERSIST_7f3a9c:api-key" (decrypted)
-[amnesia] pre-wipe scan: sentinel plaintext appears 551 times across 38797312 bytes (vault+frames+heap)
-[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743328 bytes (key+vault+frames+net+heap+stack) in 115797000 cycles (115797 us at 1000000000 Hz), caches flushed
-[amnesia] post-wipe scan: sentinel plaintext appears 0 times across 34603008 bytes (vault+frames)
-[amnesia] post-wipe heap scan: sentinel plaintext appears 0 times across 4194304 bytes (ordinary wipe path)
-[amnesia] post-wipe kernel-stack scan: sentinel plaintext appears 0 times across 1046976 bytes
-[amnesia] post-wipe forced heap scan: sentinel plaintext appears 0 times across 4194304 bytes (in-use heap)
-
-[amnesia] === cache-pressure wipe probe ===
-[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
-[wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743296 bytes (key+vault+frames+net+heap+stack) in 50469000 cycles (50469 us at 1000000000 Hz), caches flushed
-[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
-[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
-[persistence] durable writes this session: 0 (RAM-only enforced), 1 attempt(s) refused
-[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
-
-[isolation] === EL0 user-mode isolation probe ===
-[isolation] dropping to EL0: code page 0x800000000, stack top 0x800004000 (private TTBR0)
-[isolation] the EL0 task will attempt out-of-region and absurd-length syscalls (must be rejected as EFAULT), one legit in-region write, then read the vault at 0x40a8d000 directly, which must fault
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[isolation]   EL0 user task ran a legit 'write' syscall (EL0 -> EL1 works)
-[isolation] EL0 fault: data abort (ESR EC=0x24) at FAR=0x0000000040a8d000
-[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
-[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
-[isolation] page-walk permission check PASS
-
-[isolation] === EL0 scheduler/user runtime demo ===
-[runtime] EL0 task A: first slice
-[runtime] EL0 task B: first slice
-[runtime] EL0 task A: first slice
-[runtime] EL0 task B: first slice
-[runtime] first EL0 task wave completed; slots reclaimed
-[runtime] EL0 task C reused a vacated slot
-[runtime] EL0 task C reused a vacated slot
-[runtime] PASS: EL0 tasks ran via scheduler, yielded, exited, and slots were reused
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
-[runtime] fault task: legal write, then deliberate vault read
-[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040a8d000; killing task
-[isolation] EL0 task 1 killed; scheduler continued
-[runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
-[runtime] FP task: marker before FMOV
-[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040a8d000; killing task
-[isolation] EL0 task 1 killed; scheduler continued
-[runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
-[runtime] EL0 busy loop: timer preemption
-[runtime] EL0 busy loop: timer preemption
-[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
-[syscall] DENIED EL0 syscall 5: capability not granted
-[runtime] denied-syscall task still ran
-[runtime] PASS: EL0 session_start was denied by the syscall allowlist
-
-[shell] interactive console ready. Type 'help'.
-aurora> session start
-[session] started id=1 key=32B (RAM-only) caps=0b1111
-[entropy] source: RNDR (ARMv8.5 hardware RNG)
-aurora> resolve blackhole.aurora.test <address> 62381
-[net] denied: no network capability for <address>:62381 (try 'cap net host <address>)
-aurora> cap net host <address>:62381
-[netcap] granted network access to <address>:62381
-aurora> resolve blackhole.aurora.test <address> 62381
-[dns] resolving blackhole.aurora.test via <address>:62381 ... [net] virtio-net at 0xa003e00 (mmio version 2)
-[net] features: device=0x00000101_30bf8024, negotiated VERSION_1+MAC
-[net] up: MAC <mac>, IP <address>
+[net] up: MAC 52:54:00:12:34:56, IP 10.0.2.15
 [dns] no response within deadline
 no answer (offline or no record); not a gate failure
 aurora> compute 7 + 7
@@ -14616,9 +14632,9 @@ aurora> compute 7 + 7
 aurora> exit
 [shutdown] powering off (exit code 0)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 43692000 cycles (43692 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 32816000 cycles (32816 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
-[dns-gate] elapsed 6s (an unbounded resolver would be killed at the 30s watchdog)
+[dns-gate] elapsed 5s (an unbounded resolver would be killed at the 30s watchdog)
   ok   dns-gate scoped denial before grant
   ok   dns-gate hit the receive deadline
   ok   dns-gate shell alive after blackhole
@@ -14665,9 +14681,9 @@ aurora> mem
 aurora> exit
 [shutdown] powering off (exit code 0)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 32352000 cycles (32352 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 33019000 cycles (33019 us at 1000000000 Hz), caches flushed
 ----------------------------------------------------------------
-[history-gate] elapsed 239s (an unbounded history would OOM before finishing)
+[history-gate] elapsed 129s (an unbounded history would OOM before finishing)
   ok   history-gate shell alive after flood
   ok   history-gate compute answers post-flood
   ok   history-gate clean shutdown
@@ -14681,16 +14697,16 @@ aurora> exit
 [bundle-replay-gate] separate QEMU run: fill 8 replay slots, reject the ninth, wipe, replay the first
 [bundle] signed EL0 workload ran
 [bundle] workload exited; its EL0 address space was destroyed
-aurora> bundle 1798278424 1798279354 7e8923778c975b0491cd5fc1c982883cde43f18a0b496e4ac3e002a68928f6f38643024b93f49fd5a802c1b7a7e5bd68595d4ea894bcd00b30cacfed5e5bb905 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
+aurora> bundle 1798308490 1798309420 8bf7de0fa534c6bacffb29584afafc39fc9ce39c97efb9690e59102a42af98b3ead0a00292fe71da0424836e286eff3d4888dea5a541fc246044b345eb1a4c09 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] rejected: replay table is full
 aurora> wipe
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 54187000 cycles (54187 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 32146000 cycles (32146 us at 1000000000 Hz), caches flushed
 [wipe] shell restarted on dedicated wipe stack (1048576 bytes)
 aurora> session start
 [session] started id=2 key=32B (RAM-only) caps=0b1111
 [entropy] source: RNDR (ARMv8.5 hardware RNG)
-aurora> bundle 1798278416 1798279346 8639a5497e04bd6543333c98e5831043f92293a2a3600d67e57cbb325ac4d732849ed3f9f25be1648bf319971ef769069d4c2c7179c00badecc2100712e9cb06 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
+aurora> bundle 1798308482 1798309412 56c4b4109fb17f09a0b20adcd55fe0e119aa73f8e11716cabb96b848b84382a8804ebc1aa65ab7519e570aa22d1e38a8dfb5e8f0f56af6b5ce209adf4cf07f05 f30300aaf40301aae00313aae10314aa080080d2010000d4280080d2010000d4e00313aae10314aa080080d2010000d4680080d2010000d400000014 5b62756e646c655d207369676e656420454c3020776f726b6c6f61642072616e0a
 [bundle] signature verified; EL0 task 1 started (code 60B, data 33B, aspace 0)
 [bundle] signed EL0 workload ran
 [bundle] signed EL0 workload ran
@@ -14698,7 +14714,7 @@ aurora> bundle 1798278416 1798279346 8639a5497e04bd6543333c98e5831043f92293a2a36
 aurora> exit
 [shutdown] powering off (exit code 0)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 31679000 cycles (31679 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743808 bytes (key+vault+frames+net+heap+stack) in 31562000 cycles (31562 us at 1000000000 Hz), caches flushed
   ok   bundle replay boundary: 8 accept, ninth table-full, wipe clears, first accepted again
   ok   bundle replay gate clean shutdown
 [console-gate] separate QEMU run: framed HELLO/CHALLENGE and nonce replay rejection
@@ -14716,15 +14732,15 @@ FORCED-WIPE STACK GATE PASSED
 [smp] TLB shootdown acknowledged by all secondary cores
 [smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf
 [smp] secondary cores parked (stop mask 0xe)
-[uaccess] DENIED EL0 syscall 0 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 0 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [uaccess] DENIED EL0 syscall 0 ptr=0x800003000 len=4294967295: length exceeds max, returning EFAULT
-[uaccess] DENIED EL0 syscall 7 ptr=0x40a8d000 len=16: range outside user region, returning EFAULT
+[uaccess] DENIED EL0 syscall 7 ptr=0x40aa9000 len=16: range outside user region, returning EFAULT
 [runtime] fault task: legal write, then deliberate vault read
-[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x24 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: faulty EL0 task was killed; kernel and scheduler continued
 [runtime] FP task: marker before FMOV
-[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040a8d000; killing task
+[isolation] EL0 task fault: ESR EC=0x07 FAR=0x0000000040aa9000; killing task
 [isolation] EL0 task 1 killed; scheduler continued
 [runtime] PASS: EL0 FP/SIMD access trapped and only that task was killed
 [runtime] EL0 busy loop: timer preemption
@@ -14740,7 +14756,7 @@ SMP-CONTINUE
 aurora> exit
 [shutdown] powering off (exit code 0)
 [wipe] returned wipe-frame scrub: probe before 1 after 0 in-range true; gap before 1 after 0 in-range true
-[wipe] scrubbed 45743776 bytes (key+vault+frames+net+heap+stack) in 33260000 cycles (33260 us at 1000000000 Hz), caches flushed
+[wipe] scrubbed 45743776 bytes (key+vault+frames+net+heap+stack) in 31904000 cycles (31904 us at 1000000000 Hz), caches flushed
   ok   SMP: 4 CPUs online, IPI and TLB shootdown acknowledged
   ok   SMP: one pinned task per CPU preempted, resumed and reclaimed
 [smp-el0] ready=0xf time=0xf denied=0xf guard=0xf timer=0xf live=0xe

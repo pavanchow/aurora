@@ -101,6 +101,25 @@ was inlined into `Exchange::finish`. Compression used multiplication and
 `select_secret` counted the comparison and output bytes. Both candidates
 were loaded and combined with `bic`, `and` and `orr`, followed by a volatile
 mask clear. Repeat this check after compiler or optimization changes.
-These observations give no general timing guarantee. Independent
+These observations give no general timing guarantee. Specialist external
 implementation review, physical side-channel measurements and formal
 validation remain outside these tests.
+
+
+## Final candidate review
+
+A separate conformance and compiled-code review at af4454a repeated the
+functional and peer checks with Rust 1.101.0. LLVM 23.1.3 disassembly
+covered sixteen focused functions in each linked image, including the
+traffic-update owner and temporary clears. The historical builds above
+remain identified separately. These development images omit packaging
+normalization and are not published release artifacts.
+
+| Build | ELF SHA-256 |
+| --- | --- |
+| Default | `a014177bea960c3b7580a1069df27759c867eded2a4a9207c5222ded68be4747` |
+| test-anchors | `9b87b881ab8ae253f6ca2f89b03d0f86c054afa34113e2c34d5db2671e4640db` |
+
+The [review record](ROUND-v0.7.0-REVIEW.md) lists the fixes and repeated
+tests. This source and build review supplies no physical timing guarantee
+or specialist cryptographic certification.

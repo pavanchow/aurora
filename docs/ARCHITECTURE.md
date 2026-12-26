@@ -11,14 +11,40 @@ incremental and must not change behavior.
 
 ## Session execution
 
-[CPU-local schedulers](../kernel/src/sched.rs) bind one private root per
-user task. The [dispatcher](../kernel/src/smp/users.rs) controls publication
-and drain. [Routes](../kernel/src/smp/routes.rs) validates private image
-boundaries and directed grants. [Team execution](SMP-WORK.md#signed-teams)
-owns the slot-to-member map, transfer pages, outcome masks and single
-checkpoint barrier. A task can move without transferring a privileged
-stack, device or kernel lock. These operator jobs are separate from
-single-CPU [rooms](../examples/room/README.md).
+[CPU-local schedulers](../kernel/src/sched.rs) hold local TCBs and kernel
+stacks. The [cohort dispatcher](../kernel/src/smp/users.rs) handles pinned
+jobs, while [team execution](SMP-WORK.md#signed-teams) retains its collective
+checkpoint. [Independent tasks](../kernel/src/smp/tasks.rs) own logical
+identities, saved user frames, budgets, results and endpoints across
+repeated moves. The pure [task state](../kernel/src/smp/task_state.rs)
+controls publication and exclusive handoff. The [mobile-root owner](../kernel/src/aspace/mobile.rs)
+requires the source to switch away and invalidate before a destination
+can claim the unchanged user root. No privileged stack or spin guard moves.
+
+[CPU 0 services](../kernel/src/smp/services.rs) consume bounded atomic
+requests for clock reads and native sums. Their pure
+[mailbox state](../kernel/src/smp/service_state.rs) binds generation,
+sequence and service. Cancellation, revocation and retirement prevent a
+late issuer from overwriting a newer request. CPU 0 still owns session
+creation, signature/replay admission, frame allocation, shell, vault and
+devices. Wipe closes services and waits for parked peers before reclaiming
+shared task memory.
+
+These operator jobs are separate from the single-CPU
+[room protocol](../examples/room/README.md). The host supervisor can run
+multiple room VMs concurrently, each with its own guest, actor, capability
+table, provisioning, observer and teardown. It remains trusted to see
+credentials and route only approved inputs. [Continuity](../examples/room/continuity.py)
+carries one supervisor-approved structured object, without preserving a
+guest heap or general filesystem. A [local model adapter](ROOM-MODEL.md)
+projects only an approved public fixture into inference. The negative
+[Linux comparison](ROOM-RESEARCH.md) remains part of the evidence.
+
+[TLS exchange ownership](../kernel/src/kex.rs) composes fresh P-384,
+X25519 and ML-KEM shares with the pure record and handshake code.
+The [fixed-operation P-384 path](P384-ECDHE.md) stays separate from
+public-input certificate verification. The [hybrid primitive](MLKEM.md)
+uses fixed scratch storage and no allocator.
 
 ## Principles
 
@@ -51,9 +77,10 @@ kernel/src/
 ├── arch/                 boot, exceptions, mmu, ptable, gic, timer, uart, rtc, entropy, sync
 ├── memory/               mem, heap, frame_alloc, zeroize, wipe, amnesia, persistence
 ├── crypto/               sha2, aes_gcm, crypto, bigint, x25519, ed25519,
-│                         ecdsa_p256, ecdsa_p384, rsa
+│                         ecdsa_p256, ecdsa_p384, ecdh_p384, mlkem, kex, rsa
 ├── trust/                x509, certchain, trust_store, public_roots
-├── exec/                 sched, runqueue, aspace, isolation, uaccess
+├── exec/                 sched, runqueue, aspace/mobile, isolation, uaccess,
+│                         smp/tasks, task_state, services, service_state
 ├── session/              session, vault, broker, netcap, bundle, history
 ├── net/                  proto (link/IP/UDP/DNS/TCP/HTTP wire logic),
 │                         virtio-net driver, received-frame queue, IP stack

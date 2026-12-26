@@ -1,10 +1,12 @@
 # Hardware-rooted Aurora security architecture
 
-This document is deliberately separate from what the current QEMU kernel has
-implemented. QEMU can prove the software boundaries and the wipe loop; it cannot
-prove secure boot, DMA confinement, cold-RAM confidentiality, remote attestation,
-or silicon behaviour. Those need a named board and a hardware root of trust. The
-status table at the end says exactly what is real today.
+This document separates software behavior, modeled hardware and physical
+observations. QEMU can exercise the wipe loop and an emulated SMMUv3,
+but cannot establish a board's secure boot, physical DMA confinement,
+RAM confidentiality or silicon behavior. The host TPM experiment quotes
+host state under a trusted supervisor. Each broader assurance still needs
+its named platform, apparatus and acceptance test. The status table keeps
+those boundaries separate.
 
 ## Trust model and scope
 
@@ -22,7 +24,8 @@ The platform promises needed on real hardware are:
   release a secret;
 - a cold-RAM or bus attacker cannot read session secrets.
 
-No claim below should be made from QEMU-only evidence.
+Physical assurance requires physical evidence. A QEMU-only result retains
+its emulator boundary.
 
 ## Secure boot and measured launch
 
@@ -43,6 +46,16 @@ Aurora's own `bundle` command's signature check is a *workload signature*, not a
 secure-boot chain: the current kernel embeds its test key in a feature-gated
 build and QEMU loads the ELF directly.
 
+The candidate's [supervised launch experiment](SUPERVISED-LAUNCH.md)
+adds a checkpoint before QEMU executes a vCPU. A signed policy covers the
+loader executable, arguments, image, physical load bytes, workload and a
+sequence floor. QMP readback checks all three PT_LOAD segments, including
+zero-filled BSS, and rejects a modified read-only byte. An external issuer
+can approve the reconstructed policy. The fixture's default self-signing
+only tests policy enforcement. The host, observer and sequence floor are
+trusted. Immutable board verification, firmware measurements and protected
+rollback state remain absent.
+
 ## DMA and device isolation
 
 Every bus-mastering device gets an SMMUv3 stream translation. The boot policy is
@@ -51,12 +64,21 @@ only its descriptor rings, packet buffers and explicitly pinned bounce pages.
 Those pages must never overlap the vault or session key. The device is reset and
 its queues are torn down before those pages are released or wiped.
 
-The network driver now uses a dedicated reserved netbuf region and the wipe zeros
-it, but QEMU TCG does not enforce DMA isolation. That is a software convention,
-not evidence of an IOMMU boundary. A driver model should allocate through an
-IOMMU-aware API: a page must be declared to the device before it can appear in a
-descriptor, and revocation clears the SMMU entry before zeroing. Any device that
-cannot be confined must not be enabled while vault secrets exist.
+The shipping network driver uses a dedicated reserved netbuf region,
+resets its virtio queues and checks reset acknowledgement before scrub.
+The virtio-mmio path has no IOMMU boundary. Its buffers remain a software
+ownership convention.
+
+The separate [SMMUv3 fixture](SMMU.md) uses QEMU's versioned virt machine
+and one emulated PCI EDU stream. It verifies read/write grants on two
+pages, five decoded permission/translation faults, acknowledged
+invalidation and protected page reuse after scrub. This is real modeled
+DMA behavior, with QMP readback independent of the fixture's serial
+result. It neither attaches Aurora's NIC to that domain nor confines
+Pi devices. Physical acceptance still needs every bus master inventoried
+and either disabled or fenced before session setup. A future driver
+must declare pages before descriptor publication and revoke translations
+before reuse. The available Pi exposes no SMMU/IOMMU.
 
 ## Cold-RAM and memory-bus confidentiality
 
@@ -88,7 +110,19 @@ event log can provide a weaker but useful statement.
 
 No in-software claim can prove a RAM wipe after the fact. A remote verifier should
 release a secret only to an attested identity and should require a fresh nonce,
-not a static "wiped" certificate. Attestation is not implemented in Aurora today.
+not a static "wiped" certificate.
+
+The [optional Linux TPM experiment](SUPERVISED-LAUNCH.md#optional-tpm-20-check)
+uses a real TPM 2.0 restricted signing key and a fresh challenge. It
+binds the supervisor's policy and observed load digest to host PCRs 0,
+2, 4 and 7. Changed bindings, signatures, expected PCRs and replay are
+rejected. The ephemeral key has no enrolled device provenance. Comparing
+PCRs with an independently read concurrent snapshot supplies consistency,
+without a known-good firmware baseline. The host can fabricate the guest
+measurement supplied as qualifying data. There is no binding to a guest-held
+session secret, and the test host has firmware Secure Boot disabled.
+Hardware-rooted guest launch and independently verified device identity
+remain open. This bench has no Pi TPM or attestation root.
 
 ## Real-board bring-up
 
@@ -112,57 +146,78 @@ machine. The experimental **raspi4** target now has both a QEMU raspi4b path and
 first physical Raspberry Pi 4B boot (headless selftest with RNG200) recorded in
 [BOARD-PORT.md](BOARD-PORT.md). Its cache-pressure probe passed on that board:
 3 MiB of cache thrash, wipe, cleanless cache discard, sentinel 551 -> 0. It has
-no RTC or network model, no general SMP, SMMU or secure boot. A post-reset Linux scan
+no RTC or network model, SMMU or secure boot. The published image's SMP
+checks are narrower than the candidate's QEMU runtime. A post-reset Linux scan
 over all 8,442,081,280 bytes of System RAM found no sentinel (positive control
 found matches); this is not an immediate post-wipe oracle, and physical
 power-cut testing remains open.
 
-The RNG200 failure state machine is now host-tested through a simulated register
-interface (10 tests: success, master-fail and NIST-fail bits, FIFO starvation,
-partial-fill zeroing, duplicate word, duplicate across calls, fail bits with a
-non-empty FIFO, fail after the final word, and wipe history). A hardware
-fail bit, FIFO timeout or repeated 32-bit word latches the source unavailable and
-zeroes the destination, so no partial hardware fill is used. Fail bits are now
-checked before every accepted word and again after the final word; the previous
-word-based health state is scrubbed on both wipe paths. An independent read-only
-review caught the initial fail-bit gap. The physical Pi run with this check still
-selected RNG200 for both session keys and exited 0. This is simulated fault
-injection, not physical silicon fault injection.
+The RNG200 failure state machine has twelve host tests through a
+simulated register interface. Fail bits, FIFO starvation, repeated words
+and failure of the extra health sample latch the source unavailable and
+clear the entire destination and history. After each eight-word output,
+the driver checks one extra non-output word and retains only that word
+for continuous duplicate detection. Both wipe paths clear history. The
+physical Pi result selected RNG200 for two session keys but predates this
+extra sample. A physical rerun and silicon fault injection remain unverified.
 
 ## SMP
 
 CPU 0 starts up to three peers through PSCI on virt or the firmware spin
-table in the Pi hardware selftest. Each owns its banked GIC interface, timer
-PPI, idle context, run queue, TCBs and stack slots. The timer reloads locally.
-Only CPU 0 advances uptime. Each active session admits one cohort at a time through [users.rs](../kernel/src/smp/users.rs).
-CPU 0 publishes immutable callbacks after reserving twelve frame-pool
-pages per online peer. Each CPU loads up to four pinned EL0 tasks. The
-callbacks run in EL1 and are trusted to avoid shared locks and CPU 0
-services. Session creation, the shell, devices and vault remain on CPU 0.
+table in the Pi hardware selftest. Each CPU owns its banked GIC interface,
+timer PPI, idle context, run queue, local TCBs and kernel stack slots.
+The timer reloads locally. Only CPU 0 advances uptime. Session creation,
+the shell, signature/replay admission, frame allocation, devices and vault
+stay on CPU 0. This keeps their lock and memory ownership explicit.
 
-The ordinary cohort restricts user calls on **every** CPU to yield, exit
-and grant-checked time. [Signed teams](SMP-WORK.md#signed-teams) have a
-separate subset. They can yield, exit, request one checkpoint migration
-and exchange one word at a time per directed channel. Ordinary mailbox calls stay
-disabled. A signature binds both ends of every allowed edge. All source
-tasks retire before their continuations enter fresh roots on other CPUs.
-Time requires both a per-task grant and a session grant, checked through
-an atomic mirror on every call. User faults terminate the local task.
-Peers never wait on the boot CPU's frame allocator, session or UART locks
-while interrupts are masked. A peer releases zeroed pages to its own slots
-until wipe resets the entire frame pool.
+Two execution modes share those queues. [Pinned jobs and signed teams](SMP-WORK.md)
+retain their bounded cohort protocol. [Independent signed EL0 tasks](SMP-WORK.md#independent-el0-tasks)
+can coexist on all admitted CPUs and move repeatedly, including when
+non-yielding code is interrupted by a timer. Eight logical task slots
+have boot-wide generations. An operator request or task syscall selects
+a destination. There is no automatic load balancing or shared writable
+user root. A team, pinned job or serial loader waits until independent
+tasks are reaped.
 
-TTBR0 and the active-space index are local. Each slot has a distinct ASID
-in bits 55:48 ([Arm TCR_EL1.AS](https://support.arm.com/documentation/ddi0601/2024-03/AArch64-Registers/TCR-EL1--Translation-Control-Register--EL1-?lang=en)).
-User leaves are non-global. A staged address space belongs to one CPU
-and can bind to one TCB. Loading and destruction through the staging API
-fail after binding. A switch restores TPIDR_EL0 and SP_EL0, clears the
-exclusive monitor and invalidates the local TLB on a change of root.
-The startup shootdown invalidates locally
-and sends SGI 1 to each peer, which completes `dsb ish; tlbi vmalle1; dsb ish;
-isb` before acknowledging. No shared mapping changes after release. The
-test covers delivery and invalidation, not eviction of a deliberately stale
-translation or concurrent page-table mutation.
+Each independent task keeps its root, physical pages, capability mask,
+original elapsed deadline, SVC limit and channel endpoints across a move.
+Only a saved EL0 context transfers. The source removes its local TCB,
+switches TTBR0 away and invalidates its TLB before releasing root ownership.
+The destination atomically claims that root and installs the saved frame
+on a freshly cleared local kernel stack. No CPU resumes the outgoing
+privileged stack. The queue lock may be released before assembly restore
+because local kernel stacks never change owners. General registers,
+SP_EL0, TPIDR_EL0 and condition flags survive. The exclusive monitor clears,
+and FP/SIMD remains trapped.
+
+User roots are immutable between publication and retirement. Each has
+non-global leaves and a distinct ASID in bits 55:48
+([Arm TCR_EL1.AS](https://support.arm.com/documentation/ddi0601/2024-03/AArch64-Registers/TCR-EL1--Translation-Control-Register--EL1-?lang=en)).
+The active-space index and TTBR0 are CPU-local. Every root switch performs
+local invalidation. A bound root cannot be loaded or destroyed through
+the staging API. Retirement zeroes the private pages and tables after
+switching away. The startup shootdown sends SGI 1 to peers, each of which
+completes `dsb ish; tlbi vmalle1; dsb ish; isb` before acknowledging.
+That startup check tests delivery and invalidation. It does not establish
+correctness for arbitrary concurrent edits to shared mappings.
+
+The independent-task syscall filter denies session control, ordinary
+mailboxes, UART, vault and unrestricted device access. Each operation
+intersects its signed mask with the current session grants. Endpoint
+checks bind both directions and generations. Consumed replies and reused
+slots cannot accept old tickets. [Bounded CPU 0 services](SMP-SERVICES.md)
+provide one PL031 read or a closed-form sum through atomic mailboxes.
+A caller can keep a ticket across migration, cancel it or consume it once.
+The device owner never waits for the peer. Revocation and task retirement
+close outstanding service slots. Cancellation that races an already
+claimed read prevents its result from replacing a later request.
+
+Every SVC entry, including denial, yield, poll and migration, charges the
+signed call limit. Elapsed time starts at initial publication and is
+checked at admission, preemption and SVC entry. Queue time counts.
+Scheduling and interrupt latency can delay enforcement. User faults
+terminate only the local task. No peer exception path waits for boot-CPU
+frame allocator, session or UART locks while IRQs are masked.
 
 CPU 0 prepares idle slots before releasing peers. PSCI acceptance and Pi
 spin-table writes only determine which CPUs to expect during the bounded
@@ -213,10 +268,11 @@ and a responsive boot CPU.
 The [session gate](../scripts/check-smp-restart.py) observes three sessions
 in each of five guests. It checks per-CPU results from saved EL0 exit
 frames, an active replacement, explicit wipe and shutdown or a fatal
-path. The [worker contract](SMP-WORK.md) limits ordinary submitted jobs
-to private pages and synchronized result slots. Device and vault calls
-remain serialized on CPU 0. No work stealing or unrestricted shared
-address space is implied.
+path. The [worker contract](SMP-WORK.md) bounds submitted jobs to private
+pages and generation-bound result or channel slots. Both wipe paths
+close service mailboxes and stop admitted peers before dropping the
+shared task table and scrubbing its pool page. Device and vault access
+remain on CPU 0. No work stealing or unrestricted shared user space is implied.
 
 Run [the EL0 gate](../scripts/boot-test-smp-el0.py) with
 `python3 scripts/boot-test-smp-el0.py`. QEMU virt boots with 1, 2 and
@@ -230,8 +286,12 @@ a volatile guest readback of all 12 or 36 reserved pages after scrubbing,
 session closure, subsequent EL0 reuse and shell exit. These are guest
 checks. They establish neither simultaneous hardware execution nor an
 independent scan of physical RAM. This EL0 boot gate does not assert peer restart or load
-a user-selected workload. See the separate session and signed-worker
-gates above. The [first restart trial](PI-RESTART.md) had no readable
+a user-selected workload. The [independent-task gate](../scripts/check-smp-tasks.py) additionally
+follows a live root through 0→1→2→3→0, forces preemption, fault, exit,
+slot reuse and cancellation, and checks signed budgets. The
+[service gate](../scripts/check-smp-services.py) tests cancellation of an
+issued request, original deadlines through migration and sibling replies.
+See the separate session and signed-worker gates above. The [first restart trial](PI-RESTART.md) had no readable
 Aurora markers. The [published v0.5.0 trial](PI-RELEASE.md) recorded
 session 2 with mask `0xf` and a second stop in guest output. Independent
 reset-cause and power traces are still missing.
@@ -261,19 +321,20 @@ remain outside the evidence.
 | EL0 per-task page tables, fault kill, preemption | implemented and tested in QEMU |
 | Signed ephemeral host workloads | implemented over serial, tested in QEMU |
 | Public TLS trust, RTC dates, strict X.509 | implemented; some algorithms still unsupported |
-| Secure boot / measured boot | not implemented; needs board/fuses |
-| SMMU/IOMMU DMA confinement | not implemented; QEMU proof cannot show it |
+| Secure boot / measured boot | signed pre-vCPU supervisor check implemented; board-rooted boot and protected rollback unverified |
+| SMMU/IOMMU DMA confinement | separate QEMU SMMUv3 PCI fixture verified; shipping NIC and physical bus masters unconfined |
 | Cold-RAM/bus confidentiality | not implemented; needs hardware memory encryption or CCA |
-| Remote attestation | not implemented; needs hardware root of trust |
+| Remote attestation | fresh host TPM quote verified; enrolled device identity, known-good boot and protected guest binding absent |
 | Real-board bring-up | first physical Raspberry Pi 4B boot of the raspi4 headless selftest on 2026-12-24 (RNG200 used); experimental, no RTC/network, no secure boot/SMMU/attestation |
 | Physical full-RAM residue | post-reset Linux scan over 8,442,081,280 bytes found 0 sentinel matches; positive control found 3. Immediate post-wipe oracle and power-cut test remain open |
 | Cache-pressure wipe proof | QEMU boot gate and physical Pi 4B selftest: 3 MiB thrash, wipe, cleanless cache discard, sentinel 551 -> 0 |
-| SMP | Pinned queues, restricted EL0 jobs, acknowledged park and fresh peer restart |
-| Post-quantum hybrid key exchange | not implemented |
+| SMP | per-CPU queues, independent migratable signed EL0 tasks, bounded services, acknowledged park and fresh peer restart in QEMU |
+| Post-quantum hybrid key exchange | ML-KEM-768 and X25519MLKEM768 implemented with reference and OpenSSL peer tests; classical authentication |
 
-To change a row from "not implemented" to "verified", the corresponding hardware
-or a faithful emulator plus an acceptance test must be attached to the build. No
-QEMU-only result should move those rows.
+Each status describes its observed scope. A faithful emulator and acceptance
+test can establish modeled behavior. Physical claims require the corresponding
+hardware and raw observation tied to an exact image digest. No emulator-only
+result closes a physical acceptance item.
 
 ### Forced stops while peers run EL0
 

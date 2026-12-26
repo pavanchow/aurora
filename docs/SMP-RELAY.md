@@ -44,6 +44,9 @@ The [host test](../kernel/src/smp/work.rs) also covers sparse CPU masks.
 
 This moves a logical user continuation at an explicit checkpoint. Local
 task IDs change, and no kernel stack, mailbox, task grant or descriptor
-moves between CPUs. The kernel chooses every destination. Signed jobs
-and ordinary YIELD calls retain [pinned scheduling](SMP-WORK.md).
-There is no general preemptive migration or load balancing.
+moves between CPUs. The kernel chooses every destination in this regression. Sum jobs and
+ordinary parallel bundles retain pinned scheduling. The separate
+[independent-task interface](SMP-WORK.md#independent-el0-tasks) now supports
+repeated operator-requested and task-requested moves at saved timer/SVC
+boundaries, with stable logical IDs, grants and endpoints. The relay keeps
+its fixed route. No automatic load balancing is implemented.

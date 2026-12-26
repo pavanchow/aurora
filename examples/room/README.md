@@ -249,3 +249,15 @@ from a [clean collection](observations/ar04/provenance.json). Both guests
 agreed on NEWER, both NOT_NEWER cases and the early BUDGET CALLS stop.
 Each had four full T2 scans with zero monitored matches. Recheck with
 `python3 examples/room/paired.py --ordering examples/room/observations/ar04/rows.jsonl`.
+
+
+## v0.7.0 extensions
+
+The original six disclosure trials remain a regression. Separate
+[concurrent rooms and one-use continuity](../../docs/ROOM-CONCURRENCY.md)
+exercise independent failures and a single approved carry object.
+[Two offline model sizes](../../docs/ROOM-MODEL.md) each make one proposal
+from a public note. The broker denies all ten model DEPLOY proposals.
+Fixed controls exercise the granted health action. The model receives
+neither private versions nor credentials. Reproduction and limits are
+in the linked guides.
