@@ -73,10 +73,14 @@ pub fn check_devices() {
     }
     #[cfg(feature = "raspi4-hw-selftest")]
     {
-        // BCM2711 GENET SYS_REV_CTRL is read-only. No PHY or DMA setup.
         let rev = unsafe { (0xfd58_0000 as *const u32).read_volatile() };
-        println!("[pi] GENET SYS_REV_CTRL={:#010x} (no DMA enabled)", rev);
-        assert!(matches!((rev >> 24) & 15, 6 | 7));
+        #[cfg(not(feature = "raspi4-genet"))]
+        {
+            println!("[pi] GENET SYS_REV_CTRL={:#010x} (no DMA enabled)", rev);
+            assert!(matches!((rev >> 24) & 15, 6 | 7));
+        }
+        #[cfg(feature = "raspi4-genet")]
+        net::genet::check_link(rev);
     }
 }
 

@@ -171,3 +171,7 @@ mod routes;
 #[cfg(test)]
 #[path = "../../kernel/src/rtc/ds3231.rs"]
 mod ds3231;
+
+#[cfg(test)]
+#[path = "../../kernel/src/net/genet.rs"]
+mod genet;

@@ -79,9 +79,9 @@ jobs:
         run: cd kernel && cargo build --release --features test-anchors
       - name: Clippy (aarch64 kernel)
         run: cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings
-      - name: Clippy (optional Pi clock)
+      - name: Clippy (optional Pi peripherals)
         working-directory: kernel
-        run: cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest,raspi4-ds3231 -- -D warnings
+        run: cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet,raspi4-ds3231 -- -D warnings
       - name: Boot test (correctness gate)
         run: ./scripts/boot-test.sh
       - name: One-command demo smoke test (default build)

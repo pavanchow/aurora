@@ -37,6 +37,8 @@ use crate::{
 };
 
 mod http;
+#[cfg(feature = "raspi4-genet")]
+pub(crate) mod genet;
 #[cfg(feature = "health-experiment")]
 pub(crate) mod health;
 
