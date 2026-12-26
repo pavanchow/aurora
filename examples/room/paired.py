@@ -73,10 +73,15 @@ def measure(elf, output):
         (output / "rows.jsonl.partial").replace(output / "rows.jsonl")
 
 
+def report(file):
+    require(not file.name.endswith(".partial"), "incomplete collection")
+    validate([json.loads(line, object_pairs_hook=unique) for line in file.read_text().splitlines()])
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3:
         measure(Path(sys.argv[1]).resolve(), Path(sys.argv[2]))
         file = Path(sys.argv[2]) / "rows.jsonl"
     else:
         file = Path(sys.argv[1])
-    validate([json.loads(line, object_pairs_hook=unique) for line in file.read_text().splitlines()])
+    report(file)

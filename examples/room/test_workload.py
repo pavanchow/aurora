@@ -20,6 +20,13 @@ class Typed(unittest.TestCase):
             self.assertEqual(job.outputs, (int(case == "grant"), 0))
             self.assertEqual(job.limits, (24, 64, 4096))
 
+    def test_partial_report_is_withheld(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rows.jsonl.partial"
+            path.write_bytes((HERE / "observations/rows.jsonl").read_bytes())
+            with self.assertRaisesRegex(RuntimeError, "incomplete collection"):
+                paired.report(path)
+
     def test_predicate_bound_to_schema(self):
         path = HERE / "workloads/newer.json"
         self.assertTrue(Workload.load(path).newer)
