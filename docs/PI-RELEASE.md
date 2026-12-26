@@ -86,9 +86,9 @@ byte for byte. It regenerates the image from the ELF, checks the vault
 symbol at `0xa8d000`, and checks the RAM header, console order and
 intermediate wipes. Scan sizes, positive and zero counts, and three wipe
 byte totals are specific to this observed layout. A different layout
-requires investigation even if the guest reports success. Reusing the
-serial parser on mirrored text supplies
-no independent serial observation. Pins and the collector must be trusted.
+is inconclusive even if the guest reports success. Cycle counts and
+times are guest fields. Parsing the mirrored serial text supplies no
+independent timing or serial observation. Pins and the collector must be trusted.
 A changed console can exclude a simple unchanged buffer, not a replay of
 an entire prior pair.
 

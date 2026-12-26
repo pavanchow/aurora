@@ -2,43 +2,43 @@
 $ cargo test --workspace
 test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
-test result: ok. 251 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 251 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 $ cargo clippy --workspace -- -D warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.55s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 $ cargo clippy --workspace --tests -- -D warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.80s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features default -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.65s
+    Finished `release` profile [optimized] target(s) in 0.39s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features health-experiment -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.17s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-bootlog -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.32s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-ds3231 -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.56s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet,raspi4-ds3231 -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.26s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.29s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest,raspi4-ds3231 -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.60s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.19s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-selftest -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.31s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4 -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.75s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features room-experiment -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.24s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features smp-stop-test -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.27s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings)
-    Finished `release` profile [optimized] target(s) in 1.20s
+    Finished `release` profile [optimized] target(s) in 0.00s
 $ ./scripts/boot-test-raspi4.sh
   ok   raspi4 boot banner
   ok   raspi4 shell help
@@ -274,30 +274,37 @@ $ python3 scripts/physical-memory-test.py
 [physmem] post-wipe occurrences: 0
 [physmem] PASS: no plaintext canary in the full declared QEMU RAM after the wipe
 $ python3 scripts/check-links.py
+exit 0
 $ python3 scripts/test-capture-campaign.py
-Ran 8 tests in 0.239s
+Ran 8 tests in 0.225s
+
+OK
+$ python3 scripts/test-experiment-archive.py
+Ran 3 tests in 1.870s
 
 OK
 $ python3 scripts/test-gen-public-roots.py
 trust-anchor generator policy: all cases passed
 $ python3 scripts/test-pi-release.py
-Ran 5 tests in 0.133s
+Ran 6 tests in 0.256s
 
 OK
 $ python3 scripts/test-pi-telemetry.py
-Ran 8 tests in 0.019s
+Ran 8 tests in 0.018s
 
 OK
 $ python3 scripts/test-platform-evidence.py
-Ran 7 tests in 0.257s
+Ran 7 tests in 0.246s
 
 OK
 $ python3 scripts/test-release-workflow.py
 release downloads: exact copy accepted, 9 invalid asset sets rejected
 release workflow policy: native smoke and cross-host comparison configured
 release workflow policy: all cases passed
+$ (cd kernel && cargo build --locked --release --target aarch64-unknown-none-softfloat)
+    Finished `release` profile [optimized] target(s) in 6.05s
 $ python3 examples/ai-agent/test_aurora_agent.py
-Ran 20 tests in 3.917s
+Ran 20 tests in 3.470s
 
 OK
 $ python3 scripts/test_smp_restart.py

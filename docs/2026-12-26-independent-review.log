@@ -1,0 +1,164 @@
+2026-12-26 UTC | independent final review | selected output
+Fresh detached macOS checkout. Full mode without --paired. Paths omitted.
+Sat Dec 26 15:50:59 UTC 2026
+7e8ff6383780de848708e34d2d30b9ee64e8bd12
+$ MBEDTLS_SERVER="$(brew --prefix mbedtls)/bin/ssl_server2" python3 scripts/check-experiments.py
+Checking prerequisites and fixtures
+Checking one-shot/test_boundary
+Ran 5 tests in 0.470s
+OK
+Checking one-shot/test_sandbox
+Ran 3 tests in 0.037s
+OK (skipped=2)
+Checking one-shot/comparison/test_comparison
+Ran 11 tests in 0.009s
+OK
+Checking room/test_gate
+Ran 2 tests in 0.046s
+OK
+Checking room/test_workload
+Ran 8 tests in 0.006s
+OK
+Checking room/test_ordering
+Ran 5 tests in 0.016s
+OK
+Checking room/test_learned
+Ran 4 tests in 0.177s
+OK
+Checking SMP observer controls
+Ran 6 tests in 0.003s
+OK
+Checking historical pilot
+Checking recorded room pairs
+Checking health-experiment
+Checking room-experiment
+Checking health
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=HEALTHY
+unhealthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=UNHEALTHY
+unauthorized T0=absent T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 released=DENIED
+repeated T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=DENIED
+unavailable T0=absent T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 released=UNAVAILABLE
+unexpected T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=UNAVAILABLE
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+ONE-SHOT GATE PASSED
+Checking room
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PRIVATE/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+outputs=PUBLIC/PRIVATE T0=absent steps=4 reserved=4096 calls=22 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+DISCLOSURE GATE PASSED
+Checking multi
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+outputs=PRIVATE/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=15 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=0 reserved=0 calls=8 denials=6 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 result=BUDGET CALLS
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=1 reserved=4096 calls=13 denials=7 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 result=BUDGET STEPS
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=0 reserved=0 calls=13 denials=7 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 result=BUDGET MEMORY
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent stale=DENIED steps=4 reserved=4096 calls=23 denials=14 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL NEWER HEALTHY
+8 independent teardowns, 7 stale grants denied, 3 explicit budget stops
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=22 denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+Checking learned actor
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL MATCH HEALTHY
+outputs=PRIVATE/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=2 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+outputs=PUBLIC/PUBLIC T0=absent steps=4 reserved=4096 calls=9 denials=1 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL NEWER HEALTHY
+LEARNED ROOM PASSED: 5 confined actors, 5 denied proposals across 4 notes, 1 short scan withheld
+Checking SMP teams
+SMP TEAM PASSED
+Checking SMP EL0
+SMP EL0 PASSED
+Checking SMP forced stop
+Checking SMP session restart
+SMP RESTART PASSED
+Checking SMP relay
+SMP RELAY PASSED
+Checking signed parallel jobs
+PARALLEL BUNDLE PASSED
+Checking TCP streams
+TCP STREAMS PASSED
+Checking TLS CCM8
+wrong name: certificate rejected, no application request
+authenticated: TLS1-3-AES-128-CCM-8-SHA256 x25519 HTTP 200 body=96 bytes matched
+CCM8 INTEROP PASSED
+Sat Dec 26 15:54:22 UTC 2026
+
+Independent comparisons of the raw files at 0fe96ff before the receipt changes
+health-experiment 3056f68728a250655a594ab69e2351cff2f236f99fa3a7c71dce8d07d43e38a6
+room-experiment c7ec6fbfa2c0d3cf4364005d5520e871421dc3716068f24da3e61e54635c83e6
+AH01 42 {('linux', 'ordinary'): 18, ('aurora', 'ordinary'): 18, ('aurora', 'control'): 3, ('linux', 'control'): 3} {('linux', 'unhealthy', (2, 1, 3, 0, 0), (2, 1, 4, 0, 0)): 1, ('linux', 'unexpected', (2, 1, 3, 0, 0), (2, 1, 2, 0, 0)): 1, ('linux', 'unexpected', (2, 1, 2, 0, 0), (2, 1, 3, 0, 0)): 1}
+AH01 edited copies rejected 6
+AR03 6 {('aurora', 'ordinary'): 3, ('linux', 'ordinary'): 3} {}
+AR03 edited copies rejected 6
+AR04 8 {('aurora', 'ordinary'): 4, ('linux', 'ordinary'): 4} {}
+AR04 edited copies rejected 6
+linux-summary.json 24 {'passed': 24}
+report.json 34 {'passed': 34}
+Linux experiment log matches sanitized raw
+Rust host pass count 327
+QEMU checks 191 191 unique 0 failures
+Measurements and provenance match saved collection
+health all summary counts and medians match
+room all summary counts and medians match
+ordering all summary counts and medians match
+agent decisions vs macos-paired 29 29 29
+agent decisions vs linux 29 29 29
+
+Rebuilt offline check from PI-RELEASE.md (c5793ad)
+aurora-v0.5.0-raspi4b-selftest.img: OK
+0000168          5a000020
+Ran 6 tests in 0.252s
+OK
+archived windows
+elf-sha256 9c41d198c26888e68cfab9160df2a4a185aec3ed46ae2417f690af9d657853a0
+image-sha256 36283b3107e023e27a3776fb78f68dc36b18f25bd9eb85194223838957ee43da
+before-sha256 d7c9d769c6d16d2cdb33ae9cee2fa4fae3edc7d55e96b7601d772f4d45a5f010
+after-sha256 b194c47b707c3a0a9a7734cb0cbc1cddf1b5d0db2c1c43c1165ac5c3f98173fd
+Guest restart log consistent. No independent reset or DRAM verdict.
+
+Separate Linux host, git archive 94b53f3
+$ python3 -V; python3 scripts/test-pi-release.py; python3 scripts/test-experiment-archive.py
+Python 3.14.7
+test_archived_windows (__main__.Release.test_archived_windows) ... ok
+test_edited_scans_with_matching_pins (__main__.Release.test_edited_scans_with_matching_pins) ... ok
+test_guest_log (__main__.Release.test_guest_log) ... ok
+test_missing_or_contradictory_events (__main__.Release.test_missing_or_contradictory_events) ... ok
+test_release_pin_independent_of_staged_pin (__main__.Release.test_release_pin_independent_of_staged_pin) ... ok
+test_stale_or_partial (__main__.Release.test_stale_or_partial) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.683s
+
+OK
+test_ordered_decisions (__main__.Archive.test_ordered_decisions) ... ok
+test_receipts (__main__.Archive.test_receipts) ... ok
+test_rejected_copies (__main__.Archive.test_rejected_copies) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.514s
+
+OK
+
+Supplementary default agent example, overlapping Pi/virt builds on shared output path
+$ python3 examples/ai-agent/test_aurora_agent.py
+FAIL: test_chat_completions_planner_drives_the_tour_without_seeing_the_secret (__main__.ChatCompletionsPlannerTests.test_chat_completions_planner_drives_the_tour_without_seeing_the_secret)
+AssertionError: False is not true : AuroraError: QEMU exited before the Aurora shell was ready
+Ran 20 tests in 57.902s
+FAILED (failures=1)
+Isolation setup attempt under a nested Cargo workspace (before tests)
+error: current package believes it's in a workspace when it's not:
+Separate default target directory, test sources from git archive 94b53f3
+$ (cd kernel && CARGO_TARGET_DIR="$isolated/kernel/target" cargo build --locked --release --target aarch64-unknown-none-softfloat)
+$ (cd "$isolated" && python3 examples/ai-agent/test_aurora_agent.py)
+Ran 20 tests in 4.032s
+
+OK
+$ (cd "$isolated" && python3 examples/ai-agent/test_aurora_agent.py)
+Ran 20 tests in 4.094s
+
+OK
