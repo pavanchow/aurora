@@ -2502,9 +2502,6 @@ pub fn shell_netamnesia(args: &str) {
     } else {
         http_get(ip, mac, port, host, path, None)
     };
-    if is_tls {
-        println!("[netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region");
-    }
     let (status, body_off, total) = match result {
         Some(x) => x,
         None => {
@@ -2523,6 +2520,9 @@ pub fn shell_netamnesia(args: &str) {
             status
         );
         return;
+    }
+    if is_tls {
+        println!("[netamnesia] fetched over TLS 1.3; the decrypted body lives in the wiped netbuf region");
     }
     let body = unsafe { &(&(*nb()).body)[body_off..total] };
     let Some(first) = body.iter().position(|&b| b != 0) else {
