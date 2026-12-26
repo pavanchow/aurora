@@ -226,3 +226,24 @@ equalize the connect deadline, investigate scan variance and decide whether
 a roughly four-second cold-start saving under emulation matters to the
 deployment. More identical trials cannot establish an erasure advantage
 that neither implementation exhibited here.
+
+## Review and limits of the records
+
+An independent review compared all 42 rows with the operator log,
+recomputed the summary and repeated healthy and short scans on both
+guests. The reporting tool initially accepted a string such as `"false"`
+as EOF and did not validate timings and sizes. It now requires literal
+true, checks types, finite nonnegative times and positive sizes, and rejects
+unexpected fields. Regression tests cover these errors. None occurred
+in the collected rows. Neither the measurements nor the release path
+changed in response to the review.
+
+Equivalence here is limited to the generated inputs. The supervisor
+creates 32 lowercase ASCII hex characters. Linux treats those bytes as
+opaque, while Aurora also checks hex syntax. No malformed provisioning
+test was run. The trusted supervisor checks UART output, the peer failure
+flag and the first HEALTHY result in the repeat case during execution.
+Those checks are prerequisites for the recorded successes, but the
+JSON lines omit transcripts and intermediate values and cannot independently
+reconstruct them. The records are local observations without attestation.
+The total clock includes the operator status print and flush.

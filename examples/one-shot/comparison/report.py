@@ -1,5 +1,6 @@
 """Check the complete paired schedule and summarize operator-side observations."""
 import json
+from math import isfinite
 from pathlib import Path
 from statistics import median
 import sys
@@ -11,15 +12,32 @@ def conforms(row):
     control = row["case"] == "control"
     expected = EXPECTED["healthy" if control else row["case"]].decode()
     calls = int(row["case"] not in ("unavailable", "unauthorized"))
-    if "error" in row or row.get("decision") != expected:
+    fields = {"block", "case", "guest", "boot_bytes", "startup_ms", "operation_ms",
+              "cleanup_ms", "total_ms", "aligned", "connections", "accepted", "exit",
+              "peak_rss_bytes", "decision"}
+    fields.update(t + suffix for t in ("T0", "T1", "T2") for suffix in ("", "_ms", "_bytes"))
+    fields.update(("eof", "withheld") if control else ("released",))
+    if set(row) != fields or row["decision"] != expected or type(row["block"]) is not int:
         return False
     if control:
-        if "released" in row or not row.get("eof") or row.get("withheld") != "incomplete T2":
+        if row["eof"] is not True or row["withheld"] != "incomplete T2":
             return False
-    elif row.get("released") != expected or "withheld" in row or "eof" in row:
+    elif row["released"] != expected:
         return False
+    for key in ("connections", "accepted", "aligned", "exit", "peak_rss_bytes", "boot_bytes"):
+        if type(row.get(key)) is not int:
+            return False
+    if row["peak_rss_bytes"] <= 0 or row["boot_bytes"] <= 0:
+        return False
+    for key in ("startup_ms", "operation_ms", "cleanup_ms", "total_ms", "T0_ms", "T1_ms", "T2_ms"):
+        value = row.get(key)
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            return False
     for phase in ("T0", "T1", "T2"):
-        if (len(row[phase]) != 5 or any(type(n) is not int or n < 0 for n in row[phase])
+        counts = row.get(phase)
+        if (not isinstance(counts, list) or len(counts) != 5
+                or any(type(n) is not int or n < 0 for n in counts)
+                or type(row.get(phase + "_bytes")) is not int
                 or row[phase + "_bytes"] != SIZE - (4096 if control and phase == "T2" else 0)):
             return False
     return (row["connections"] == row["accepted"] == calls and row["exit"] == 0
@@ -42,8 +60,8 @@ def report(rows):
         normal = [r for r in all_runs if r["case"] != "control"]
         print(guest, "normal", sum(map(conforms, normal)), "/ 18 controls",
               sum(conforms(r) for r in all_runs if r["case"] == "control"), "/ 3")
-        if any("peak_rss_bytes" not in r for r in normal):
-            print("incomplete timings, inspect raw rows")
+        if not all(map(conforms, normal)):
+            print("inspect raw rows before interpreting timings")
             continue
         for r in normal:
             r["observe_ms"] = sum(r[t + "_ms"] for t in ("T0", "T1", "T2"))

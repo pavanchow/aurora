@@ -21,13 +21,16 @@ class Evidence(unittest.TestCase):
             row = next(r for r in self.rows if r["guest"] == guest and r["case"] == "control")
             self.assertTrue(conforms(row))
             self.assertFalse(conforms(dict(row, released="HEALTHY")))
-            self.assertFalse(conforms(dict(row, eof=False)))
+            for value in (False, "false", 1, None):
+                self.assertFalse(conforms(dict(row, eof=value)))
 
     def test_release_requires_complete_evidence(self):
         for guest in ("linux", "aurora"):
             row = next(r for r in self.rows if r["guest"] == guest and r["case"] == "healthy")
             self.assertTrue(conforms(row))
-            for change in (dict(T2_bytes=row["T2_bytes"] - 4096), dict(exit=1),
+            for change in (dict(T2_bytes=row["T2_bytes"] - 4096), dict(exit=1), dict(exit=False),
+                           dict(total_ms=float("nan")), dict(aligned=True),
+                           dict(boot_bytes=-1), dict(cleanup_ms=-1), dict(extra=1),
                            dict(T2=[0, 1, 0, 0, 0]), dict(connections=2),
                            dict(T1=[0, 0, 0, 0, 0]), dict(decision="DENIED")):
                 self.assertFalse(conforms(dict(row, **change)))
