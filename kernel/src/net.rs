@@ -272,6 +272,10 @@ fn wr(base: usize, off: usize, val: u32) {
 
 /// Scan the virtio-mmio slots for a virtio-net device.
 fn find_device() -> Option<usize> {
+    // The virt MMIO slots fall in ordinary RAM on BCM2711.
+    if cfg!(feature = "raspi4") {
+        return None;
+    }
     for slot in 0..MMIO_SLOTS {
         let base = MMIO_BASE + slot * MMIO_STRIDE;
         if rd(base, R_MAGIC) == MAGIC && rd(base, R_DEVICE_ID) == DEV_NET {

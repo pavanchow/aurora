@@ -34,6 +34,10 @@ fn device_id_ok() -> bool {
 /// Probe the PL031 and enable its counter. Returns true on success. Absence is
 /// not fatal to boot; it is fatal to secure certificate validation.
 pub fn init() -> bool {
+    // The virt PL031 window is ordinary RAM on BCM2711.
+    if cfg!(feature = "raspi4") {
+        return false;
+    }
     if RTC_PROBED.load(Ordering::Relaxed) {
         return RTC_PRESENT.load(Ordering::Relaxed);
     }

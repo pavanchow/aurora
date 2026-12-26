@@ -49,6 +49,8 @@ mod native_task;
 mod net;
 mod netcap;
 mod persistence;
+#[cfg(feature = "raspi4-selftest")]
+mod pi_observer;
 mod proto;
 mod ptable;
 mod public_roots;
@@ -218,6 +220,7 @@ pub extern "C" fn kernel_main() -> ! {
 /// The final normal syscall exit path wipes session RAM and resets the board.
 #[cfg(feature = "raspi4-selftest")]
 fn run_raspi4_selftest() -> ! {
+    pi_observer::check_devices();
     for line in [
         "help",
         "session start",
@@ -230,7 +233,7 @@ fn run_raspi4_selftest() -> ! {
     // The interactive `wipe` command now restarts the shell on a dedicated
     // stack (and blocks on UART). The headless selftest must stay noninteractive,
     // so use the returning wipe entry directly for this internal step.
-    crate::wipe::wipe_and_report();
+    pi_observer::measure_wipe();
     let _ = shell::exec("uptime");
     let _ = shell::exec("exit");
     syscall::sys_exit(0);

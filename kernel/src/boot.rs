@@ -49,6 +49,12 @@ _start:
     orr     x0, x0, #(1 << 1)       // HCR_EL2.SWIO
     msr     hcr_el2, x0
 
+    .if {observer}
+    ldr     x0, =pi_observer_vectors
+    msr     vbar_el2, x0
+    isb
+    .endif
+
     // Let EL1 use the physical counter/timer, no virtual offset.
     mrs     x0, cnthctl_el2
     orr     x0, x0, #3              // EL1PCTEN | EL1PCEN
@@ -106,7 +112,8 @@ _start:
 .Lpark:
     wfe
     b       .Lpark
-"#
+"#,
+    observer = const cfg!(feature = "raspi4-selftest") as u8,
 );
 
 

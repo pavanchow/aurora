@@ -9,8 +9,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 QEMU="${QEMU:-qemu-system-aarch64}"
 FEATURES="${RASPI4_FEATURES:-raspi4}"
 SELFTEST="${RASPI4_SELFTEST:-0}"
-ELF="$ROOT/kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel"
-IMG="$ROOT/kernel/target/aarch64-unknown-none-softfloat/release/kernel8.img"
+TARGET="${CARGO_TARGET_DIR:-target}"
+[[ "$TARGET" = /* ]] || TARGET="$ROOT/kernel/$TARGET"
+ELF="$TARGET/aarch64-unknown-none-softfloat/release/aurora-kernel"
+IMG="$TARGET/aarch64-unknown-none-softfloat/release/kernel8.img"
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
@@ -50,6 +52,8 @@ need 'aurora shell commands:' 'raspi4 shell help'
 need '[boot] interrupts enabled' 'raspi4 EL3->EL2->EL1 and timers'
 if [ "$SELFTEST" = 1 ]; then
   need '[raspi4-selftest] running built-in command sequence' 'raspi4 selftest command sequence'
+  need '[pi] no wall clock, virtio-net disabled' 'Pi excludes virt MMIO devices'
+  need '[pi-el2] frame bytes=33554432 nonzero words before=4194304 after=0' 'independent EL2 frame readback'
 fi
 need '[amnesia] PASS' 'raspi4 startup amnesia gate'
 need '[isolation] DENIED: EL0 cannot read kernel/vault RAM' 'raspi4 startup EL0 isolation gate'
