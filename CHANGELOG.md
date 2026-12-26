@@ -1,6 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.5] - 2026-12-25
+
+Hardening checkpoint with first-stage SMP, virtio-console control, POST support,
+TLS CCM suites, wider wipe/secret-lifecycle coverage and reproducible release
+packaging. SMP secondaries are verified on QEMU and the physical Pi 4B; the task
+scheduler remains BSP-only.
+
 
 Deterministic release packaging: lock kernel builds, derive SOURCE_DATE_EPOCH
 from the commit, replace BSD tar's metadata/AppleDouble-leaking archive with a

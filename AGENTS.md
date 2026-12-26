@@ -23,7 +23,7 @@ request to `main` when the full gates are green.
 
 ```sh
 ./scripts/demo.sh                     # one-command QEMU tour
-cargo test --workspace                # 256 host tests
+cargo test --workspace                # 282 host tests
 ./scripts/boot-test.sh                # full QEMU gate, about 3 minutes
 cargo clippy -p aurora-logic -p aurora -- -D warnings
 python3 scripts/check-links.py       # local files and anchors in the docs

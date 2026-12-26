@@ -30,7 +30,7 @@ From a clone of the repository:
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 188-gate proof.
+That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the full 190-gate proof.
 
 ## Container
 
@@ -195,9 +195,9 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Test
 
-Two layers, both run in CI. Current main reports **282 host tests** and **188 deterministic boot gates** (two optional live-network checks can vary the `ok` count). The v0.4.4 release records are **256 host tests passed, 0 failed** and **158 boot-gate `ok` lines**, 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
+Two layers, both run in CI. The v0.4.5 release records are **282 host tests passed, 0 failed** and **190 boot-gate `ok` lines** (188 deterministic plus two optional live-network checks), 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
-The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe. A physical Raspberry Pi 4B also booted the experimental raspi4 headless selftest and used its RNG200 on 2026-12-24; see [docs/BOARD-PORT.md](docs/BOARD-PORT.md) for the transcript and the limits.
+The real proof is the boot test. It builds the kernel, boots it headless in QEMU with a hard timeout, and asserts the serial markers that prove it ran, plus the amnesia proof that the sentinel is gone after the wipe. A physical Raspberry Pi 4B also booted the experimental raspi4 headless selftest, used its RNG200 and brought up the three secondary cores on 2026-12-25; see [docs/BOARD-PORT.md](docs/BOARD-PORT.md) for the transcripts and the limits.
 
 ```sh
 ./scripts/boot-test.sh

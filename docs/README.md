@@ -1,6 +1,6 @@
 # Aurora documentation index
 
-This index points to the v0.4.4 architecture, design, security and test records.
+This index points to the v0.4.5 architecture, design, security and test records.
 
 | Document | Read it for |
 | --- | --- |
@@ -10,8 +10,8 @@ This index points to the v0.4.4 architecture, design, security and test records.
 | [Follow-up queue 29.1-29.19](ROADMAP-29.md) | the last 19 checklist items and their status |
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, first physical Pi 4B boot and limits |
-| [Test results](../TEST-RESULTS.md) | v0.4.4 record: 256 host tests and 158 gate transcript |
-| [Boot transcript](boot-test.log) | v0.4.4 raw QEMU gate output |
+| [Test results](../TEST-RESULTS.md) | v0.4.5 record: 282 host tests and 190 gate transcript |
+| [Boot transcript](boot-test.log) | v0.4.5 raw QEMU gate output |
 | [Physical Pi 4B boot log](raspi4-real-boot.log) | headless real-hardware selftest transcript |
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |
