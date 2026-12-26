@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observe stop ACKs, physical frame data and boot stacks around two forced stops."""
+"""Observe stop ACKs, physical frame data and boot stacks around forced stops and failed restart."""
 import subprocess
 
 from smp_observer import ROOT, guest, regions, require, snapshot, until
@@ -31,8 +31,34 @@ def check(command):
               "task+exception stacks zero Q31 seeded peers checked=3")
 
 
+def failed_restart():
+    areas = regions(ELF)
+    flags = ("SHUTDOWN_MASK", "RESUMED", "PEER_FATAL")
+    with guest(ELF, 4) as (proc, observer):
+        until(proc, b"timer=0xf live=0xe")
+        proc.stdin.write(b"R")
+        proc.stdin.flush()
+        until(proc, b"aurora> ")
+        control = snapshot(observer, areas, flags, parked=4)
+        require([int.from_bytes(control[k], "little") for k in flags] == [14, 0, 0],
+                "missing pre-restart stop control")
+        proc.stdin.write(b"session start\n")
+        proc.stdin.flush()
+        end = until(proc, b"halting")
+        require(b"[panic] session RAM wiped" in end and b"[session] started" not in end
+                and b"session peers ready" not in end, "published a failed session")
+        names = ("frames", "vault", "SMP_STACKS", "TASK_STACKS", "estack")
+        stopped = snapshot(observer, areas, flags + names, parked=4)
+        require([int.from_bytes(stopped[k], "little") for k in flags] == [14, 6, 1],
+                "missing secondary fatal during partial restart")
+        for name in names:
+            require(not stopped[name].strip(b"\0"), "restart residue in " + name)
+        print("R ready=0x6 peer fatal=1 stop=0xe session withheld frames+vault+stacks zero")
+
+
 if __name__ == "__main__":
     subprocess.run(["cargo", "build", "--locked", "--release", "--features", "smp-stop-test",
                     "--target-dir", str(TARGET)], cwd=ROOT / "kernel", check=True)
     check(b"P")
     check(b"F")
+    failed_restart()

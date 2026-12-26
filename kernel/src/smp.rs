@@ -34,6 +34,9 @@ static mut SMP_SETUP: SetupStacks = SetupStacks {
 
 mod admission;
 static ADMISSION: admission::Admission = admission::Admission::new();
+#[cfg(feature = "smp-stop-test")]
+static INJECT_RESTART_FAULT: AtomicU32 = AtomicU32::new(0);
+#[no_mangle]
 static RESUMED: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
 static PEER_FATAL: AtomicU32 = AtomicU32::new(0);
@@ -357,13 +360,24 @@ pub fn resume_session() {
         // One store retires every old ACK before anyone can use the reset queues.
         SHUTDOWN_MASK.store(0, Ordering::Release);
         unsafe { core::arch::asm!("dsb sy", "sev", options(nostack)) };
-        assert!(wait_mask(&RESUMED, peers), "peer restart failed");
+        assert!(
+            wait_until(|| {
+                RESUMED.load(Ordering::Acquire) == peers || PEER_FATAL.load(Ordering::Acquire) != 0
+            }),
+            "peer restart failed"
+        );
+        assert_eq!(PEER_FATAL.load(Ordering::Acquire), 0);
         println!("[smp] session peers ready (mask {:#x})", online_mask());
     });
 }
 
 #[no_mangle]
 extern "C" fn smp_secondary_resume() -> ! {
+    #[cfg(feature = "smp-stop-test")]
+    if cpu_id() == 3 && INJECT_RESTART_FAULT.load(Ordering::Acquire) != 0 {
+        assert!(wait_mask(&RESUMED, 0x6));
+        unsafe { core::arch::asm!("brk #0", options(noreturn)) };
+    }
     mmu::invalidate_local_tlb();
     gic::init_cpu();
     crate::timer::init();

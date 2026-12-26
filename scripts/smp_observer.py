@@ -38,7 +38,7 @@ def regions(elf):
     lo, hi = frame_range(elf)
     require(hi - lo == FRAMES, "unexpected frame pool")
     nm = shutil.which("llvm-nm") or shutil.which("aarch64-linux-gnu-nm")
-    expected = {"SHUTDOWN_MASK": 4, "SMP_STACKS": CPUS * STACK,
+    expected = {"SHUTDOWN_MASK": 4, "RESUMED": 4, "PEER_FATAL": 4, "SMP_STACKS": CPUS * STACK,
                 "TASK_STACKS": CPUS * TASKS * STACK}
     areas = {"frames": (lo, FRAMES)}
     labels = {}
