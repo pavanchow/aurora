@@ -8,16 +8,13 @@
 //! TCP stream, the handshake loop, retransmits) lives in `net.rs` and calls in
 //! here, exactly like `proto.rs` sits under the `net.rs` driver.
 //!
-//! The cipher suite is TLS_CHACHA20_POLY1305_SHA256, so the record AEAD reuses
-//! the in-tree RFC 8439 ChaCha20-Poly1305 in `crypto.rs`, the transcript and key
-//! schedule reuse the in-tree SHA-256/HMAC in `sha2.rs`, and key exchange is
-//! x25519. Because it is pure, the `aurora-logic` crate mounts this same source
-//! and checks it against the RFC 5869 HKDF vectors and the RFC 8448 worked TLS
-//! 1.3 key-schedule trace on every `cargo test`.
+//! All four record suites share SHA-256. The key exchange is selected from
+//! the exact shares in ClientHello. The host tests also cover RFC 8448.
 
 #![allow(dead_code)]
 
 use crate::crypto;
+use crate::zeroize::Zeroizing;
 use crate::sha2::{self, HmacSha256, Sha256};
 
 pub const HASH_LEN: usize = 32;
@@ -29,6 +26,7 @@ pub const TLS_CHACHA20_POLY1305_SHA256: u16 = 0x1303;
 pub const TLS_AES_128_GCM_SHA256: u16 = 0x1301;
 pub const TLS_AES_128_CCM_SHA256: u16 = 0x1304;
 pub const TLS_AES_128_CCM_8_SHA256: u16 = 0x1305;
+pub const GROUP_X25519_MLKEM768: u16 = 0x11ec;
 pub const GROUP_X25519: u16 = 0x001d;
 pub const GROUP_SECP384R1: u16 = 0x0018;
 pub const TLS_VERSION_13: u16 = 0x0304;
@@ -203,7 +201,7 @@ pub fn hkdf_expand(prk: &[u8; HASH_LEN], info: &[u8], out: &mut [u8]) -> bool {
         crate::zeroize::bytes(out);
         return false;
     }
-    let mut t = [0u8; HASH_LEN];
+    let mut t = Zeroizing::new([0u8; HASH_LEN]);
     let mut t_len = 0usize;
     let mut done = 0usize;
     let mut counter: u8 = 1;
@@ -212,7 +210,7 @@ pub fn hkdf_expand(prk: &[u8; HASH_LEN], info: &[u8], out: &mut [u8]) -> bool {
         h.update(&t[..t_len]);
         h.update(info);
         h.update(&[counter]);
-        t = h.finalize();
+        *t = h.finalize();
         t_len = HASH_LEN;
         let take = core::cmp::min(HASH_LEN, out.len() - done);
         out[done..done + take].copy_from_slice(&t[..take]);
@@ -283,6 +281,12 @@ pub struct KeySchedule {
 }
 
 impl KeySchedule {
+    pub fn clear(&mut self) {
+        crate::zeroize::bytes(&mut self.early);
+        crate::zeroize::bytes(&mut self.handshake);
+        crate::zeroize::bytes(&mut self.master);
+    }
+
     /// Early Secret = HKDF-Extract(0, 0) with no PSK (salt and IKM are 32 zeros).
     pub fn new() -> Self {
         let zeros = [0u8; HASH_LEN]; // CodeQL reviewed false positive: TLS 1.3 RFC 8446 Early Secret uses an all-zero salt by specification
@@ -296,16 +300,16 @@ impl KeySchedule {
     /// Handshake Secret = HKDF-Extract(Derive-Secret(early,"derived",""), ECDHE).
     pub fn derive_handshake(&mut self, ecdhe: &[u8]) {
         let empty = sha2::sha256(b"");
-        let derived = derive_secret(&self.early, "derived", &empty);
-        self.handshake = hkdf_extract(&derived, ecdhe);
+        let derived = Zeroizing::new(derive_secret(&self.early, "derived", &empty));
+        self.handshake = hkdf_extract(&derived[..], ecdhe);
     }
 
     /// Master Secret = HKDF-Extract(Derive-Secret(handshake,"derived",""), 0).
     pub fn derive_master(&mut self) {
         let empty = sha2::sha256(b"");
-        let derived = derive_secret(&self.handshake, "derived", &empty);
+        let derived = Zeroizing::new(derive_secret(&self.handshake, "derived", &empty));
         let zeros = [0u8; HASH_LEN];
-        self.master = hkdf_extract(&derived, &zeros);
+        self.master = hkdf_extract(&derived[..], &zeros);
     }
 
     pub fn client_hs_traffic(&self, th_ch_sh: &[u8]) -> [u8; HASH_LEN] {
@@ -338,6 +342,12 @@ pub struct TrafficKeys {
 }
 
 impl TrafficKeys {
+    pub fn clear(&mut self) {
+        crate::zeroize::bytes(&mut self.key);
+        crate::zeroize::bytes(&mut self.iv);
+        self.seq = u64::MAX;
+    }
+
     /// Derive write/read key and iv from a traffic secret (RFC 8446 7.3).
     pub fn from_secret(secret: &[u8; HASH_LEN], suite: u16) -> Self {
         let mut key = [0u8; KEY_LEN];
@@ -382,8 +392,8 @@ pub fn finished_verify_data(
     traffic_secret: &[u8; HASH_LEN],
     transcript_hash: &[u8],
 ) -> [u8; HASH_LEN] {
-    let fk = finished_key(traffic_secret);
-    sha2::hmac_sha256(&fk, transcript_hash)
+    let fk = Zeroizing::new(finished_key(traffic_secret));
+    sha2::hmac_sha256(&fk[..], transcript_hash)
 }
 
 // --- Transcript hash ---------------------------------------------------------
@@ -396,6 +406,10 @@ pub struct Transcript {
 }
 
 impl Transcript {
+    pub fn clear(&mut self) {
+        self.h.clear();
+    }
+
     pub fn new() -> Self {
         Self { h: Sha256::new() }
     }
@@ -420,11 +434,13 @@ pub const MAX_PLAINTEXT_LEN: usize = 1 << 14;
 /// RFC 8446 TLSCiphertext.length limit (plaintext + type/padding + tag).
 pub const MAX_CIPHERTEXT_LEN: usize = (1 << 14) + 256;
 
-fn record_tag_len(suite: u16) -> usize {
-    if suite == TLS_AES_128_CCM_8_SHA256 {
-        8
-    } else {
-        crypto::TAG_LEN
+fn record_tag_len(suite: u16) -> Option<usize> {
+    match suite {
+        TLS_AES_128_CCM_8_SHA256 => Some(8),
+        TLS_AES_128_CCM_SHA256 | TLS_AES_128_GCM_SHA256 | TLS_CHACHA20_POLY1305_SHA256 => {
+            Some(crypto::TAG_LEN)
+        }
+        _ => None,
     }
 }
 
@@ -442,7 +458,7 @@ pub fn seal_record(
         return None;
     }
     let inner_len = plaintext.len() + 1; // content || content_type (no padding)
-    let tag_len = record_tag_len(keys.suite);
+    let tag_len = record_tag_len(keys.suite)?;
     let cipher_len = inner_len + tag_len;
     if cipher_len > MAX_CIPHERTEXT_LEN {
         return None;
@@ -460,27 +476,24 @@ pub fn seal_record(
     // Inner plaintext, encrypted in place.
     out[5..5 + plaintext.len()].copy_from_slice(plaintext);
     out[5 + plaintext.len()] = content_type;
-    let nonce = keys.nonce();
+    let nonce = Zeroizing::new(keys.nonce());
     let mut tag = [0u8; 16];
     match keys.suite {
         TLS_AES_128_GCM_SHA256 => {
-            let mut k = [0u8; 16];
+            let mut k = Zeroizing::new([0u8; 16]);
             k.copy_from_slice(&keys.key[..16]);
             tag = crate::aes_gcm::seal(&k, &nonce, &aad, &mut out[5..5 + inner_len])?;
-            crate::zeroize::bytes(&mut k);
         }
         TLS_AES_128_CCM_SHA256 => {
-            let mut k = [0u8; 16];
+            let mut k = Zeroizing::new([0u8; 16]);
             k.copy_from_slice(&keys.key[..16]);
             tag = crate::aes_gcm::ccm_seal(&k, &nonce, &aad, &mut out[5..5 + inner_len])?;
-            crate::zeroize::bytes(&mut k);
         }
         TLS_AES_128_CCM_8_SHA256 => {
-            let mut k = [0u8; 16];
+            let mut k = Zeroizing::new([0u8; 16]);
             k.copy_from_slice(&keys.key[..16]);
             let t = crate::aes_gcm::ccm_seal8(&k, &nonce, &aad, &mut out[5..5 + inner_len])?;
             tag[..8].copy_from_slice(&t);
-            crate::zeroize::bytes(&mut k);
         }
         _ => tag = crypto::aead_seal(&keys.key, &nonce, &aad, &mut out[5..5 + inner_len])?,
     }
@@ -493,7 +506,7 @@ pub fn seal_record(
 /// the 5-byte header. On success returns `(content_type, plaintext_len)` where
 /// the recovered inner content is `record[5..5+plaintext_len]`. Increments seq.
 pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usize)> {
-    let tag_len = record_tag_len(keys.suite);
+    let tag_len = record_tag_len(keys.suite)?;
     if record.len() < 5 + tag_len + 1 {
         return None;
     }
@@ -506,32 +519,26 @@ pub fn open_record(keys: &mut TrafficKeys, record: &mut [u8]) -> Option<(u8, usi
     let mut aad = [0u8; 5];
     aad.copy_from_slice(&record[..5]);
     let inner_len = cipher_len - tag_len;
-    let nonce = keys.nonce();
+    let nonce = Zeroizing::new(keys.nonce());
     let mut tag = [0u8; 16];
     tag[..tag_len].copy_from_slice(&record[5 + inner_len..5 + cipher_len]);
     let ok = match keys.suite {
         TLS_AES_128_GCM_SHA256 => {
-            let mut k = [0u8; 16];
+            let mut k = Zeroizing::new([0u8; 16]);
             k.copy_from_slice(&keys.key[..16]);
-            let ok = crate::aes_gcm::open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
-            crate::zeroize::bytes(&mut k);
-            ok
+            crate::aes_gcm::open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag)
         }
         TLS_AES_128_CCM_SHA256 => {
-            let mut k = [0u8; 16];
+            let mut k = Zeroizing::new([0u8; 16]);
             k.copy_from_slice(&keys.key[..16]);
-            let ok = crate::aes_gcm::ccm_open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag);
-            crate::zeroize::bytes(&mut k);
-            ok
+            crate::aes_gcm::ccm_open(&k, &nonce, &aad, &mut record[5..5 + inner_len], &tag)
         }
         TLS_AES_128_CCM_8_SHA256 => {
-            let mut k = [0u8; 16];
+            let mut k = Zeroizing::new([0u8; 16]);
             k.copy_from_slice(&keys.key[..16]);
             let mut t8 = [0u8; 8];
             t8.copy_from_slice(&tag[..8]);
-            let ok = crate::aes_gcm::ccm_open8(&k, &nonce, &aad, &mut record[5..5 + inner_len], &t8);
-            crate::zeroize::bytes(&mut k);
-            ok
+            crate::aes_gcm::ccm_open8(&k, &nonce, &aad, &mut record[5..5 + inner_len], &t8)
         }
         _ => crypto::aead_open(&keys.key, &nonce, &aad, &mut record[5..5 + inner_len], &tag),
     };
@@ -611,21 +618,35 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// Build a ClientHello handshake message (with its 4-byte handshake header) into
-/// `out`, offering the supported SHA-256 TLS 1.3 suites and x25519, the given
-/// SNI host, and the signature algorithms Aurora can verify. `random` is the
-/// 32-byte client random, `x25519_pub` the client's ephemeral public key.
-/// Returns the total message length. A 32-byte legacy session id is used for
-/// middlebox compatibility.
+pub const CLIENT_HELLO_MAX: usize = 2048;
+pub const HYBRID_SERVER_LEN: usize = 1088 + 32;
+
+pub struct ClientShares {
+    pub hybrid: [u8; 1184 + 32],
+    pub x25519: [u8; 32],
+    pub p384: [u8; 97],
+}
+
+impl ClientShares {
+    fn offers(&self) -> [(u16, &[u8]); 3] {
+        [
+            (GROUP_X25519_MLKEM768, &self.hybrid),
+            (GROUP_X25519, &self.x25519),
+            (GROUP_SECP384R1, &self.p384),
+        ]
+    }
+}
+
+/// Emit every offered share in the same order as supported_groups (no retry).
 pub fn build_client_hello(
     random: &[u8; 32],
     session_id: &[u8; 32],
-    x25519_pub: &[u8; 32],
+    shares: &ClientShares,
     sni_host: &str,
     out: &mut [u8],
 ) -> Option<usize> {
     // 255 bytes of SNI plus the fixed extension list fits in this buffer.
-    if out.len() < 1024 || sni_host.len() > 255 {
+    if out.len() < CLIENT_HELLO_MAX || sni_host.len() > 255 {
         return None;
     }
     let mut c = Cursor::new(out);
@@ -656,13 +677,14 @@ pub fn build_client_hello(
     c.u8(2);
     c.u16(TLS_VERSION_13);
 
-    // supported_groups (10): x25519 only. P-384 ECDHE was removed after the
-    // independent review found its scalar path was variable-time; P-384 is
-    // retained for certificate-signature verification (which uses public data).
     c.u16(10);
-    c.u16(4);
-    c.u16(2);
-    c.u16(GROUP_X25519);
+    let groups_at = c.open16();
+    let ids_at = c.open16();
+    for (id, _) in shares.offers() {
+        c.u16(id);
+    }
+    c.close16(ids_at);
+    c.close16(groups_at);
 
     // signature_algorithms (13): the schemes Aurora can verify.
     c.u16(13);
@@ -691,13 +713,16 @@ pub fn build_client_hello(
     c.u16(0); // responder_id_list
     c.u16(0); // request_extensions
 
-    // key_share (51): x25519 only.
     c.u16(51);
-    c.u16(2 + 36);
-    c.u16(36); // client_shares length
-    c.u16(GROUP_X25519);
-    c.u16(32);
-    c.bytes(x25519_pub);
+    let shares_at = c.open16();
+    let list_at = c.open16();
+    for (id, public) in shares.offers() {
+        c.u16(id);
+        c.u16(public.len() as u16);
+        c.bytes(public);
+    }
+    c.close16(list_at);
+    c.close16(shares_at);
 
     // server_name / SNI (0).
     let host = sni_host.as_bytes();
@@ -722,16 +747,14 @@ pub fn build_client_hello(
 
 /// Parsed ServerHello essentials.
 #[derive(Debug, PartialEq, Eq)]
-pub struct ServerHello {
+pub struct ServerHello<'a> {
     pub cipher_suite: u16,
     pub group: u16,
-    pub server_pub: [u8; 32],
+    pub server_pub: &'a [u8],
 }
 
-/// Parse a ServerHello handshake message (including its 4-byte header). Requires
-/// the negotiated suite to be TLS_CHACHA20_POLY1305_SHA256 and the key_share to
-/// be x25519, returning the server's ephemeral public key.
-pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<ServerHello> {
+/// Borrow the share until key agreement, before the next record overwrites it.
+pub fn parse_server_hello<'a>(msg: &'a [u8], expected_session_id: &[u8]) -> Option<ServerHello<'a>> {
     if msg.len() < 4 || msg[0] != HS_SERVER_HELLO {
         return None;
     }
@@ -782,8 +805,7 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
         return None;
     }
     let mut group = 0u16;
-    let mut server_pub = [0u8; 32];
-    let mut have_share = false;
+    let mut server_pub = None;
     let mut supported_version = 0u16;
     let mut seen_exts = [0u16; 32];
     let mut seen_n = 0usize;
@@ -815,12 +837,17 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
             }
             group = u16::from_be_bytes([edata[0], edata[1]]);
             let klen = u16::from_be_bytes([edata[2], edata[3]]) as usize;
-            if group == GROUP_X25519 && klen == 32 && edata.len() == 4 + 32 {
-                server_pub.copy_from_slice(&edata[4..4 + 32]);
-                have_share = true;
-            } else {
+            let share = &edata[4..];
+            let expected = match group {
+                GROUP_X25519 => 32,
+                GROUP_SECP384R1 if share.first() == Some(&4) => 97,
+                GROUP_X25519_MLKEM768 => HYBRID_SERVER_LEN,
+                _ => return None,
+            };
+            if klen != expected || share.len() != expected {
                 return None;
             }
+            server_pub = Some(share);
         } else {
             // This ClientHello offered only supported_versions(43) and
             // key_share(51); an unsolicited ServerHello extension must abort.
@@ -837,15 +864,13 @@ pub fn parse_server_hello(msg: &[u8], expected_session_id: &[u8]) -> Option<Serv
                 | TLS_AES_128_CCM_SHA256
                 | TLS_AES_128_CCM_8_SHA256
         )
-        || !have_share
-        || group != GROUP_X25519
     {
         return None;
     }
     Some(ServerHello {
         cipher_suite,
         group,
-        server_pub,
+        server_pub: server_pub?,
     })
 }
 
@@ -1195,6 +1220,31 @@ mod tests {
     }
 
     #[test]
+    fn unknown_record_suite_never_selects_an_aead() {
+        let mut unknown = TrafficKeys::from_secret(&[1; 32], 0x1302);
+        let mut rec = [0; 64];
+        assert!(seal_record(&mut unknown, CT_APPLICATION_DATA, b"test", &mut rec).is_none());
+        assert_eq!(rec, [0; 64]);
+        let mut valid = TrafficKeys::from_secret(&[1; 32], TLS_CHACHA20_POLY1305_SHA256);
+        let n = seal_record(&mut valid, CT_APPLICATION_DATA, b"test", &mut rec).unwrap();
+        assert!(open_record(&mut unknown, &mut rec[..n]).is_none());
+        assert_eq!(unknown.seq, 0);
+    }
+
+    #[test]
+    fn retired_schedule_and_records_are_cleared_and_unusable() {
+        let mut s = KeySchedule::new();
+        s.derive_handshake(&[0x35; 64]);
+        s.derive_master();
+        let mut traffic = TrafficKeys::from_secret(&s.master, TLS_AES_128_GCM_SHA256);
+        s.clear();
+        assert_eq!((s.early, s.handshake, s.master), ([0; 32], [0; 32], [0; 32]));
+        traffic.clear();
+        assert_eq!((traffic.key, traffic.iv, traffic.seq), ([0; 32], [0; 12], u64::MAX));
+        assert!(seal_record(&mut traffic, CT_APPLICATION_DATA, b"x", &mut [0; 128]).is_none());
+    }
+
+    #[test]
     fn record_nonce_construction() {
         let mut k = TrafficKeys {
             key: [0u8; 32],
@@ -1245,7 +1295,7 @@ mod tests {
             *b = b'A';
         }
         rec[5 + inner_len - 1] = CT_APPLICATION_DATA;
-        let nonce = keys.nonce();
+        let nonce = Zeroizing::new(keys.nonce());
         let (header, rest) = rec.split_at_mut(5);
         let tag = crypto::aead_seal(&keys.key, &nonce, header, &mut rest[..inner_len]).unwrap();
         rest[inner_len..cipher_len].copy_from_slice(&tag);
@@ -1297,17 +1347,80 @@ mod tests {
         assert_eq!(parsed.cipher_suite, TLS_CHACHA20_POLY1305_SHA256);
         assert_eq!(parsed.group, GROUP_X25519);
         assert_eq!(
-            &parsed.server_pub[..],
+            parsed.server_pub,
             &hex("c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f")[..]
         );
+    }
+
+    fn sample_shares() -> ClientShares {
+        ClientShares {
+            hybrid: [0x21; 1216],
+            x25519: [0x42; 32],
+            p384: [4; 97],
+        }
+    }
+
+    #[test]
+    fn every_offered_group_has_one_exact_ordered_share() {
+        let shares = sample_shares();
+        let mut out = [0; CLIENT_HELLO_MAX];
+        let host = "a".repeat(255);
+        let n = build_client_hello(&[1; 32], &[2; 32], &shares, &host, &mut out).unwrap();
+        assert_eq!(n, 1768);
+        let groups = client_hello_extension(&out[..n], 10).unwrap();
+        assert_eq!(groups, [0, 6, 0x11, 0xec, 0, 29, 0, 24]);
+        let keys = client_hello_extension(&out[..n], 51).unwrap();
+        assert_eq!(keys[..2], 1357u16.to_be_bytes());
+        let mut list = &keys[2..];
+        for (group, key) in [(4588u16, &shares.hybrid[..]), (29, &shares.x25519), (24, &shares.p384)] {
+            assert_eq!(list[..2], group.to_be_bytes());
+            assert_eq!(list[2..4], (key.len() as u16).to_be_bytes());
+            assert_eq!(&list[4..4 + key.len()], key);
+            list = &list[4 + key.len()..];
+        }
+        assert!(list.is_empty());
+        assert!(build_client_hello(&[1; 32], &[2; 32], &shares, &host, &mut out[..1024]).is_none());
+        assert!(build_client_hello(&[1; 32], &[2; 32], &shares, &"a".repeat(256), &mut out).is_none());
+    }
+
+    fn server_share(group: u16, declared: u16, bytes: &[u8]) -> std::vec::Vec<u8> {
+        let mut msg = std::vec![2, 0, 0, 0, 3, 3];
+        msg.extend([7; 32]);
+        msg.extend([0, 0x13, 1, 0]);
+        msg.extend((14u16 + bytes.len() as u16).to_be_bytes());
+        msg.extend([0, 43, 0, 2, 3, 4, 0, 51]);
+        msg.extend((4u16 + bytes.len() as u16).to_be_bytes());
+        msg.extend(group.to_be_bytes());
+        msg.extend(declared.to_be_bytes());
+        msg.extend(bytes);
+        let len = (msg.len() - 4) as u16;
+        msg[2..4].copy_from_slice(&len.to_be_bytes());
+        msg
+    }
+
+    #[test]
+    fn server_share_requires_offered_group_and_exact_framing() {
+        for (group, len) in [(4588u16, 1120u16), (24, 97), (29, 32)] {
+            let mut bytes = std::vec![4; len as usize];
+            let good = server_share(group, len, &bytes);
+            assert_eq!(parse_server_hello(&good, &[]).unwrap().server_pub, bytes);
+            for size in [len - 1, len + 1] {
+                assert!(parse_server_hello(&server_share(group, size, &bytes), &[]).is_none());
+                bytes.resize(size as usize, 4);
+                assert!(parse_server_hello(&server_share(group, size, &bytes), &[]).is_none());
+            }
+        }
+        assert!(parse_server_hello(&server_share(24, 97, &[2; 97]), &[]).is_none());
+        assert!(parse_server_hello(&server_share(23, 65, &[4; 65]), &[]).is_none());
+        assert!(parse_server_hello(&server_share(0x6399, 1120, &[0; 1120]), &[]).is_none());
     }
 
     #[test]
     fn client_hello_round_trips_structurally() {
         let random = [7u8; 32];
         let sid = [9u8; 32];
-        let pubk = [0x42u8; 32];
-        let mut out = [0u8; 1024];
+        let pubk = sample_shares();
+        let mut out = [0u8; CLIENT_HELLO_MAX];
         let n = build_client_hello(&random, &sid, &pubk, "example.com", &mut out).unwrap();
         // Handshake header: type 1, length matches.
         assert_eq!(out[0], HS_CLIENT_HELLO);
@@ -1316,7 +1429,7 @@ mod tests {
         // legacy_version present.
         assert_eq!(&out[4..6], &LEGACY_VERSION.to_be_bytes());
         // Our key share bytes appear in the message.
-        assert!(out[..n].windows(32).any(|w| w == &pubk[..]));
+        assert!(out[..n].windows(32).any(|w| w == &pubk.x25519[..]));
         // SNI host bytes appear.
         assert!(out[..n].windows(11).any(|w| w == b"example.com"));
     }
@@ -1352,8 +1465,8 @@ mod tests {
     fn client_hello_separates_certificate_and_verify_signature_algorithms() {
         let random = [7u8; 32];
         let sid = [9u8; 32];
-        let pubk = [0x42u8; 32];
-        let mut out = [0u8; 1024];
+        let pubk = sample_shares();
+        let mut out = [0u8; CLIENT_HELLO_MAX];
         let n = build_client_hello(&random, &sid, &pubk, "example.com", &mut out).unwrap();
         let verify = client_hello_extension(&out[..n], 13).unwrap();
         assert_eq!(&verify[..2], &8u16.to_be_bytes());

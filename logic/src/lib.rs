@@ -44,11 +44,20 @@ pub mod x25519;
 #[path = "../../kernel/src/ed25519.rs"]
 pub mod ed25519;
 
+#[path = "../../kernel/src/kex.rs"]
+pub mod kex;
+
+#[path = "../../kernel/src/mlkem.rs"]
+pub mod mlkem;
+
 #[path = "../../kernel/src/ecdsa_p256.rs"]
 pub mod ecdsa_p256;
 
 #[path = "../../kernel/src/ecdsa_p384.rs"]
 pub mod ecdsa_p384;
+
+#[path = "../../kernel/src/ecdh_p384.rs"]
+pub mod ecdh_p384;
 
 #[path = "../../kernel/src/rsa.rs"]
 pub mod rsa;

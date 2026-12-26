@@ -180,7 +180,7 @@ start_chain_server() {
 
 if [ "$CHAIN_OK" -eq 1 ]; then
     info "[server] starting authenticated ECDSA chain server on 127.0.0.1:${AUTH_PORT}"
-    AUTH_PID="$(start_chain_server "$AUTH_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt")"
+    AUTH_PID="$(start_chain_server "$AUTH_PORT" "$CHAIN_DIR/leaf.crt" "$CHAIN_DIR/leaf.key" "$CHAIN_DIR/int.crt" TLS_CHACHA20_POLY1305_SHA256 X25519)"
     info "[server] starting untrusted-root server on 127.0.0.1:${UNTRUST_PORT}"
     UNTRUST_PID="$(start_chain_server "$UNTRUST_PORT" "$CHAIN_DIR/uleaf.crt" "$CHAIN_DIR/uleaf.key" "$CHAIN_DIR/uint.crt")"
     info "[server] starting broken-chain server on 127.0.0.1:${BROKEN_PORT}"
@@ -375,7 +375,7 @@ shell_script() {
     # IP SAN, and the fetch must return the payload at validation level
     # "authenticated". Then the negotiated-parameter dump.
     if [ "$CHAIN_OK" -eq 1 ]; then
-        printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT"
+        printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AUTH_PORT" "$P384_PORT"
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$AES_PORT"
         printf 'fetch https://10.0.2.2:%s/secure.txt\n' "$CCM_PORT"
         printf 'fetch --require-ocsp https://10.0.2.2:%s/secure.txt\n' "$OCSP_PORT"
@@ -850,11 +850,18 @@ if [ "$CHAIN_OK" -eq 1 ]; then
     require "TLS 1.3 cipher suite"        "cipher suite: TLS_CHACHA20_POLY1305_SHA256"
     require "TLS AES-128-GCM cipher suite" "cipher suite: TLS_AES_128_GCM_SHA256"
     require "TLS AES-128-CCM cipher suite" "cipher suite: TLS_AES_128_CCM_SHA256"
-    if grep -qF "key exchange group: secp384r1" "$OUT"; then
-        red "  BAD  TLS P-384 ECDHE must not be offered or negotiated"
-        FAIL=1
+    if awk -v target=":${P384_PORT}/secure.txt" -v body="$PAYLOAD" '
+        /^aurora> / { here = index($0, "fetch https://") && index($0, target) }
+        here && /key exchange group: secp384r1 \(0x0018\)/ { group++ }
+        here && /validation level: authenticated/ { auth++ }
+        here && /HTTP status: 200,/ { ok++ }
+        here && index($0, "[fetch] body: " body) { response++ }
+        END { exit !(group == 1 && auth == 1 && ok == 1 && response == 1) }
+    ' "$OUT"; then
+        green "  ok   TLS P-384 ECDHE authenticated fetch from P-384-only peer"
     else
-        green "  ok   TLS P-384 ECDHE offer removed (P-384 signatures kept)"
+        red "  BAD  TLS P-384 ECDHE authenticated exchange incomplete"
+        FAIL=1
     fi
     require "scoped net host grant"         "[netcap] granted network access to 10.0.2.2:${HTTP_PORT}"
     require "scoped net fetch marker"       "SCOPED-NET-OK-Q8v3"
