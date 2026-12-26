@@ -320,4 +320,3 @@ pub fn on_wipe() {
     IPI_ACK_MASK.store(0, Ordering::Release);
     TLB_ACK_MASK.store(0, Ordering::Release);
 }
-

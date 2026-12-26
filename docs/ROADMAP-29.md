@@ -66,8 +66,13 @@ reproducible.
   of trust.
 - [ ] **29.15 Real-board bring-up:** RTC/time, network, and real-board selftest
   on a named platform.
-- [ ] **29.16 SMP:** secondary cores, per-CPU locks, TLB shootdown, and claims
-  only after real-board verification.
+- [ ] **29.16 SMP. Partial:** a first stage brings up 3 secondary cores on
+  QEMU virt with PSCI CPU_ON, gives each a boot stack and banked GIC CPU
+  interface, and proves SGI IPI plus TLB-shootdown acknowledgement. The Pi 4
+  spin-table release-address path is implemented but not yet hardware-tested.
+  Secondary cores are parked after the bring-up test; the task scheduler and
+  address spaces are still BSP-only. Per-CPU run queues/tasks, shared-layer
+  locking and real-board verification remain.
 - [x] **29.17 Optional zeroizing GC:** Kindling GC sweep now zeroes string
   payload bytes and closure upvalue storage before dropping; `Heap`'s `Drop`
   zeroes all remaining heap objects, including when a compute run is discarded.

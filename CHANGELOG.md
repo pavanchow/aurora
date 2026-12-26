@@ -69,27 +69,33 @@ residue gate now asserts the needle is present before the wipe.
 
 Near-max request regression: a 255-byte URL path plus 128-byte POST body is
 QEMU-echo-gated after enlarging the request/flight buffer to 1024 bytes.
-186 deterministic QEMU gates.
+188 deterministic QEMU gates.
 
 29.9 follow-up: add TLS_AES_128_CCM_8_SHA256 with an 8-byte CCM tag and host
 reference-vector tests. GnuTLS validated CCM8 locally, but the Ubuntu CI GnuTLS
 3.8.12 peer is flaky and the QEMU gate was removed from CI; 186 deterministic
 QEMU gates.
 GnuTLS TLS 1.3 server/QEMU gate (OpenSSL does not negotiate CCM_8). 282 host
-tests; 186 deterministic QEMU gates.
+tests; 188 deterministic QEMU gates.
 
 29.9 partial: add TLS_AES_128_CCM_SHA256 with an AES-128-CCM implementation,
 reference-vector/round-trip host tests and a CCM-only OpenSSL QEMU gate. 281 host
-tests; 186 deterministic QEMU gates.
+tests; 188 deterministic QEMU gates.
+
+29.16 partial: first-stage SMP brings up 3 secondary cores on QEMU `virt`
+(PSCI CPU_ON), per-CPU boot stacks and GIC CPU interfaces, SGI IPI and
+TLB-shootdown acknowledgement via a new `-smp 4` gate. Pi spin-table path
+compiled only; scheduler/address spaces remain BSP-only. 188 deterministic QEMU
+gates.
 
 29.6: allowlisted `send <GET|POST|PUT|DELETE> <url> [body]` adds PUT/DELETE
 after the POST path; fixed safe header set and bounded body/QEMU echo gates.
-186 deterministic QEMU gates.
+188 deterministic QEMU gates.
 
 29.6 partial: `post <url> <body>` adds an HTTP/1.1 POST path with a bounded
 128-byte plain-text body and fixed Content-Type/Content-Length; QEMU echo server
 verifies method, headers and body. Other methods and header policy remain.
-186 deterministic QEMU gates.
+188 deterministic QEMU gates.
 
 29.5: virtio-console control device with framed HELLO/CHALLENGE, replay
 rejection and bounded responses; separate QEMU chardev gate passes. 179
@@ -101,7 +107,7 @@ objects. Host tests cover both. 280 host tests.
 
 29.4: added a QEMU bundle-replay boundary gate (8 accepted, ninth rejected as
 table-full, wipe clears, first accepted again) and closed the remaining policy
-test evidence. 279 host tests; 186 deterministic QEMU gates.
+test evidence. 279 host tests; 188 deterministic QEMU gates.
 
 29.3: vault secret-use grants accept an optional maximum total HTTP response byte
 cap; fetch-with refuses to return a response above the cap (QEMU-gated at 1 byte).
