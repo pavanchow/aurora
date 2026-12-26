@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import multi
 import paired
-from gate import HERE, SIZE, Workload
+from gate import HERE, SIZE, Workload, verify_usage
 from timing import PHASES
 
 
@@ -65,6 +65,35 @@ class Typed(unittest.TestCase):
             multi.batch(None, [job, job])
         self.assertEqual(trial.call_count, 2)
         self.assertNotEqual(trial.call_args_list[0].args[1], trial.call_args_list[1].args[1])
+
+    @patch.object(multi, "frame_range")
+    @patch.object(multi, "certificates")
+    @patch.object(multi, "valid_timings", return_value=True)
+    def test_neighbour_results_survive_unexpected_failure(self, timing, certs, frames):
+        jobs = [Workload.load(HERE / "workloads" / (name + ".json"))
+                for name in ("deploy", "grant", "token")]
+        results = iter(("FINAL DIFFER HEALTHY", None, "FINAL MATCH HEALTHY"))
+
+        def fake_trial(*args, audit, **options):
+            result = next(results)
+            if result is None:
+                raise RuntimeError("private")
+            audit.update(exit=0, result=result, calls=22, kindling_steps=4, vm_reserved=4096,
+                         T2_bytes=SIZE, T2=[0]*5, peak_rss_bytes=1, cleanup_ms=1)
+            return audit
+
+        with patch.object(multi, "trial", side_effect=fake_trial), self.assertRaises(multi.IncompleteBatch) as err:
+            multi.batch(None, jobs)
+        self.assertEqual(err.exception.results, ("FINAL DIFFER HEALTHY", None, "FINAL MATCH HEALTHY"))
+        self.assertIsNone(err.exception.audits[1])
+        self.assertIsNone(err.exception.__context__)
+
+    def test_only_exact_guest_usage_is_accepted(self):
+        verify_usage(b"USAGE 22 13 4 4096", 22, 13, 4, 4096)
+        for bad in (b"SCRUBBED", b"", b"USAGE 21 13 4 4096", b"USAGE 22 12 4 4096",
+                    b"USAGE 22 13 3 4096", b"USAGE 22 13 4 4095", b"USAGE 22 13 4 4096 extra"):
+            with self.assertRaisesRegex(RuntimeError, "guest accounting mismatch"):
+                verify_usage(bad, 22, 13, 4, 4096)
 
     def test_schedule_and_evidence(self):
         rows = []

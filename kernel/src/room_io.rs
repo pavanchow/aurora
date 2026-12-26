@@ -37,11 +37,15 @@ fn serve() -> Option<()> {
                 return None;
             }
         }
-        let response = core::str::from_utf8(&request[..n])
-            .ok()
-            .and_then(|line| caps.call(line, net::health::query));
+        let line = core::str::from_utf8(&request[..n]).unwrap_or_default();
+        let response = caps.call(line, net::health::query);
         println!("[health] {}", response.as_deref().unwrap_or("DENIED"));
         if caps.closed() {
+            let usage = caps.usage();
+            println!(
+                "[health] USAGE {} {} {} {}",
+                usage.calls, usage.denials, usage.executed, usage.reserved
+            );
             return (command() == b'W').then_some(());
         }
     }

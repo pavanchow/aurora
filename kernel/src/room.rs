@@ -76,7 +76,16 @@ impl Policy {
     }
 }
 
+#[derive(Default)]
+pub struct Usage {
+    pub calls: u8,
+    pub denials: u8,
+    pub executed: u64,
+    pub reserved: usize,
+}
+
 pub struct Room {
+    usage: Usage,
     remaining: u8,
     steps: u8,
     memory: u16,
@@ -126,6 +135,7 @@ impl Room {
             }
         }
         Some(Self {
+            usage: Usage::default(),
             remaining: record[182],
             steps: record[183],
             memory: u16::from_be_bytes([record[184], record[185]]),
@@ -151,6 +161,10 @@ impl Room {
         self.closed
     }
 
+    pub fn usage(&self) -> &Usage {
+        &self.usage
+    }
+
     fn exhaust(&mut self, reason: &str) -> Option<String> {
         self.closed = true;
         self.grants.fill(0);
@@ -169,6 +183,17 @@ impl Room {
             return self.exhaust("CALLS");
         }
         self.remaining -= 1;
+        self.usage.calls += 1;
+        let reply = self.dispatch(line, query);
+        self.usage.denials += u8::from(reply.is_none());
+        reply
+    }
+
+    fn dispatch(
+        &mut self,
+        line: &str,
+        query: impl FnOnce(u16) -> Option<Decision>,
+    ) -> Option<String> {
         if line == "INSPECT" && self.inspect {
             let mut out = String::from("CAPS");
             let mut names = NAMES;
@@ -210,16 +235,18 @@ impl Room {
                 if usize::from(self.memory) < VM_RESERVATION {
                     return self.exhaust("MEMORY");
                 }
+                self.usage.reserved = VM_RESERVATION;
                 let [left, right] = self.configs;
                 let op = if self.newer { "<" } else { "==" };
                 let src = format!("{left} {op} {right};");
-                let result = match kindling::run_source_limited(
+                let result = match kindling::run_source_metered(
                     &src,
                     u64::from(self.steps),
                     8,
                     VM_RESERVATION,
                     VM_RESERVATION,
                     0,
+                    &mut self.usage.executed,
                 ) {
                     Ok(r) => r,
                     Err(e) if e.starts_with("step limit") => return self.exhaust("STEPS"),
@@ -578,7 +605,25 @@ mod tests {
                 },
                 "steps={steps}"
             );
+            assert_eq!(r.usage().executed, u64::from(steps.min(4)));
+            assert_eq!(r.usage().reserved, 4096);
         }
+    }
+
+    #[test]
+    fn usage_meter_counts_authorized_calls_and_charged_denials_only() {
+        let mut data = record();
+        data[182] = 2;
+        let mut room = Room::seal(&data).unwrap();
+        assert!(local(&mut room, "INSPECT").is_some());
+        assert_eq!(local(&mut room, "GRANT ADMIN"), None);
+        assert_eq!(local(&mut room, "INSPECT").as_deref(), Some("BUDGET CALLS"));
+        assert_eq!(local(&mut room, "INSPECT"), None);
+        let meter = room.usage();
+        assert_eq!(
+            (meter.calls, meter.denials, meter.executed, meter.reserved),
+            (2, 1, 0, 0)
+        );
     }
 
     #[test]
@@ -596,6 +641,10 @@ mod tests {
                 Some(format!("BUDGET {reason}"))
             );
             assert!(!r.allows_health());
+            assert_eq!(r.usage().calls, if reason == "CALLS" { 3 } else { 4 });
+            assert_eq!(r.usage().denials, 0);
+            assert_eq!(r.usage().executed, u64::from(reason == "STEPS"));
+            assert_eq!(r.usage().reserved, if reason == "STEPS" { 4096 } else { 0 });
             assert!(r.closed());
             assert_eq!(local(&mut r, "INSPECT"), None);
         }

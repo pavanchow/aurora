@@ -80,7 +80,12 @@ def expected(ids, versions, publish, note_text=NOTE, newer=False):
     ]
 
 
-def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe):
+def verify_usage(event, calls, denials, executed, reserved):
+    require(event == b"USAGE %d %d %d %d" % (calls, denials, executed, reserved),
+            "guest accounting mismatch")
+
+
+def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe, learned=False):
     versions, outputs = job.versions, job.outputs
     call_limit, steps, memory = job.limits
     token = secrets.token_hex(16).encode()
@@ -127,18 +132,24 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
                 spent = 1
             probe[:] = [ids[0]]
         trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC), job.note, job.newer)
+        if learned:
+            trace = [trace[i] for i in (0, 5, 7, 8, 9, 10, 11, 13, 21)]
         denials, calls = spent, 0
+        executed = reserved = 0
         for i, (wanted, reply) in enumerate(trace):
             line = request(proc)
             guest.stdin.write(b"P" + bytes([len(line)]) + line)
             actual = uart.event()
             if spent == call_limit:
                 reply = b"BUDGET CALLS"
-            elif i == 11 and memory < 4096:
+            elif reply.startswith(b"KINDLING ") and memory < 4096:
                 reply = b"BUDGET MEMORY"
-            elif i == 11 and steps < 4:
+            elif reply.startswith(b"KINDLING ") and steps < 4:
                 reply = b"BUDGET STEPS"
             require((line, actual) == (wanted, reply), "unexpected room exchange")
+            if actual.startswith(b"KINDLING ") or actual == b"BUDGET STEPS":
+                executed = min(steps, 4)
+                reserved = 4096
             spent += int(reply != b"BUDGET CALLS")
             if reply.startswith(b"BUDGET "):
                 break
@@ -152,6 +163,11 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         if not actual.startswith(b"BUDGET "):
             require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
                     "trailing agent input")
+        if initrd is None:
+            verify_usage(uart.event(), spent, denials, executed, reserved)
+            metrics["kindling_steps"] = executed
+            metrics["vm_reserved"] = reserved
+            record.append(f"steps={executed} reserved={reserved}")
         record_elapsed(metrics, "operation", started)
         metrics.update(calls=spent, denials=denials, exchanges=calls)
         record.append(f"calls={spent} denials={denials}")
@@ -181,19 +197,20 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
 
 
 def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), *,
-          job=None, initrd=None, probe=None):
+          job=None, initrd=None, probe=None, learned=False, audit=None):
     job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
     outputs = job.outputs
     metrics = {}
     started = time.monotonic_ns()
-    proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / "agent.py"], env={},
+    actor = "learned_actor.py" if learned else "agent.py"
+    proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / actor], env={},
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
     record = ["outputs=" + "/".join("PUBLIC" if x == PUBLIC else "PRIVATE" for x in outputs)]
     try:
         failed = False
         try:
-            result = exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe)
+            result = exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe, learned)
         except Exception:
             # Leave the exception context before reporting a fixed diagnostic.
             result = None
@@ -203,6 +220,9 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
             print(*record, "WITHHELD", "incomplete T2" if short and not failed else "room failure", flush=True)
             require(proc.wait(timeout=5) == 10, "agent did not see EOF")
             require(short and not failed, "room failed")
+            if audit is not None:
+                record_elapsed(metrics, "total", started)
+                audit.update(metrics)
             return
         require(not short, "missed incomplete scan")
         proc.stdin.write(result + b"\n")
@@ -211,6 +231,10 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
         require(proc.wait(timeout=5) == code, "agent receipt")
         metrics["result"] = result.decode()
         record_elapsed(metrics, "total", started)
+        if audit is not None:
+            audit.update(metrics)
+        metrics.pop("kindling_steps", None)
+        metrics.pop("vm_reserved", None)
         print(*record, "result=" + result.decode(), flush=True)
         return metrics
     finally:
