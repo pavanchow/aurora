@@ -30,7 +30,9 @@ jobs:
       - name: Release workflow policy tests
         run: python3 scripts/test-release-workflow.py
       - name: Platform evidence contracts
-        run: python3 scripts/test-platform-evidence.py
+        run: |
+          python3 scripts/test-platform-evidence.py
+          python3 scripts/test-capture-campaign.py
       - name: Live network report boundaries
         run: python3 scripts/live-results.py --test
 
