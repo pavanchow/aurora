@@ -40,10 +40,9 @@ five minutes in the past to 30 seconds in the future on the verifier clock.
   feature flags. PCR4 uses the [parent identity calculation](https://docs.aws.amazon.com/enclaves/latest/user/set-up-attestation.html)
   from the independent launch response. Debug measurements must fail.
 * Enrollment trusts the initial operator-controlled device configuration.
-  It requires signed nonzero PCR5 and PCR6 and a signed denial before
-  recording either pin. PCR5 covers boot devices. PCR6 covers the complete
-  EIF. The reference comparison for this build also computes PCR6 with
-  Firecracker's writer. An arbitrary new parent cannot supply replacement
+  It requires the predicted PCR6, signed nonzero PCR5 and a signed
+  denial before recording either pin. PCR5 covers boot devices. PCR6 covers the complete
+  EIF. The local prediction was checked against Firecracker's writer. An arbitrary new parent cannot supply replacement
   pins during issuance.
 * The verifier generates a fresh 32-byte nonce. The measured supervisor
   requests a signed document that binds the nonce, launch profile and

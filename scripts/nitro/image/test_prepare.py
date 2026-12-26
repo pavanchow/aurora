@@ -17,6 +17,9 @@ EXPECTED = {
             "481db0caae2b3f7a82296c474c12512f",
     "PCR2": "21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c"
             "10edb30948c90ba67310f7b964fc500a",
+    # Firecracker 1.19.0 EifImage with AWS EifReader on this fixture.
+    "PCR6": "3ee1c41a4f599acc1b6b4eece09a5bba7cf5a22ab57842bac3d8e9a0d6afa8c9"
+            "47012476a8abf104211c7dc98eefd98f",
 }
 
 
@@ -71,6 +74,7 @@ class ImageTests(unittest.TestCase):
         self.assertNotEqual(other["PCR0"], EXPECTED["PCR0"])
         self.assertNotEqual(other["PCR1"], EXPECTED["PCR1"])
         self.assertEqual(other["PCR2"], EXPECTED["PCR2"])
+        self.assertNotEqual(other["PCR6"], EXPECTED["PCR6"])
         original["boot-source"]["boot_args"] += " quiet"
         self.assertEqual(json.loads((self.out / "control.json").read_bytes()), original)
         (self.out / "other.json").write_bytes(self.pcrs.read_bytes())

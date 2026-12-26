@@ -53,18 +53,18 @@ func (s mockSandbox) attest(nonce, binding []byte) ([]byte, error) {
 func (s mockSandbox) check(raw []byte, want evidence.Policy) (*evidence.Document, error) {
 	n := len(raw) - sha256.Size
 	if n <= 0 || !hmac.Equal(raw[n:], s.mac(raw[:n])) {
-		return nil, errors.New("signature")
+		return nil, evidence.ErrSignature
 	}
 	var c mockClaims
 	if err := json.Unmarshal(raw[:n], &c); err != nil {
 		return nil, err
 	}
 	if want.Kind != "sandbox" || !bytes.Equal(c.Nonce, want.Nonce) || !bytes.Equal(c.Binding, want.UserData) {
-		return nil, errors.New("binding")
+		return nil, evidence.ErrBinding
 	}
 	for i, value := range want.PCRs {
 		if !bytes.Equal(c.PCRs[i], value) {
-			return nil, errors.New("PCR")
+			return nil, evidence.ErrPCR
 		}
 	}
 	return &c.Document, nil
@@ -107,10 +107,36 @@ func TestAuthorize(t *testing.T) {
 			t.Fatal("invalid prior launch counted as a replay control")
 		}
 	}
-	tr.name = "image"
-	tr.other = trust.Pins{0: tr.pins[0], 1: tr.pins[1], 2: tr.pins[2]}
-	if _, issue, err := tr.authorize(packet, want, s.check); err == nil || issue {
-		t.Fatal("unchanged image counted as a modified image")
+}
+
+func TestImagePins(t *testing.T) {
+	s := newSandbox()
+	tr := trial{name: "image", pins: maps.Clone(s.doc.PCRs)}
+	tr.other = trust.Pins{0: change(tr.pins[0]), 1: change(tr.pins[1]), 2: tr.pins[2], 6: change(tr.pins[6])}
+	maps.Copy(s.doc.PCRs, tr.other)
+	start := s.start(t, tr)
+	want := evidence.Policy{Kind: "sandbox", PCRs: tr.pins, Nonce: start[:32],
+		UserData: room.Bind("start", tr.profile, start[:32], start[32:64])}
+	if _, issue, err := tr.authorize(start[32:], want, s.check); err != nil || issue {
+		t.Fatalf("alternate profile control: issue=%t, error=%v", issue, err)
+	}
+	for _, i := range []int{0, 1, 2, 6} {
+		bad := tr
+		bad.other = maps.Clone(tr.other)
+		bad.other[i] = change(bad.other[i])
+		s.doc.PCRs[i] = bad.other[i]
+		doc, err := s.attest(want.Nonce, want.UserData)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, issue, err := bad.authorize(slices.Concat(start[32:64], doc), want, s.check); err == nil || issue {
+			t.Fatalf("invalid alternate profile with matching document for PCR%d", i)
+		}
+		s.doc.PCRs[i] = tr.other[i]
+	}
+	tr.other[6][0] ^= 1
+	if _, issue, err := tr.authorize(start[32:], want, s.check); !errors.Is(err, evidence.ErrPCR) || issue {
+		t.Fatalf("PCR6 mismatch alone: issue=%t, error=%v", issue, err)
 	}
 }
 
@@ -158,15 +184,15 @@ func TestSandboxQEMU(t *testing.T) {
 		{"image", "", "", false, false},
 		{"proof", "", "", true, true},
 		{"receipt", "", "", true, true},
-		{"issue", "changed-profile", "start: binding", false, false},
-		{"issue", "changed-image", "start: PCR", false, false},
-		{"image", "changed-device", "start: PCR", false, false},
+		{"issue", "changed-profile", "start: attestation binding mismatch", false, false},
+		{"issue", "changed-image", "start: PCR mismatch", false, false},
+		{"image", "changed-device", "start: PCR mismatch", false, false},
 		{"issue", "lost-envelope", io.ErrClosedPipe.Error(), true, false},
 		{"issue", "lost-proof", "proof message: EOF", true, false},
 		{"issue", "bad-proof", "incorrect guest proof", true, false},
 		{"issue", "lost-receipt", "receipt message: EOF", true, true},
-		{"issue", "bad-receipt", "receipt: signature", true, true},
-		{"issue", "changed-binding", "receipt: binding", true, true},
+		{"issue", "bad-receipt", "receipt: invalid Nitro signature", true, true},
+		{"issue", "changed-binding", "receipt: attestation binding mismatch", true, true},
 		{"issue", "changed-module", "different or reordered receipt", true, true},
 		{"issue", "earlier-exit", "different or reordered receipt", true, true},
 		{"issue", "extra-PCR", "different or reordered receipt", true, true},
@@ -178,16 +204,15 @@ func TestSandboxQEMU(t *testing.T) {
 			switch tc.name {
 			case "enroll":
 				delete(tr.pins, 5)
-				delete(tr.pins, 6)
+
 			case "replay":
 				tr.replay = s.start(t, tr)
 			case "image":
-				tr.other = trust.Pins{}
-				for _, i := range []int{0, 1, 2} {
+				tr.other = trust.Pins{2: tr.pins[2]}
+				for _, i := range []int{0, 1, 6} {
 					tr.other[i] = change(tr.pins[i])
 					s.doc.PCRs[i] = tr.other[i]
 				}
-				s.doc.PCRs[6] = change(tr.pins[6])
 			}
 			switch tc.fault {
 			case "changed-profile":
@@ -262,11 +287,23 @@ func TestSandboxQEMU(t *testing.T) {
 					t.Fatalf("recheck saved exit binding: %v", err)
 				}
 			}
-			controls := map[string]string{"key": "binding", "nonce": "binding", "replay": "binding",
-				"signature": "signature", "image": "PCR", "proof": "binding", "receipt": "signature"}
+			controls := map[string]string{"key": "attestation binding mismatch", "nonce": "attestation binding mismatch", "replay": "attestation binding mismatch",
+				"signature": "invalid Nitro signature", "image": "PCR mismatch", "proof": "attestation binding mismatch", "receipt": "invalid Nitro signature"}
 			if success && strings.Join(refused, ",") != controls[tc.name] {
 				t.Fatalf("unexpected control rejections: %v", refused)
 			}
 		})
+	}
+}
+
+func TestSpecificRefusal(t *testing.T) {
+	for _, name := range []string{"replay", "image", "signature", "key", "proof", "nonce", "receipt"} {
+		tr := trial{name: name}
+		for _, err := range []error{nil, errors.New("attestation outside freshness window"), errors.New(tr.refusal().Error()), evidence.ErrSignature, evidence.ErrBinding, evidence.ErrPCR} {
+			got := tr.rejected(nil, evidence.Policy{}, func([]byte, evidence.Policy) (*evidence.Document, error) { return nil, err })
+			if (got == nil) != (err == tr.refusal()) {
+				t.Fatalf("case %s with %v: %v", name, err, got)
+			}
+		}
 	}
 }

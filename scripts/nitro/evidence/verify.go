@@ -12,6 +12,12 @@ import (
 	"github.com/veraison/go-cose"
 )
 
+var (
+	ErrSignature = errors.New("invalid Nitro signature")
+	ErrBinding   = errors.New("attestation binding mismatch")
+	ErrPCR       = errors.New("PCR mismatch")
+)
+
 type Policy struct {
 	Kind     string
 	Nonce    []byte
@@ -123,7 +129,7 @@ func verify(raw []byte, want Policy, pin string) (*Document, error) {
 	}
 	verifier, err := cose.NewVerifier(cose.AlgorithmES384, key)
 	if err != nil || msg.Verify(nil, verifier) != nil {
-		return nil, errors.New("invalid Nitro signature")
+		return nil, ErrSignature
 	}
 
 	if publicKey != nil {
@@ -132,7 +138,7 @@ func verify(raw []byte, want Policy, pin string) (*Document, error) {
 	nonce, _ := claims["nonce"].([]byte)
 	data, _ := claims["user_data"].([]byte)
 	if subtle.ConstantTimeCompare(nonce, want.Nonce) != 1 || subtle.ConstantTimeCompare(data, want.UserData) != 1 {
-		return nil, errors.New("attestation binding mismatch")
+		return nil, ErrBinding
 	}
 	registers, _ := claims[field].(map[any]any)
 	if len(registers) == 0 {
@@ -153,7 +159,7 @@ func verify(raw []byte, want Policy, pin string) (*Document, error) {
 	}
 	for i, expected := range want.PCRs {
 		if !bytes.Equal(pcrs[i], expected) {
-			return nil, errors.New("PCR mismatch")
+			return nil, ErrPCR
 		}
 	}
 	return &Document{ModuleID: module, Timestamp: ts, PCRs: pcrs}, nil

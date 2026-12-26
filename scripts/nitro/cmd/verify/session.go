@@ -40,19 +40,45 @@ func change(b []byte) []byte {
 	return c
 }
 
+func (t trial) refusal() error {
+	switch t.name {
+	case "key", "nonce", "proof", "replay":
+		return evidence.ErrBinding
+	case "signature", "receipt":
+		return evidence.ErrSignature
+	case "image":
+		return evidence.ErrPCR
+	default:
+		return nil
+	}
+}
+
+func (t trial) rejected(raw []byte, want evidence.Policy, check checker) error {
+	doc, err := check(raw, want)
+	if doc != nil || err == nil {
+		return errors.New("control unexpectedly accepted")
+	}
+	if !errors.Is(err, t.refusal()) {
+		return fmt.Errorf("wrong control refusal: %w", err)
+	}
+	return nil
+}
+
 func (t trial) authorize(packet []byte, want evidence.Policy, check checker) (*evidence.Document, bool, error) {
 	// Controls must establish an authentic current launch even when testing a bad offer.
 	raw := packet[32:]
 	actual := want
 	if t.name == "image" {
-		if bytes.Equal(want.PCRs[0], t.other[0]) || len(t.other) != 3 {
-			return nil, false, errors.New("unchanged image control")
+		if len(t.other) != 4 || !bytes.Equal(want.PCRs[2], t.other[2]) {
+			return nil, false, errors.New("unexpected image control")
 		}
 		actual.PCRs = maps.Clone(want.PCRs)
-		for _, i := range []int{0, 1, 2} {
+		for _, i := range []int{0, 1, 6} {
+			if len(t.other[i]) != 48 || bytes.Equal(want.PCRs[i], t.other[i]) {
+				return nil, false, errors.New("unchanged or missing image measurement")
+			}
 			actual.PCRs[i] = t.other[i]
 		}
-		delete(actual.PCRs, 6)
 	}
 	first, err := check(raw, actual)
 	if err != nil {
@@ -70,7 +96,7 @@ func (t trial) authorize(packet []byte, want evidence.Policy, check checker) (*e
 	case "signature":
 		raw = change(raw)
 	case "replay":
-		if len(t.replay) < 65 || bytes.Equal(t.replay[32:], packet) {
+		if len(t.replay) < 65 || bytes.Equal(t.replay[:32], want.Nonce) || bytes.Equal(t.replay[32:], packet) {
 			return nil, false, errors.New("missing distinct prior launch")
 		}
 		prior := want
@@ -85,8 +111,8 @@ func (t trial) authorize(packet []byte, want evidence.Policy, check checker) (*e
 	default:
 		return nil, false, errors.New("unknown trial")
 	}
-	if _, err := check(raw, want); err == nil {
-		return nil, false, errors.New("control unexpectedly accepted")
+	if err := t.rejected(raw, want, check); err != nil {
+		return nil, false, err
 	}
 	return first, false, nil
 }
@@ -155,8 +181,8 @@ func (t trial) run(ch io.ReadWriter, o *observation, check checker) error {
 		} else {
 			raw = change(raw)
 		}
-		if _, err = check(raw, want); err == nil {
-			return errors.New("accepted changed exit evidence")
+		if err = t.rejected(raw, want, check); err != nil {
+			return err
 		}
 	}
 	o.complete = true

@@ -5,50 +5,53 @@ No EC2 or hardware result is asserted in this record.
 $ GOTOOLCHAIN=go1.27.3 ./scripts/nitro/check.sh "$D"
 all modules verified
 --- PASS: TestSingleUse (0.00s)
-ok  	aurora.local/nitro/cmd/checkboot	1.151s
+--- PASS: TestBrokenLedgerIsNotReplay (0.00s)
+ok  	aurora.local/nitro/cmd/checkboot	1.140s
 --- PASS: TestAuthorize (0.00s)
---- PASS: TestSandboxQEMU (4.35s)
+--- PASS: TestImagePins (0.00s)
+--- PASS: TestSandboxQEMU (4.32s)
     --- PASS: TestSandboxQEMU/enroll (0.29s)
-    --- PASS: TestSandboxQEMU/issue (0.24s)
-    --- PASS: TestSandboxQEMU/key (0.21s)
-    --- PASS: TestSandboxQEMU/nonce (0.25s)
-    --- PASS: TestSandboxQEMU/signature (0.23s)
-    --- PASS: TestSandboxQEMU/replay (0.17s)
-    --- PASS: TestSandboxQEMU/image (0.16s)
-    --- PASS: TestSandboxQEMU/proof (0.18s)
-    --- PASS: TestSandboxQEMU/receipt (0.22s)
-    --- PASS: TestSandboxQEMU/issue-changed-profile (0.19s)
-    --- PASS: TestSandboxQEMU/issue-changed-image (0.16s)
-    --- PASS: TestSandboxQEMU/image-changed-device (0.21s)
-    --- PASS: TestSandboxQEMU/issue-lost-envelope (0.13s)
-    --- PASS: TestSandboxQEMU/issue-lost-proof (0.19s)
-    --- PASS: TestSandboxQEMU/issue-bad-proof (0.20s)
-    --- PASS: TestSandboxQEMU/issue-lost-receipt (0.20s)
-    --- PASS: TestSandboxQEMU/issue-bad-receipt (0.21s)
-    --- PASS: TestSandboxQEMU/issue-changed-binding (0.20s)
-    --- PASS: TestSandboxQEMU/issue-changed-module (0.21s)
-    --- PASS: TestSandboxQEMU/issue-earlier-exit (0.17s)
-    --- PASS: TestSandboxQEMU/issue-extra-PCR (0.17s)
-    --- PASS: TestSandboxQEMU/enroll-lost-receipt (0.16s)
-ok  	aurora.local/nitro/cmd/verify	5.503s
---- PASS: TestVerifySignedDocuments (0.15s)
+    --- PASS: TestSandboxQEMU/issue (0.20s)
+    --- PASS: TestSandboxQEMU/key (0.18s)
+    --- PASS: TestSandboxQEMU/nonce (0.18s)
+    --- PASS: TestSandboxQEMU/signature (0.20s)
+    --- PASS: TestSandboxQEMU/replay (0.18s)
+    --- PASS: TestSandboxQEMU/image (0.17s)
+    --- PASS: TestSandboxQEMU/proof (0.19s)
+    --- PASS: TestSandboxQEMU/receipt (0.20s)
+    --- PASS: TestSandboxQEMU/issue-changed-profile (0.18s)
+    --- PASS: TestSandboxQEMU/issue-changed-image (0.20s)
+    --- PASS: TestSandboxQEMU/image-changed-device (0.17s)
+    --- PASS: TestSandboxQEMU/issue-lost-envelope (0.16s)
+    --- PASS: TestSandboxQEMU/issue-lost-proof (0.23s)
+    --- PASS: TestSandboxQEMU/issue-bad-proof (0.18s)
+    --- PASS: TestSandboxQEMU/issue-lost-receipt (0.18s)
+    --- PASS: TestSandboxQEMU/issue-bad-receipt (0.19s)
+    --- PASS: TestSandboxQEMU/issue-changed-binding (0.22s)
+    --- PASS: TestSandboxQEMU/issue-changed-module (0.20s)
+    --- PASS: TestSandboxQEMU/issue-earlier-exit (0.18s)
+    --- PASS: TestSandboxQEMU/issue-extra-PCR (0.18s)
+    --- PASS: TestSandboxQEMU/enroll-lost-receipt (0.25s)
+--- PASS: TestSpecificRefusal (0.00s)
+ok  	aurora.local/nitro/cmd/verify	5.467s
+--- PASS: TestVerifySignedDocuments (0.14s)
 --- PASS: TestRequiredPolicy (0.06s)
---- PASS: TestSignedClaims (0.36s)
---- PASS: TestVerifierBindings (0.26s)
---- PASS: TestCertificatePath (0.36s)
---- PASS: TestCOSEAndCBOR (0.09s)
-ok  	aurora.local/nitro/evidence	2.426s
+--- PASS: TestSignedClaims (0.33s)
+--- PASS: TestVerifierBindings (0.24s)
+--- PASS: TestCertificatePath (0.32s)
+--- PASS: TestCOSEAndCBOR (0.08s)
+ok  	aurora.local/nitro/evidence	2.319s
 --- PASS: TestSerial (0.01s)
 --- PASS: TestBinding (0.00s)
-ok  	aurora.local/nitro/internal/boot	1.134s
+ok  	aurora.local/nitro/internal/boot	1.143s
 --- PASS: TestLocalPins (0.00s)
 --- PASS: TestParentMeasurement (0.00s)
-ok  	aurora.local/nitro/internal/trust	1.132s
+ok  	aurora.local/nitro/internal/trust	1.143s
 --- PASS: TestFrames (0.00s)
 --- PASS: TestInvalidFrames (0.00s)
 --- PASS: TestEnvelopeBoundary (0.00s)
-ok  	aurora.local/nitro/room	1.147s
-Ran 10 tests in 0.012s
+ok  	aurora.local/nitro/room	1.134s
+Ran 10 tests in 0.062s
 OK
 Local QEMU controls and ARM64 builds passed. No AWS trial.
 
@@ -67,14 +70,19 @@ a1f322fab1708b474d20a6c218ec1171acf5353600cc94b22f2bdc7e6e6a3169  bins/tpm
 00c88987e120e30216647e64f822f2fb2a1dd832eaeec1a991b57d41a1798a54  local/uki/refused.raw
 
 Predicted Sandbox registers, approved boot arguments
+Firecracker-generated EIF SHA256 265d604f2195cf7c3260b5d1372408cbf4e8adf03a41caf9fddfd6c71dec645a
 PCR0 f5d1dc5c5d82444d237a63e243fd9d47b3f70bf2d7004a6d42da635f5ed8069e516a68c24c2b53aec8cce387405cffa5
 PCR1 affd91ecb5f186a68dbdf2af7d5ae80bb0a6c0f67777d6ca2755de017ccc5dad55d67d293f3a0a18f3c3beaf9389a2f0
 PCR2 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+PCR6 466d94bf96f3d0db5af6d8cc8e6773acf20b2da23de2f8e5eb5d0cd2937bece39a3f882bf1576bd99fac3b7349c9b062
 Predicted Sandbox registers, appended quiet control
+Firecracker-generated EIF SHA256 978c313befd3d876b2fe229b3fdd01dfe3c6831f856640e39c2210b1d77f6197
 PCR0 94ec8dfc736e32f4100e7812ba0566f38507c3d3a5357ac7eddfd5a967ec7b592d9706dc3f2154950c0196800b8e9ba7
 PCR1 99ed9836f342066973be78bd1ae82a1e3b78f3af8ec06b3923315ade3007b1b07aab7894e59c02371ae14a91889bddf7
 PCR2 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
-Both PCR0/1/2 sets agreed with AWS eif_build and Firecracker EifImage with EifReader.
+PCR6 1e316335ab16a958b2f01518f2d9f7898d14c249e0d000404bd43f0770668a603779a37d9fa65e66ab024333c5b82ae4
+8/8 matched Firecracker EifImage plus AWS EifReader
+Both PCR0/1/2 sets agreed with AWS eif_build. All four predicted values per profile, including PCR6, matched Firecracker EifImage with AWS EifReader.
 The first independent control run required changing the test harness assertion
 from the default command line to the default plus quiet. Both profiles repeated.
 

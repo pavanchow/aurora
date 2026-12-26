@@ -38,6 +38,7 @@ mounting any image or changing the builder's firmware.
 ```sh
 apt-get install --no-install-recommends rpm2cpio cpio kmod zstd qemu-system-arm \
     qemu-efi-aarch64 python3-virt-firmware python3-pefile binutils python3 \
+    libtss2-tcti-device0t64 libtss2-tctildr0t64 libtss2-esys-3.0.2-0t64 \
     systemd-ukify efitools sbsigntool openssl uuid-runtime gdisk dosfstools mtools
 mkdir extract
 (cd extract && for f in ../inputs/*.rpm; do rpm2cpio "$f" | cpio -idm --quiet; done)
@@ -72,10 +73,28 @@ change the keys, nonce, FAT and GPT identities and expected measurements.
 The Debian packages are part of the trusted build and can also change.
 Verify the exact images for each run.
 
-Return the `sandbox` and `uki` directories to the verifier's private `D`,
+Return the two directories as `$D/local/sandbox` and `$D/local/uki`,
 retaining the logs and digests. The operator should inspect the contents of
 each initrd and the embedded kernel, command line and loader. Do not use
 values obtained from the test parent as the reference image.
+
+## Keep cloud work bounded
+
+No script in this directory creates cloud resources. The local checks,
+download and build commands require no cloud account. The following
+procedures assume a separate operator with a private resource ledger,
+a working deletion path and a cost limit. Before starting, verify account,
+region, available quota, credentials covering cleanup, retention policies
+and current prices. Use one temporary instance at a time. Cap retries and
+allow for storage, snapshot APIs, data transfer and public address time.
+
+Give the instance a host-independent expiry even if firmware never boots.
+One option is a single-instance CloudFormation stack with a bounded
+[creation signal timeout](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-creationpolicy.html),
+no success signal, an overall create deadline and
+[deletion on failure](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_CreateStack.html).
+Delete the stack explicitly on teardown. Track every other resource
+separately. An expiry policy does not confirm deletion or bound an invoice.
 
 ## 29.14 first
 
@@ -85,7 +104,7 @@ and independent reference tool. The control adds `quiet` to the boot
 arguments and leaves the guest binaries alone.
 
 ```sh
-S="$D/sandbox"
+S="$D/local/sandbox"
 for option in normal control; do
     set -- --kernel "$S/vmlinuz" --initrd "$S/initrd" --out "$S"
     if [ "$option" = control ]; then set -- "$@" --control; fi
@@ -127,6 +146,16 @@ trial() {
 }
 set -e
 trial calibration enroll
+```
+
+**Stop before issuance.** Inspect the trusted parent setup and exact
+device configuration. Check that the recorded PCR6 equals the value
+predicted from the local image. The verifier also enforces this before
+release. Approve the enrolled PCR5 only for that exact configuration.
+Abort and clean up if the device set was unknown or untrusted.
+The trial continues with the same `trial` function after that review.
+
+```sh
 trial first issue
 trial prior replay -previous "$D/first/start"
 trial changed-key key
@@ -138,11 +167,10 @@ trial changed-receipt receipt
 trial last issue
 ```
 
-The first run always withholds. Enroll PCR5 and PCR6 **only** on a
-trusted configuration, and review both before allowing issuance.
+The first run always withholds. Only PCR5 is learned from the parent configuration.
 Run the replay control while the prior document is fresh. A successful
-control requires a genuine current session and rejection of the specified
-change. Message truncation, a failed transport or an unverified exit cannot
+control requires a genuine current session and the exact binding, signature
+or PCR refusal for that trial. Message truncation, a failed transport or an unverified exit cannot
 qualify. The private record `start` holds nonce (32 bytes), public key
 (32 bytes) and the first COSE document. `envelope` and `proof` are the
 wire payloads, both empty on a confirmed refusal. `exit` is the second
@@ -170,16 +198,52 @@ console output through the authenticated API. Bind `INSTANCE` to the
 actual launch response. The verifier consumes a challenge only once
 in a persistent directory under operator control.
 
+Before consuming the fresh challenge, check three modified inputs
+against the same authentic console data. Use validly formatted changes.
+The following verifier-side check stops on the first unexpected result.
+
 ```sh
 mkdir -p "$D/seen"
-"$D/checkboot" -console "$D/console" -instance "$INSTANCE" -nonce "$D/nonce" \
-    -pcrs "$D/uki/pcrs.json" -elf "$D/guest.elf" -ledger "$D/seen"
+python3 - "$D" "$INSTANCE" <<'PYBOOT'
+from pathlib import Path
+import json
+import secrets
+import subprocess
+import sys
+
+d, instance = Path(sys.argv[1]), sys.argv[2]
+pins = d / "local/uki/pcrs.json"
+nonce = d / "nonce"
+wrong = json.loads(pins.read_text())
+wrong["PCR7"] = (b"X" * 48).hex()
+(d / "other-pcrs").write_text(json.dumps(wrong, indent=2, sort_keys=True) + "\n")
+(d / "other-nonce").write_bytes(secrets.token_bytes(32))
+other_id = instance[:-1] + ("1" if instance[-1] == "0" else "0")
+
+
+def check(expected=None, machine=instance, policy=pins, challenge=nonce):
+    p = subprocess.run([
+        d / "checkboot", "-console", d / "console", "-instance", machine,
+        "-nonce", challenge, "-pcrs", policy, "-elf", d / "guest.elf", "-ledger", d / "seen",
+    ], text=True, capture_output=True)
+    if expected is None:
+        p.check_returncode()
+        print(p.stdout.strip())
+    elif p.returncode != 1 or p.stderr.strip() != expected:
+        raise SystemExit("unexpected control result")
+    else:
+        print(expected)
+
+
+check("PCR mismatch", policy=d / "other-pcrs")
+check("attestation binding mismatch", challenge=d / "other-nonce")
+check("attestation binding mismatch", machine=other_id)
+check()
+check("challenge already used")
+PYBOOT
 ```
 
-Before accepting, exercise a different nonce, instance and PCR policy.
-Require each to be rejected for the intended reason, then accept the
-correct values once and require the unchanged replay to fail. Confirm
-the instance state independently. A second fresh boot from `refused.raw`
+Confirm the instance state independently. A second fresh boot from `refused.raw`
 uses the same firmware databases. Require a specific disk denial across
 a bounded observation window with no evidence of launcher execution.
 Silence or an unrelated boot device failure is inconclusive.

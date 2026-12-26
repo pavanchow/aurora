@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import struct
+import zlib
 from pathlib import Path
 
 
@@ -55,9 +57,46 @@ def extend(measurement):
     return hashlib.sha384(bytes(48) + measurement).hexdigest()
 
 
-def hash_stream(image, stream):
-    for block in iter(lambda: stream.read(1024 * 1024), b""):
+def sections(parts):
+    for kind, content in parts:
+        if isinstance(content, Path):
+            length = content.stat().st_size
+            yield struct.pack(">HHQ", kind, 0, length)
+            with content.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    yield block
+        else:
+            yield struct.pack(">HHQ", kind, 0, len(content))
+            yield content
+
+
+def whole_image(kernel, initrd, args):
+    # Firecracker 1.19.0 writes a fixed metadata section and a v4 big-endian header.
+    metadata = {
+        "ImageName": "firecracker-enclave", "ImageVersion": "",
+        "BuildMetadata": {"BuildTime": "", "BuildTool": "firecracker", "BuildToolVersion": "",
+                          "OperatingSystem": "Linux", "KernelVersion": ""},
+        "DockerInfo": {}, "CustomMetadata": None,
+    }
+    parts = [(1, kernel), (2, args.encode("ascii")), (3, initrd),
+             (5, json.dumps(metadata, separators=(",", ":")).encode("ascii"))]
+    header = bytearray(548)
+    struct.pack_into(">4sHHQQHH", header, 0, b".eif", 4, MATCHED_FLAGS | 1,
+                     MEMORY_MIB << 20, 1, 0, len(parts))
+    offset = len(header)
+    for i, (_, content) in enumerate(parts):
+        size = content.stat().st_size if isinstance(content, Path) else len(content)
+        struct.pack_into(">Q", header, 28 + i * 8, offset)
+        struct.pack_into(">Q", header, 28 + (32 + i) * 8, size)
+        offset += 12 + size
+    crc = zlib.crc32(header[:-4])
+    for block in sections(parts):
+        crc = zlib.crc32(block, crc)
+    struct.pack_into(">I", header, len(header) - 4, crc)
+    image = hashlib.sha384(header)
+    for block in sections(parts):
         image.update(block)
+    return extend(image.digest())
 
 
 def measurements(kernel, initrd, args=BOOT_ARGS):
@@ -68,18 +107,21 @@ def measurements(kernel, initrd, args=BOOT_ARGS):
     image = hashlib.sha384()
     with kernel.open("rb") as stream:
         check_kernel(stream)
-        hash_stream(image, stream)
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            image.update(block)
     image.update(args.encode("ascii"))
     with initrd.open("rb") as stream:
         if not stream.peek(1):
             raise ValueError("the measured initrd must not be empty")
-        hash_stream(image, stream)
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            image.update(block)
     pcr1 = extend(image.digest())
     image.update(MATCHED_FLAGS.to_bytes(2, "big"))
     return {
         "PCR0": extend(image.digest()),
         "PCR1": pcr1,
         "PCR2": extend(hashlib.sha384(b"").digest()),
+        "PCR6": whole_image(kernel, initrd, args),
     }
 
 

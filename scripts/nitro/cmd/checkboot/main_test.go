@@ -1,6 +1,11 @@
 package main
 
 import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,7 +26,31 @@ func TestSingleUse(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if n.Load() != 1 || consume(d, nonce) == nil || consume(d, nonce[:31]) == nil || consume(d, room.Fresh()) != nil {
+	if n.Load() != 1 || !errors.Is(consume(d, nonce), errReplay) || consume(d, nonce[:31]) == nil || consume(d, room.Fresh()) != nil {
 		t.Fatal("challenge consumption was not exclusive")
 	}
+}
+
+func TestBrokenLedgerIsNotReplay(t *testing.T) {
+	d := t.TempDir()
+	nonce := room.Fresh()
+	path := filepath.Join(d, fmt.Sprintf("%x", sha256.Sum256(nonce)))
+	check := func(dir string) {
+		t.Helper()
+		if err := consume(dir, nonce); err == nil || errors.Is(err, errReplay) {
+			t.Fatal("misclassified a ledger failure")
+		}
+	}
+	check(filepath.Join(d, "missing"))
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(d)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), path); err != nil {
+		t.Fatal(err)
+	}
+	check(d)
 }

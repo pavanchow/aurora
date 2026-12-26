@@ -63,9 +63,30 @@ cargo install --root "$B" --git https://github.com/aws/aws-nitro-enclaves-image-
   --ramdisk "$D/initrd" --build-time 1970-01-01T00:00:00Z --output "$B/reference.eif"
 ```
 
-Compare PCR0, PCR1 and PCR2 with `pcrs.json`. The reference EIF has different
-headers and metadata from Firecracker's in-memory image, so PCR6 differs.
-These three pins alone do not attest the device list, memory size or CPU
-count. [AWS describes how to obtain PCR5](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitro-sandboxes-attestation.html)
+Compare PCR0, PCR1 and PCR2 with `pcrs.json`. The AWS reference EIF has
+different headers and metadata from Firecracker's in-memory image, so
+the two builders produce different PCR6 values.
+
+## PCR6 for this exact Firecracker release
+
+`prepare.py` also predicts the entire image register for the single
+fixed launch. The [1.19.0 EIF writer](https://github.com/firecracker-microvm/firecracker/blob/v1.19.0/src/vmm/src/nitro_enclave/eif.rs)
+uses a 548-byte big-endian v4 header with flags 0x241, 2 GiB, one CPU
+and four sections in order. These hold the kernel, command line, ramdisk
+and fixed Firecracker metadata. The CRC32 covers everything except the
+four-byte CRC field. PCR6 is `E(complete EIF including CRC)`. Use the
+same preparation command with `--control` to reproduce `other.json`
+and `control.json`. A new VMM version or a different profile needs its
+own validation.
+
+The [local record](../../../docs/nitro-local.log) includes both profiles.
+The cross-check passed the standard boot-source config and the same
+kernel and initrd to the upstream ARM64 `EifImage` writer, then read the
+result with AWS `EifReader` and checked the CRC and measurements.
+The small input in `test_prepare.py` pins all four values from that writer.
+Never copy the PCR6 printed by the separate `eif_build` command into
+the Firecracker policy.
+
+[AWS describes how to obtain PCR5](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/nitro-sandboxes-attestation.html)
 from a trusted launch with the final devices. Offline calculation alone
 provides no evidence that a guest booted or produced a fresh attestation.

@@ -14,13 +14,21 @@ import (
 	"aurora.local/nitro/internal/trust"
 )
 
+var errReplay = errors.New("challenge already used")
+
 func consume(dir string, nonce []byte) error {
 	if dir == "" || len(nonce) != 32 {
 		return errors.New("missing local challenge ledger")
 	}
 	name := fmt.Sprintf("%x", sha256.Sum256(nonce))
-	if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
-		return errors.New("challenge already used or unwritable ledger")
+	path := filepath.Join(dir, name)
+	if err := os.Mkdir(path, 0700); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if st, e := os.Lstat(path); e == nil && st.IsDir() {
+				return errReplay
+			}
+		}
+		return fmt.Errorf("challenge ledger write: %w", err)
 	}
 	return nil
 }

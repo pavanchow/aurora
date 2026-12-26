@@ -26,16 +26,26 @@ install -m 444 "$bin/guest.elf" guest.elf
 copy_library() {
     install -D -m 755 "$1" "./$1"
 }
+dependencies() {
+    local deps
+    deps=$(ldd "$1")
+    if grep -q 'not found' <<<"$deps"; then
+        printf 'Unresolved dependencies for %s\n' "$1" >&2
+        return 1
+    fi
+    awk '$3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' <<<"$deps" |
+    while read -r lib; do copy_library "$lib"; done
+}
 program() {
     install -m 755 "$1" bin/
-    ldd "$1" | awk '$3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' |
-    while read -r lib; do copy_library "$lib"; done
+    dependencies "$1"
 }
 program /usr/bin/qemu-system-aarch64
 if [[ $1 == tpm ]]; then
     program "$src/usr/bin/nitro-tpm-attest"
     tcti=/lib/aarch64-linux-gnu/libtss2-tcti-device.so.0
     copy_library "$tcti"
+    dependencies "$tcti"
     test "$(wc -c <"$bin/nonce")" -eq 32
     install -m 400 "$bin/nonce" nonce
 fi
