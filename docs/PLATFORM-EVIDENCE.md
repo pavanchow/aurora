@@ -18,9 +18,12 @@ well. With a separately verified one-shot configuration and working early PM
 watchdog, stage only the selftest image. Record its SHA-256 on the boot volume
 before requesting [one-shot tryboot](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#tryboot).
 Leave normal boot untouched. On Linux return confirm a changed boot ID, recheck
-the staged image digest and configuration hashes, restore and verify the
-original image. Read the reserved window with the [lab module](BOARD-PORT.md#headless-evidence-channel-lab-workaround),
-hash it on the board and compare a second copy off-board.
+the staged image digest and configuration hashes. Read the reserved window
+with the [lab module](BOARD-PORT.md#headless-evidence-channel-lab-workaround),
+hash it on the board and compare a second copy off-board. Then restore
+and verify the original image. For the published v0.5.0 image use the
+[paired release check](PI-RELEASE.md#recheck-without-a-board). The command
+below covers the earlier candidate layout only.
 
 ```sh
 python3 scripts/platform_evidence.py pi selftest.img window.bin "$DEPLOYED_SHA256" "$WINDOW_SHA256"

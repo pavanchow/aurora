@@ -1,0 +1,128 @@
+2026-12-26 UTC | published v0.5.0 Pi 4B one-shot tryboot
+Selected operator output. Transport, boot UUIDs, user paths and unrelated settings omitted.
+See PI-RELEASE.md for commands and 2026-12-26-pi-console.log for all guest lines.
+
+$ shasum -a 256 -c (published selftest entry)
+aurora-v0.5.0-raspi4b-selftest.img: OK
+Raw image bytes: 464608
+Matching ELF, llvm-objdump excerpts
+   80014: 9400003f      bl	0x80110 <arm_early_watchdog>
+0000000000080110 <arm_early_watchdog>:
+   80110: d2bfc200      mov	x0, #0xfe100000         // =4262461440
+   80114: 52ab41e1      mov	w1, #0x5a0f0000         // =1510932480
+   80118: b9002401      str	w1, [x0, #0x24]
+   8011c: b9401c01      ldr	w1, [x0, #0x1c]
+   80120: 121a7421      and	w1, w1, #0xffffffcf
+   80124: 18000222      ldr	w2, 0x80168 <arm_early_watchdog+0x58>
+   80128: 2a020021      orr	w1, w1, w2
+   8012c: b9001c01      str	w1, [x0, #0x1c]
+   80130: d65f03c0      ret
+
+Board, preflight uptime, original boot files
+Raspberry Pi 4 Model B Rev 1.5
+24043.98 93197.94
+83de287b7e7d3b5973c568eee8a78a1bf47f44a93651961cbebeb610986814c2  config.txt
+ca32b112428bce233ecc5b2dd204015ca4b689b81b075ae7906ba59a199b49dc  tryboot.txt
+1fa809837e717d64ebf1e8a9e130affdb6043d24bdaabb525079d39fb6947abe  cmdline.txt
+16e58f8ff7cc1485779697190cbce76f3f8ccc881da44aadaf01cdc2dc5a5cd4  overlays/aurora-logs.dtbo
+e7479dc164d2ee27ad11418d0484ab046cc7a169c6c655f493430b2da2f63df2  aurora-current-selftest.img
+Last shared setting in config.txt, then tryboot.txt overrides
+dtoverlay=aurora-logs
+auto_initramfs=0
+enable_uart=1
+dtoverlay=disable-bt
+kernel=aurora-current-selftest.img
+cmdline=cmdline.txt
+kernel_address=0x80000
+50000000-500fffff : reserved
+Before, 1048576 bytes per copy
+d7c9d769c6d16d2cdb33ae9cee2fa4fae3edc7d55e96b7601d772f4d45a5f010  /proc/aurora_mem
+Stage checks
+config.txt: OK
+tryboot.txt: OK
+cmdline.txt: OK
+overlays/aurora-logs.dtbo: OK
+aurora-current-selftest.img: OK
+/proc/aurora_mem: OK
+aurora-current-selftest.img.v06-1541.saved: OK
+aurora-current-selftest.img.v06-1541.new: OK
+config.txt: OK
+tryboot.txt: OK
+cmdline.txt: OK
+overlays/aurora-logs.dtbo: OK
+aurora-current-selftest.img: OK
+aurora-current-selftest.img.v06-1541.saved: OK
+36283b3107e023e27a3776fb78f68dc36b18f25bd9eb85194223838957ee43da  aurora-current-selftest.img
+Request 2026-12-26T15:42:50Z
+config.txt: OK
+tryboot.txt: OK
+cmdline.txt: OK
+overlays/aurora-logs.dtbo: OK
+aurora-current-selftest.img: OK
+aurora-current-selftest.img.v06-1541.saved: OK
+tryboot
+Linux return observed 2026-12-26T15:43:32Z
+boot_id changed (values omitted)
+19.98 38.23
+50000000-500fffff : reserved
+Readback before restoration, 1048576 bytes per copy
+b194c47b707c3a0a9a7734cb0cbc1cddf1b5d0db2c1c43c1165ac5c3f98173fd  /proc/aurora_mem
+83de287b7e7d3b5973c568eee8a78a1bf47f44a93651961cbebeb610986814c2  config.txt
+ca32b112428bce233ecc5b2dd204015ca4b689b81b075ae7906ba59a199b49dc  tryboot.txt
+1fa809837e717d64ebf1e8a9e130affdb6043d24bdaabb525079d39fb6947abe  cmdline.txt
+16e58f8ff7cc1485779697190cbce76f3f8ccc881da44aadaf01cdc2dc5a5cd4  overlays/aurora-logs.dtbo
+36283b3107e023e27a3776fb78f68dc36b18f25bd9eb85194223838957ee43da  aurora-current-selftest.img
+e7479dc164d2ee27ad11418d0484ab046cc7a169c6c655f493430b2da2f63df2  aurora-current-selftest.img.v06-1541.saved
+Restore checks and eth0 carrier, operstate
+config.txt: OK
+tryboot.txt: OK
+cmdline.txt: OK
+overlays/aurora-logs.dtbo: OK
+aurora-current-selftest.img: OK
+aurora-current-selftest.img.v06-1541.saved: OK
+config.txt: OK
+tryboot.txt: OK
+cmdline.txt: OK
+overlays/aurora-logs.dtbo: OK
+aurora-current-selftest.img: OK
+e7479dc164d2ee27ad11418d0484ab046cc7a169c6c655f493430b2da2f63df2  aurora-current-selftest.img
+0
+down
+Separate readback after restore
+config.txt: OK
+tryboot.txt: OK
+cmdline.txt: OK
+overlays/aurora-logs.dtbo: OK
+aurora-current-selftest.img: OK
+e7479dc164d2ee27ad11418d0484ab046cc7a169c6c655f493430b2da2f63df2  aurora-current-selftest.img
+0
+down
+Linux inventory, in order specified in PI-RELEASE.md
+0
+down
+0x1003
+../../../../../../../../bus/mdio_bus/drivers/Broadcom BCM54213PE
+i2c-20
+i2c-21
+/sys/class/rtc entries 0
+/sys/class/tpm absent
+/sys/class/iommu entries 0
+/sys/kernel/iommu_groups entries 0
+no matching bootloader_config lines
+50000000-500fffff : reserved
+b194c47b707c3a0a9a7734cb0cbc1cddf1b5d0db2c1c43c1165ac5c3f98173fd  /proc/aurora_mem
+
+check-pi-release.py --capture
+supplied windows
+elf-sha256 9c41d198c26888e68cfab9160df2a4a185aec3ed46ae2417f690af9d657853a0
+image-sha256 36283b3107e023e27a3776fb78f68dc36b18f25bd9eb85194223838957ee43da
+before-sha256 d7c9d769c6d16d2cdb33ae9cee2fa4fae3edc7d55e96b7601d772f4d45a5f010
+after-sha256 b194c47b707c3a0a9a7734cb0cbc1cddf1b5d0db2c1c43c1165ac5c3f98173fd
+Guest restart log consistent. No independent reset or DRAM verdict.
+check-pi-release.py --archive
+archived windows
+elf-sha256 9c41d198c26888e68cfab9160df2a4a185aec3ed46ae2417f690af9d657853a0
+image-sha256 36283b3107e023e27a3776fb78f68dc36b18f25bd9eb85194223838957ee43da
+before-sha256 d7c9d769c6d16d2cdb33ae9cee2fa4fae3edc7d55e96b7601d772f4d45a5f010
+after-sha256 b194c47b707c3a0a9a7734cb0cbc1cddf1b5d0db2c1c43c1165ac5c3f98173fd
+Guest restart log consistent. No independent reset or DRAM verdict.

@@ -4,6 +4,14 @@ Status: **experimental QEMU raspi4b and physical Raspberry Pi 4B selftest**.
 See the [platform evidence contracts](PLATFORM-EVIDENCE.md) for the lab
 procedure, verifier and external power-interruption requirements.
 
+## Published v0.5.0 on silicon
+
+On 2026-12-26 the [release tryboot](PI-RELEASE.md) returned a
+[complete guest log](2026-12-26-pi-console.log) through session 2,
+stop mask `0xe`, 36 cleared pages, shutdown and final wipe. The
+[file checks](2026-12-26-pi-tryboot.log) cover staging and restoration.
+Independent reset, power and DRAM evidence remain outstanding.
+
 ## Experimental peripherals awaiting silicon tests
 
 The [DS3231 driver](PI-RTC.md) requires an externally provisioned clock.
@@ -11,7 +19,7 @@ The [GENET probe](PI-GENET.md) reads PHY state and leaves DMA disabled.
 Both have simulated register tests. A read-only Linux check found no
 registered RTC and no Ethernet carrier. A provisioned module, connected
 peer, packet DMA ownership and cache maintenance with reset on every
-teardown path are still required. No new tryboot was attempted. The
+teardown path are still required. The published selftest omits both opt-in paths. The
 [restart observation contract](PI-TELEMETRY.md) requires independent
 watchdog, power, reset and serial instruments before giving recovery credit.
 

@@ -231,8 +231,10 @@ session closure, subsequent EL0 reuse and shell exit. These are guest
 checks. They establish neither simultaneous hardware execution nor an
 independent scan of physical RAM. This EL0 boot gate does not assert peer restart or load
 a user-selected workload. See the separate session and signed-worker
-gates above. The [physical restart trial](PI-RESTART.md) had no readable
-Aurora markers and provides no evidence of successful re-entry.
+gates above. The [first restart trial](PI-RESTART.md) had no readable
+Aurora markers. The [published v0.5.0 trial](PI-RELEASE.md) recorded
+session 2 with mask `0xf` and a second stop in guest output. Independent
+reset-cause and power traces are still missing.
 
 ## Post-quantum transport
 

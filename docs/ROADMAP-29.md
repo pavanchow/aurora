@@ -1,6 +1,6 @@
 # Follow-up queue 29.1–29.19
 
-For the v0.5.0 candidate, **7 items are closed, 5 are partial and 7 are
+After [published v0.5.0 verification](V0.5.0-CLOSURE.md), **7 items are closed, 5 are partial and 7 are
 open**. A check marks completion within the stated scope. A partial item
 has working components and an unmet acceptance test. The
 [hardening plan](HARDENING-PLAN.md) tracks the underlying changes. The
@@ -85,7 +85,8 @@ has working components and an unmet acceptance test. The
   exercised RNG200, isolation, wipe and shutdown. The [Pi checks](../kernel/src/pi_observer.rs)
   read the GENET revision with DMA disabled and report no wall clock.
   Separate opt-in [clock](PI-RTC.md) and [PHY](PI-GENET.md) paths have
-  simulated bus tests. Require a provisioned external clock, Ethernet
+  simulated bus tests. The [release inventory](PI-RELEASE.md#peripheral-and-assurance-observations)
+  found no registered clock and carrier 0. Require a provisioned external clock, Ethernet
   carrier, a cache-coherent packet path with verified DMA stop and
   certificate date and request checks on silicon.
 - [ ] **29.16 SMP · partial.** [Pinned jobs](SMP-WORK.md) use private
@@ -108,14 +109,17 @@ has working components and an unmet acceptance test. The
   cleared peer pages. An independent run still needs the RTC and network
   cases from 29.15, forced-path parking and a reset cause and transcript
   captured outside the guest. The later [restart trial](PI-RESTART.md)
-  returned a window without an Aurora header. No restart credit was given. The [telemetry verifier](PI-TELEMETRY.md)
+  returned a window without an Aurora header. The [published selftest](PI-RELEASE.md)
+  subsequently logged a four-core second session, sum 5050 and a second stop.
+  The [telemetry verifier](PI-TELEMETRY.md)
   still needs independent serial, watchdog and supply traces.
 - [ ] **29.19 Immediate observation and power loss · open.** The [Linux scan](raspi4-fullram-scan.log)
   ran **after warm reset** and reported 8,442,081,280 bytes scanned, zero
   matches and three in a separate positive control. Linux startup can
   overwrite evidence. The [Pi EL2 check](raspi4-v0.5.0-candidate.log)
   counted 4,194,304 nonzero words before wipe and zero immediately after
-  in the 32 MiB frame pool. It shares the guest image. Obtain independent,
+  in the 32 MiB frame pool. The [release transcript](2026-12-26-pi-console.log)
+  repeats the result. EL2 shares the guest image. Obtain independent,
   pre-reset coverage of the physical ranges and captures from a power-cut
   rig before, during and after wipe. The [campaign checker](CAPTURE-CAMPAIGN.md)
   requires all four trials with a timed retention control. An interrupted wipe has no completion verdict.

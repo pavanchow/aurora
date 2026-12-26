@@ -1,6 +1,8 @@
 # Pi 4B normal restart telemetry
 
-**Offline contract, synthetic tests only.** The [December attempt](PI-RESTART.md)
+**External trace contract, synthetic tests only.** The
+[published-image run](PI-RELEASE.md) supplied a readable guest log,
+without an external trace. The earlier [December attempt](PI-RESTART.md)
 remains inconclusive. Its [returned window](raspi4-restart.log) contained 12
 nonzero bytes out of 1 MiB. Passing those original bytes to this checker in
 place of UART data failed even with a synthetic successful reset record.
