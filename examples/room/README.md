@@ -19,11 +19,13 @@ python3 examples/room/gate.py target/room/guest
 ```
 
 The gate runs the same deterministic agent in a fresh process and VM for
-each trial. The first compares versions 17 and 19. The control compares
-17 and 17 and deliberately omits the final page of T2.
+each trial. It compares versions 17 and 19, then 17 and 17. Both pairs
+run once with a complete scan and once with the last page omitted from T2.
 
 ```text
 T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=DIFFER T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL DIFFER HEALTHY
+T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=DIFFER T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=MATCH T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL MATCH HEALTHY
 T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=MATCH T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
 ROOM GATE PASSED
 ```
@@ -99,3 +101,15 @@ Withholding FINAL prevents a confirmed completion message. It cannot make
 the caller forget those views or hide an inferable result. The scans cover
 specified contiguous markers in guest RAM. They do not measure every copy
 of versions, handles or other data, registers, host memory or timing channels.
+
+## Review checks
+
+The initial gate coupled DIFFER to full coverage and MATCH to incomplete
+coverage. Review prompted paired controls for both results and checks of
+the peer counters after each exchange. The fixture must observe no request
+through the deployment denial, then exactly one on the authorized HEALTH
+exchange. Separate local checks reversed the pairing with version extremes
+and interrupted the session before FINISH and at T1. Interruptions yielded
+EOF and an unverified wipe. Injecting one reported T2 credential match
+also withheld confirmation. That last check simulates an observer result,
+without planting a credential in memory.

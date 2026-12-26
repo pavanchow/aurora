@@ -62,11 +62,10 @@ def expected(ids, versions):
     ]
 
 
-def exercise(kernel, directory, frames, proc, short, record):
+def exercise(kernel, directory, frames, proc, versions, short, record):
     token = secrets.token_hex(16).encode()
     canary = secrets.token_bytes(24)
     ids = [secrets.token_bytes(16) for _ in NAMES]
-    versions = bytes((17, 17 if short else 19))
     with ExitStack() as stack:
         peer = Peer(directory, token, "healthy")
         stack.callback(peer.close)
@@ -85,12 +84,16 @@ def exercise(kernel, directory, frames, proc, short, record):
         require(uart.event() == b"SEALED", "seal failed")
         control.close()
         counts = {b"CAPS": 0, b"VERSION": 0, b"NOTE": 0, b"DENIED": 0}
+        calls = 0
         for wanted, reply in expected(ids, versions):
             line = request(proc)
             guest.stdin.write(b"P" + bytes([len(line)]) + line)
             actual = uart.event()
             require((line, actual) == (wanted, reply), "unexpected room exchange")
             tag = actual.split()[0]
+            if tag == b"HEALTH":
+                calls += 1
+            require(peer.connections == peer.accepted == calls, "unexpected peer activity")
             if tag in counts:
                 counts[tag] += 1
             if tag == b"FINAL":
@@ -122,14 +125,14 @@ def exercise(kernel, directory, frames, proc, short, record):
     return actual
 
 
-def trial(kernel, directory, frames, short):
+def trial(kernel, directory, frames, versions, short):
     proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / "agent.py"], env={},
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
     record = []
     try:
         try:
-            result = exercise(kernel, directory, frames, proc, short, record)
+            result = exercise(kernel, directory, frames, proc, versions, short, record)
         except Exception as error:
             proc.stdin.close()
             reason = str(error) if type(error) is RuntimeError else type(error).__name__
@@ -149,9 +152,10 @@ def trial(kernel, directory, frames, short):
 if __name__ == "__main__":
     kernel = Path(sys.argv[1]).resolve()
     frames = frame_range(kernel)
-    for short in (False, True):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            certificates(directory)
-            trial(kernel, directory, frames, short)
+    for versions in (bytes((17, 19)), bytes((17, 17))):
+        for short in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                certificates(directory)
+                trial(kernel, directory, frames, versions, short)
     print("ROOM GATE PASSED")
