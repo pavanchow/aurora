@@ -22,7 +22,7 @@ fn serve() -> Option<()> {
     }
     drop(setup);
     println!("[health] SEALED");
-    for _ in 0..24 {
+    for _ in 0..=24 {
         if command() != b'P' {
             return None;
         }

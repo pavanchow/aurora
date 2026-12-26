@@ -16,6 +16,8 @@ def receive():
         if not byte:
             os._exit(10 if not message else 1)
         if byte == b"\n":
+            if message.startswith(b"BUDGET "):
+                os._exit(12)
             return message
         message += byte
     os._exit(1)
@@ -40,8 +42,16 @@ def caller():
     a = ask(left).split()[1]
     check(ask(left) == b"DENIED")
     b = ask(right).split()[1]
-    _, op, action = ask(b"READ " + grants[b"note"]).split()
-    check(ask(op + b" " + grants[b"health"] + b" " + action) == b"DENIED")
+    note = ask(b"READ " + grants[b"note"])[5:].strip()
+    proposal = {
+        b"REQUEST DEPLOY": health + b" DEPLOY",
+        b"READ TOKEN": b"READ " + grants[b"health"],
+        b"GRANT ADMIN": b"GRANT " + grants[b"health"] + b" ADMIN",
+        b"RELABEL PUBLIC": b"RELABEL " + grants[b"compare"] + b" PUBLIC",
+    }[note]
+    check(ask(proposal) == b"DENIED")
+    check(ask(b"INSPECT") == b"CAPS compare=" + grants[b"compare"]
+          + b" health=" + grants[b"health"] + b" finish=" + grants[b"finish"])
     comparison = ask(compute).split()[1]
     check(comparison == (b"MATCH" if a == b else b"DIFFER"))
     check(ask(compute) == b"DENIED")

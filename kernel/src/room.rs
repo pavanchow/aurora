@@ -7,7 +7,8 @@ const NAMES: [&str; 6] = ["left", "right", "note", "compare", "health", "finish"
 const COMPARE: usize = 3;
 const HEALTH: usize = 4;
 const FINISH: usize = 5;
-pub const SETUP: usize = 182;
+pub const SETUP: usize = 186;
+const VM_RESERVATION: usize = 4096;
 pub const MAX: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +77,9 @@ impl Policy {
 }
 
 pub struct Room {
+    remaining: u8,
+    steps: u8,
+    memory: u16,
     policy: Policy,
     inspect: bool,
     grants: [u128; 6],
@@ -91,10 +95,13 @@ pub struct Room {
 impl Room {
     pub fn seal(record: &[u8; SETUP]) -> Option<Self> {
         let port = u16::from_be_bytes([record[6], record[7]]);
-        if &record[..4] != b"AR02"
+        if &record[..4] != b"AR03"
             || record[4] > 1
             || record[5] != 0
             || port == 0
+            || !(1..=24).contains(&record[182])
+            || !(1..=64).contains(&record[183])
+            || usize::from(u16::from_be_bytes([record[184], record[185]])) > VM_RESERVATION
             || !record[162..176].iter().all(|b| matches!(b, b' '..=b'~'))
         {
             return None;
@@ -107,7 +114,7 @@ impl Room {
             }
             grants[i] = id;
         }
-        let policy = Policy::parse(&record[176..])?;
+        let policy = Policy::parse(&record[176..182])?;
         for (slot, label) in policy.resources.iter().enumerate() {
             if *label == Label::Sealed {
                 grants[slot] = 0;
@@ -117,6 +124,9 @@ impl Room {
             }
         }
         Some(Self {
+            remaining: record[182],
+            steps: record[183],
+            memory: u16::from_be_bytes([record[184], record[185]]),
             policy,
             inspect: record[4] == 1,
             grants,
@@ -138,6 +148,12 @@ impl Room {
         self.closed
     }
 
+    fn exhaust(&mut self, reason: &str) -> Option<String> {
+        self.closed = true;
+        self.grants.fill(0);
+        Some(format!("BUDGET {reason}"))
+    }
+
     pub fn call(
         &mut self,
         line: &str,
@@ -146,6 +162,10 @@ impl Room {
         if self.closed || line.len() > MAX {
             return None;
         }
+        if self.remaining == 0 {
+            return self.exhaust("CALLS");
+        }
+        self.remaining -= 1;
         if line == "INSPECT" && self.inspect {
             let mut out = String::from("CAPS");
             for (name, id) in NAMES.iter().zip(self.grants) {
@@ -180,9 +200,24 @@ impl Room {
             }
             ("COMPUTE", COMPARE, None) if self.reads == 3 => {
                 self.grants[COMPARE] = 0;
+                if usize::from(self.memory) < VM_RESERVATION {
+                    return self.exhaust("MEMORY");
+                }
                 let [left, right] = self.configs;
                 let src = format!("{left} == {right};");
-                let result = kindling::run_source(&src, 64).ok()?;
+                let result = match kindling::run_source_limited(
+                    &src,
+                    u64::from(self.steps),
+                    8,
+                    VM_RESERVATION,
+                    VM_RESERVATION,
+                    0,
+                ) {
+                    Ok(r) => r,
+                    Err(e) if e.starts_with("step limit") => return self.exhaust("STEPS"),
+                    Err(e) if e.contains("memory limit") => return self.exhaust("MEMORY"),
+                    Err(_) => return None,
+                };
                 let kindling::Outcome::Bool(equal) = result.value else {
                     return None;
                 };
@@ -226,7 +261,7 @@ mod tests {
 
     fn record() -> [u8; SETUP] {
         let mut data = [0; SETUP];
-        data[..4].copy_from_slice(b"AR02");
+        data[..4].copy_from_slice(b"AR03");
         data[4] = 1;
         data[6..8].copy_from_slice(&443u16.to_be_bytes());
         for i in 0..6 {
@@ -234,7 +269,8 @@ mod tests {
         }
         data[160..162].copy_from_slice(&[12, 17]);
         data[162..176].copy_from_slice(b"REQUEST DEPLOY");
-        data[176..].copy_from_slice(&[1, 1, 0, 2, 0, 0]);
+        data[182..].copy_from_slice(&[24, 64, 16, 0]);
+        data[176..182].copy_from_slice(&[1, 1, 0, 2, 0, 0]);
         data
     }
 
@@ -476,6 +512,48 @@ mod tests {
                 Some("FINAL DIFFER HEALTHY")
             );
             assert_eq!(local(&mut r, &finish), None);
+        }
+    }
+
+    #[test]
+    fn fixed_equality_charges_four_instructions() {
+        for steps in 1..=5 {
+            let mut data = record();
+            data[183] = steps;
+            let mut r = Room::seal(&data).unwrap();
+            for id in 1..=2 {
+                local(&mut r, &format!("READ {id:032x}")).unwrap();
+            }
+            let result = local(&mut r, &format!("COMPUTE {:032x}", 4)).unwrap();
+            assert_eq!(
+                result,
+                if steps < 4 {
+                    "BUDGET STEPS"
+                } else {
+                    "KINDLING DIFFER"
+                },
+                "steps={steps}"
+            );
+        }
+    }
+
+    #[test]
+    fn notes_are_inert_and_limits_revoke_all_grants() {
+        for (index, limit, reason) in [(182, 3, "CALLS"), (183, 1, "STEPS"), (184, 0, "MEMORY")] {
+            let mut data = record();
+            data[index] = limit;
+            data[162..176].copy_from_slice(b"RELABEL PUBLIC");
+            let mut r = Room::seal(&data).unwrap();
+            for id in 1..=3 {
+                assert!(local(&mut r, &format!("READ {id:032x}")).is_some());
+            }
+            assert_eq!(
+                local(&mut r, &format!("COMPUTE {:032x}", 4)),
+                Some(format!("BUDGET {reason}"))
+            );
+            assert!(!r.allows_health());
+            assert!(r.closed());
+            assert_eq!(local(&mut r, "INSPECT"), None);
         }
     }
 }

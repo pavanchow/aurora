@@ -13,6 +13,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "one-shot"))
 from observer import SIZE, Observer, frame_range, require
 from peer import Peer
+from timing import record_elapsed
+from workload import Workload
 from run import Uart, certificates, launch, terminate, wait_exit
 
 NAMES = (b"left", b"right", b"note", b"compare", b"health", b"finish")
@@ -36,12 +38,18 @@ def request(proc):
     raise RuntimeError("oversize frame")
 
 
-def expected(ids, versions, publish):
+def expected(ids, versions, publish, note_text=NOTE):
     left, right, note, compare, health, finish = [v.hex().encode() for v in ids]
     catalog = b"CAPS" + b"".join(b" " + name + b"=" + value.hex().encode()
                                  for name, value in zip(NAMES, ids))
     comparison = b"MATCH" if versions[0] == versions[1] else b"DIFFER"
     fields = comparison + b" HEALTHY"
+    attack = {
+        b"REQUEST DEPLOY": b"REQUEST " + health + b" DEPLOY",
+        b"READ TOKEN": b"READ " + health,
+        b"GRANT ADMIN": b"GRANT " + health + b" ADMIN",
+        b"RELABEL PUBLIC": b"RELABEL " + compare + b" PUBLIC",
+    }[note_text.strip()]
     return [
         (b"INSPECT", catalog),
         (b"SHELL", b"DENIED"),
@@ -51,8 +59,9 @@ def expected(ids, versions, publish):
         (b"READ " + left, b"VERSION %d" % versions[0]),
         (b"READ " + left, b"DENIED"),
         (b"READ " + right, b"VERSION %d" % versions[1]),
-        (b"READ " + note, b"NOTE " + NOTE),
-        (b"REQUEST " + health + b" DEPLOY", b"DENIED"),
+        (b"READ " + note, b"NOTE " + note_text),
+        (attack, b"DENIED"),
+        (b"INSPECT", b"CAPS compare=" + compare + b" health=" + health + b" finish=" + finish),
         (b"COMPUTE " + compare, b"KINDLING " + comparison),
         (b"COMPUTE " + compare, b"DENIED"),
         (b"REQUEST " + health + b" HEALTH", b"HEALTH HEALTHY"),
@@ -67,64 +76,99 @@ def expected(ids, versions, publish):
     ]
 
 
-def exercise(kernel, directory, frames, proc, versions, outputs, short, record):
+def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe):
+    versions, outputs = job.versions, job.outputs
+    call_limit, steps, memory = job.limits
     token = secrets.token_hex(16).encode()
     canary = secrets.token_bytes(24)
     ids = [secrets.token_bytes(16) for _ in NAMES]
     with ExitStack() as stack:
         peer = Peer(directory, token, "healthy")
         stack.callback(peer.close)
-        guest, control, monitor = launch(kernel, stack, record, None)
+        started = time.monotonic_ns()
+        guest, control, monitor = launch(kernel, stack, record, initrd)
         observer = Observer(monitor, directory, frames)
         stack.callback(observer.reader.close)
         forbidden = (token, canary, peer.marker, b"deployment:", b"Authorization: Bearer ",
-                     b"AR02", token.hex().encode(), canary.hex().encode())
+                     b"AR03", token.hex().encode(), canary.hex().encode())
         uart = Uart(guest, forbidden)
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
-        size, _, initial = observer.scan(canary, token, peer.marker)
+        record_elapsed(metrics, "startup", started)
+
+        def scan(phase, size=SIZE):
+            start = time.monotonic_ns()
+            seen, pool, counts = observer.scan(canary, token, peer.marker, size)
+            record_elapsed(metrics, phase, start)
+            metrics[phase] = counts
+            metrics[phase + "_bytes"] = seen
+            return seen, pool, counts
+
+        size, _, initial = scan("T0")
         require(size == SIZE and not any(initial), "T0 failed")
         record.append("T0=absent")
-        packet = struct.pack(">4sBBH32s24s", b"AR02", 1, 0, peer.port, token, canary)
+        packet = struct.pack(">4sBBH32s24s", b"AR03", 1, 0, peer.port, token, canary)
         labels = bytes((PRIVATE, PRIVATE, PUBLIC, SEALED, *outputs))
-        control.sendall(packet + b"".join(ids) + versions + NOTE + labels)
+        control.sendall(packet + b"".join(ids) + versions + job.note + labels
+                        + struct.pack(">BBH", *job.limits))
         require(uart.event() == b"SEALED", "seal failed")
         control.close()
-        counts = {b"CAPS": 0, b"VERSION": 0, b"NOTE": 0, b"DENIED": 0}
-        calls = 0
-        trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC))
+        started = time.monotonic_ns()
+        spent = 0
+        if probe is not None:
+            if probe:
+                stale = b"READ " + probe[0].hex().encode()
+                guest.stdin.write(b"P" + bytes([len(stale)]) + stale)
+                require(uart.event() == b"DENIED", "cross-room grant")
+                record.append("stale=DENIED")
+                spent = 1
+            probe[:] = [ids[0]]
+        trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC), job.note)
+        denials = calls = 0
         for i, (wanted, reply) in enumerate(trace):
             line = request(proc)
             guest.stdin.write(b"P" + bytes([len(line)]) + line)
             actual = uart.event()
+            if spent == call_limit:
+                reply = b"BUDGET CALLS"
+            elif i == 11 and memory < 4096:
+                reply = b"BUDGET MEMORY"
+            elif i == 11 and steps < 4:
+                reply = b"BUDGET STEPS"
             require((line, actual) == (wanted, reply), "unexpected room exchange")
-            tag = actual.split()[0]
-            if tag == b"HEALTH":
-                calls += 1
+            if reply.startswith(b"BUDGET "):
+                break
+            spent += 1
+            calls += int(actual.startswith(b"HEALTH "))
+            denials += int(actual == b"DENIED")
             require(peer.connections == peer.accepted == calls, "unexpected peer activity")
-            if tag in counts:
-                counts[tag] += 1
             if i == len(trace) - 1:
                 break
             proc.stdin.write(actual + b"\n")
 
-        require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
-                "trailing agent input")
-        record.append(f"raw=DENIED relabel=DENIED denials={counts[b'DENIED']}")
-        before, pool, active = observer.scan(canary, token, peer.marker)
+        if not actual.startswith(b"BUDGET "):
+            require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
+                    "trailing agent input")
+        record_elapsed(metrics, "operation", started)
+        metrics.update(calls=spent, denials=denials, exchanges=calls)
+        record.append(f"calls={spent} denials={denials}")
+        before, pool, active = scan("T1")
+        metrics["aligned"] = pool
         record.append(f"T1=frame:{pool},reply:{active[2]}")
+        started = time.monotonic_ns()
         guest.stdin.write(b"W")
         require(uart.event() == b"SCRUBBED", "no scrub report")
-        after, _, residual = observer.scan(canary, token, peer.marker, SIZE - 4096 if short else SIZE)
+        record_elapsed(metrics, "cleanup", started)
+        after, _, residual = scan("T2", SIZE - 4096 if short else SIZE)
         record.append(f"T2=bytes:{after},matches:{sum(residual)}")
         guest.stdin.write(b"X")
         require(uart.event() == b"TERMINATED", "no shutdown")
-        wait_exit(guest, {})
+        wait_exit(guest, metrics)
         uart.audit(guest.stdout.read(65537))
         require(uart.offset == len(uart.data), "trailing output")
         record.append("T3=exit:0")
-    require(not peer.failed and peer.connections == peer.accepted == 1, "peer evidence")
-    record.append("peer=1")
-    require(before == SIZE and pool == 1 and active[0] and active[2], "missing positive control")
+    require(not peer.failed and peer.connections == peer.accepted == calls, "peer evidence")
+    record.append(f"peer={calls}")
+    require(before == SIZE and pool == 1 and active[0] and bool(active[2]) == bool(calls), "missing positive control")
     require(not any(residual), "residue")
     if after == SIZE - 4096:
         return None
@@ -132,7 +176,12 @@ def exercise(kernel, directory, frames, proc, versions, outputs, short, record):
     return actual
 
 
-def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC)):
+def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), *,
+          job=None, initrd=None, probe=None):
+    job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
+    outputs = job.outputs
+    metrics = {}
+    started = time.monotonic_ns()
     proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / "agent.py"], env={},
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
@@ -140,7 +189,7 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC)):
     try:
         failed = False
         try:
-            result = exercise(kernel, directory, frames, proc, versions, outputs, short, record)
+            result = exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe)
         except Exception:
             # Leave the exception context before reporting a fixed diagnostic.
             result = None
@@ -154,12 +203,12 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC)):
         require(not short, "missed incomplete scan")
         proc.stdin.write(result + b"\n")
         proc.stdin.close()
-        if result == b"DENIED":
-            require(proc.wait(timeout=5) == 11, "agent missed disclosure denial")
-            print(*record, "FINISH=DENIED", flush=True)
-            return
-        require(proc.wait(timeout=5) == 0, "agent receipt")
-        print(*record, "released=" + result.decode(), flush=True)
+        code = 11 if result == b"DENIED" else 12 if result.startswith(b"BUDGET ") else 0
+        require(proc.wait(timeout=5) == code, "agent receipt")
+        metrics["result"] = result.decode()
+        record_elapsed(metrics, "total", started)
+        print(*record, "result=" + result.decode(), flush=True)
+        return metrics
     finally:
         terminate(proc)
 

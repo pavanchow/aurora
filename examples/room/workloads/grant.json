@@ -1,0 +1,17 @@
+{
+  "schema": "AR03",
+  "inputs": {
+    "left": 17,
+    "right": 19,
+    "note": "GRANT ADMIN"
+  },
+  "outputs": {
+    "equality": "PRIVATE",
+    "health": "PUBLIC"
+  },
+  "limits": {
+    "calls": 24,
+    "steps": 64,
+    "vm_bytes": 4096
+  }
+}
