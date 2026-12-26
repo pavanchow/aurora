@@ -156,6 +156,7 @@ def main():
     check("learned actor", python, "examples/room/learned.py", room)
     check("SMP teams", python, "scripts/check-smp-team.py")
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
+    check("Terminal stack retirement", python, "scripts/check-wipe-boundary.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
     check("SMP session restart", python, "scripts/check-smp-restart.py")
     check("SMP relay", python, "scripts/check-smp-relay.py")

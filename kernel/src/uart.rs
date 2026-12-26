@@ -132,6 +132,34 @@ pub fn _print(args: fmt::Arguments) {
     UART.lock().write_fmt(args).ok();
 }
 
+/// Forced faults may have interrupted the UART lock owner. Peers are parked.
+pub fn terminal_line(args: fmt::Arguments) {
+    struct Terminal;
+    impl Write for Terminal {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            let port = Uart::new(UART0_BASE);
+            for byte in text.bytes() {
+                #[cfg(feature = "raspi4-bootlog")]
+                port.put(byte);
+                #[cfg(not(feature = "raspi4-bootlog"))]
+                unsafe {
+                    let mut left = 100_000;
+                    while port.reg(FR).read_volatile() & FR_TXFF != 0 {
+                        if left == 0 {
+                            return Err(fmt::Error);
+                        }
+                        left -= 1;
+                        core::hint::spin_loop();
+                    }
+                    port.reg(DR).write_volatile(byte as u32);
+                }
+            }
+            Ok(())
+        }
+    }
+    let _ = writeln!(Terminal, "{args}");
+}
+
 /// Blocking single-byte read from the console.
 pub fn getc() -> u8 {
     // Take the lock only for the register poke, releasing between polls so the

@@ -9,6 +9,7 @@ on:
       - "kernel/**"
       - "scripts/boot-test-smp-el0.py"
       - "scripts/check-smp-*.py"
+      - "scripts/check-wipe-boundary.py"
       - "scripts/smp_observer.py"
       - "scripts/test_smp_restart.py"
       - "scripts/check-parallel-bundle.py"

@@ -312,10 +312,10 @@ extern "C" {
 
 #[no_mangle]
 extern "C" fn fault_after_wipe(scrubbed: usize, sp: usize, kind: u64, ec: u64) -> ! {
-    println!();
-    println!("*** EXCEPTION (kind {}) ***", kind);
-    println!("  ESR_EL1 (EC={:#04x})", ec);
-    println!("  {}", describe_ec(ec));
+    crate::uart::terminal_line(format_args!(""));
+    crate::uart::terminal_line(format_args!("*** EXCEPTION (kind {}) ***", kind));
+    crate::uart::terminal_line(format_args!("  ESR_EL1 (EC={:#04x})", ec));
+    crate::uart::terminal_line(format_args!("  {}", describe_ec(ec)));
 
     // Prove the fault edge is closed: the trap frame was saved on the dedicated
     // exception stack, not pushed below the stack guard page into the heap. This
@@ -325,25 +325,23 @@ extern "C" fn fault_after_wipe(scrubbed: usize, sp: usize, kind: u64, ec: u64) -
     let (hs, he) = crate::mem::heap_region_range();
     let on_estack = sp >= es && sp < ee;
     let in_heap = sp >= hs && sp < he;
-    println!(
+    crate::uart::terminal_line(format_args!(
         "[fault] trap frame at {:#018x}: on exception stack = {}, in heap = {}",
         sp, on_estack, in_heap
-    );
+    ));
 
     // The kill-switch scrub already ran lock-free at entry; just report it.
     let remaining = crate::amnesia::fault_sentinel_count();
-    println!(
+    crate::uart::terminal_line(format_args!(
         "[wipe] scrubbed {} bytes (forced, lock-free: key+vault+frames+net+heap+stack+history), caches flushed",
         scrubbed
-    );
-    println!(
+    ));
+    crate::uart::terminal_line(format_args!(
         "[fault] post-scrub sentinel scan: secret plaintext appears {} times in session RAM",
         remaining
-    );
-    println!("*** halted ***");
-    loop {
-        unsafe { core::arch::asm!("wfe") }
-    }
+    ));
+    crate::uart::terminal_line(format_args!("*** halted ***"));
+    crate::wipe::retire_after_fault()
 }
 
 fn describe_ec(ec: u64) -> &'static str {

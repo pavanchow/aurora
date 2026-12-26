@@ -141,16 +141,8 @@ pub fn time_granted() -> bool {
 
 /// Start a new agent session: fresh key, empty encrypted vault, default caps.
 pub fn start() -> u64 {
-    // A fresh session is also an end-of-session boundary. Replacing an active
-    // session must not silently orphan its key or its un-zeroed heap state.
-    if is_active() {
-        let r = crate::wipe::wipe();
-        println!(
-            "[wipe] prior session scrubbed before restart: {} bytes in {} cycles",
-            r.bytes, r.cycles
-        );
-    }
-
+    // A replacement may only enter here after abandoning the old stack.
+    assert!(!is_active());
     crate::smp::resume_session();
     let mut key = entropy::session_key();
     {

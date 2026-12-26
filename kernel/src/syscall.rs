@@ -163,10 +163,9 @@ pub fn dispatch(sp: usize, from_el0: bool) -> usize {
             }
             next_sp
         }
-        SYS_WIPE => {
-            let r = wipe::wipe_and_report();
-            frame.x[0] = r.bytes as u64;
-            sp
+        SYS_WIPE => wipe::replace_svc(wipe::Next::Shell, frame.spsr),
+        SYS_SESSION_START if session::is_active() => {
+            wipe::replace_svc(wipe::Next::Replace, frame.spsr)
         }
         SYS_SESSION_START => {
             frame.x[0] = session::start();
@@ -278,13 +277,8 @@ pub fn sys_gettime() -> u64 {
     ret
 }
 
-#[allow(dead_code)]
-pub fn sys_wipe() -> usize {
-    let ret: usize;
-    unsafe {
-        asm!("svc #0", in("x8") SYS_WIPE, out("x0") ret, options(nostack));
-    }
-    ret
+pub fn sys_wipe() -> ! {
+    unsafe { asm!("svc #0", in("x8") SYS_WIPE, options(noreturn, nostack)) }
 }
 
 pub fn sys_session_start() -> u64 {

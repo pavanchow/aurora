@@ -221,7 +221,6 @@ pub fn exec(line: &str) -> bool {
             _ => println!("[parallel] denied"),
         },
         "session" => match parts.next() {
-            Some("start") if session::is_active() => wipe::handoff(wipe::Next::Replace),
             Some("start") => {
                 syscall::sys_session_start();
             }
@@ -382,7 +381,7 @@ pub fn exec(line: &str) -> bool {
                 _ => println!("usage: residue <hex-bytes, at least 4 bytes>"),
             }
         }
-        "wipe" => wipe::handoff(wipe::Next::Shell),
+        "wipe" => syscall::sys_wipe(),
         "panic" => {
             panic!("wipe kill switch: operator requested panic from shell");
         }
