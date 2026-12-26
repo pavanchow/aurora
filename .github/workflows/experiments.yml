@@ -8,6 +8,7 @@ on:
       - "examples/room/**"
       - "kernel/**"
       - "scripts/boot-test-smp-el0.py"
+      - "scripts/check-smp-stop.py"
       - "scripts/check-experiments.py"
       - "scripts/experiments.json"
       - "scripts/gen-testchain.sh"

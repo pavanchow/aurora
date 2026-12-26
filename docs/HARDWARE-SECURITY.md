@@ -247,3 +247,16 @@ ML-DSA hybrid certificates; that is a separate, larger change.
 To change a row from "not implemented" to "verified", the corresponding hardware
 or a faithful emulator plus an acceptance test must be attached to the build. No
 QEMU-only result should move those rows.
+
+### Forced stops while peers run EL0
+
+The test-only `smp-stop-test` feature enables a UART trigger at the live
+cohort barrier. The [QMP test](../scripts/check-smp-stop.py) uses two
+fresh four-CPU guests. Before each trigger the external reader requires
+three task IDs (17, 33, 49) at page starts in the frame pool, nonzero
+data in each secondary boot stack and a zero stop mask. CPU 0 panics or
+takes a synchronous EL1 breakpoint fault. At the respective halt marker
+the reader requires `SHUTDOWN_MASK == 0xe`, all 32 MiB of the frame pool
+zero and the full 256 KiB boot stack array zero. The harness then kills
+the halted guest. This measures those regions on QEMU, excludes register
+state, and makes no hardware reset claim.

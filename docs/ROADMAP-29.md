@@ -89,9 +89,9 @@ has working components and an unmet acceptance test. The
   checks the single-CPU baseline and pinned EL0 tasks on multi-CPU QEMU
   virt. User calls during the cohort are limited to yield, exit and
   permission-checked time. CPU 0 retains the shell, devices, session
-  and vault. Wipe permanently parks peers until reset. Migration, safe
-  concurrent shared services, peer restart and a forced wipe during the
-  cohort remain unverified. See the [SMP contract](HARDWARE-SECURITY.md#smp).
+  and vault. Wipe permanently parks peers until reset. The [forced-stop test](../scripts/check-smp-stop.py)
+  observes peer retirement during a panic and EL1 fault under QEMU.
+  Migration, concurrent shared services and peer restart remain open. See the [SMP contract](HARDWARE-SECURITY.md#smp).
 - [x] **29.17 Kindling payload clearing.** The [collector and unit tests](../kernel/src/kindling/gc.rs)
   cover reachability and the `zeroize_payload` helper. The byte assertions
   inspect string contents and closure upvalue slots. Sweep and heap drop
@@ -110,4 +110,4 @@ has working components and an unmet acceptance test. The
   in the 32 MiB frame pool. It shares the guest image. Obtain independent,
   pre-reset coverage of the physical ranges and captures from a power-cut
   rig before, during and after wipe. The [capture checker](../scripts/platform_evidence.py)
-  requires a retention control. An interrupted wipe has no completion verdict.
+  checks one trace. Pair it with a separate retention control. An interrupted wipe has no completion verdict.

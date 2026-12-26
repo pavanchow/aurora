@@ -177,4 +177,10 @@ pub fn prove() {
         DRAINED.load(Ordering::Acquire),
         LIVE.load(Ordering::Acquire)
     );
+    #[cfg(feature = "smp-stop-test")]
+    match crate::uart::getc() {
+        b'P' => panic!("cohort stop test"),
+        b'F' => unsafe { core::arch::asm!("brk #0", options(noreturn)) },
+        _ => {}
+    }
 }

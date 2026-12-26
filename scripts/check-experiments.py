@@ -134,6 +134,7 @@ def main():
     check("room", python, "examples/room/gate.py", room)
     check("multi", python, "examples/room/multi.py", room)
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
+    check("SMP forced stop", python, "scripts/check-smp-stop.py")
     if args.paired and check("Alpine packages", packages):
         directory = Path(tempfile.mkdtemp(prefix="paired-", dir=OUT))
         pilot = directory / "pilot.jsonl"

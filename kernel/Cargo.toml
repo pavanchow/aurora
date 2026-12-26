@@ -16,6 +16,8 @@ default = []
 # the local QEMU TLS gate. Never enable this for a build that should trust the
 # public web PKI as its identity.
 test-anchors = []
+# QEMU-only forced stop triggers while the initial EL0 cohort is live.
+smp-stop-test = ["test-anchors"]
 # QEMU-only synthetic health peer. Never part of a release.
 health-experiment = ["test-anchors"]
 room-experiment = ["health-experiment"]
