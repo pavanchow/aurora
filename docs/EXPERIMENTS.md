@@ -42,10 +42,15 @@ Install the pinned toolchain on either platform
 rustup toolchain install 1.101.0 --profile minimal --target aarch64-unknown-none-softfloat
 ```
 
-Both paired collectors require clean tracked sources and check HEAD and
+The health and room collectors require clean tracked sources and check HEAD and
 tracked status again after measurement. Keep the checkout unchanged from
 build through collection. These checks cannot identify an externally supplied
-ELF's build process. Collectors write `.partial` rows and rename them
+ELF's build process. The harness selects the pinned rustc for Cargo and
+in paired mode records the clean revision before and after the build.
+The collector requires that receipt to match revision, feature, compiler
+and ELF digest. A standalone collection without the adjacent receipt
+identifies the compiler and source scopes as collector only. The host
+and build environment remain trusted. Collectors write `.partial` rows and rename them
 only after successful end-of-run source, artifact and trial checks.
 A rejected run keeps its partial file. Do not rename it into accepted evidence.
 A row validator verifies row contents, and cannot establish the collector's
@@ -56,8 +61,8 @@ history independently of the trusted host.
 | Command | Coverage |
 |---|---|
 | `python3 scripts/check-experiments.py --quick` | Fixture digests, boundary tests with loopback TLS, native planner confinement, comparison evidence tests, room and workload tests, and validation of the original 42 pilot rows and six recorded AR03 rows. Requires Python, Bash, OpenSSL and the host sandbox. |
-| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP baseline at 1 CPU, EL0 gates at 2 and 4 CPUs plus restart, forced stops, signed work, cooperative handoff and two TCP streams. |
-| `python3 scripts/check-experiments.py --paired` | Full checks plus a fresh 42-guest [health pilot](../examples/one-shot/comparison/README.md) and the six-guest [room protocol](../examples/room/PROTOCOL.md) against Linux. |
+| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP baseline at 1 CPU, EL0 gates at 2 and 4 CPUs plus restart, forced stops, signed work, team migration, cancellation, [learned actors](../examples/room/LEARNED.md), cooperative handoff and two TCP streams. |
+| `python3 scripts/check-experiments.py --paired` | Full checks plus a fresh 42-guest [health pilot](../examples/one-shot/comparison/README.md), six-guest [equality comparison](../examples/room/PROTOCOL.md) and eight-guest [ordering comparison](../examples/room/AR04-PROTOCOL.md) against Linux. |
 
 For a separate checkout of the current committed revision, run these commands
 from an existing clone. The destination must be new.
@@ -99,7 +104,7 @@ populate `target/comparison/` with the exact files in
 [packages.sha256](../examples/one-shot/comparison/packages.sha256).
 The script checks cached and downloaded files before constructing a guest.
 Mirror or connection failures mark the package check `skipped` and omit
-both new comparisons. An exit code of zero with that status covers the
+all three fresh comparisons. An exit code of zero with that status covers the
 default suite only. Digest mismatches, build failures, invalid measurements
 and failed guest trials fail the run.
 

@@ -167,16 +167,18 @@ named platform and a reproducible acceptance test.
       policy and workload measurements.
 - [ ] 29.15 The [Pi 4B selftest](raspi4-v0.5.0-candidate.log) covers RNG200,
       cache-pressure wiping and a GENET revision read. A usable wall
-      clock and a board network driver remain open.
+      clock and packet transport on silicon remain open. The [external clock](PI-RTC.md)
+      and [MDIO](PI-GENET.md) paths have host tests only.
 - [ ] 29.16 The [SMP test](../scripts/boot-test-smp-el0.py) boots QEMU virt
       with one, two and four CPUs. Multi-CPU runs check pinned EL1 and
       restricted EL0 tasks, guard faults, time grants, preemption and
       peer-page clearing. CPU 0 owns the shell, session, vault and devices.
       The [restart test](../scripts/check-smp-restart.py) checks new work
       after each wipe. [Forced stops](../scripts/check-smp-stop.py) include
-      partial re-entry. [Signed jobs](SMP-WORK.md) stay pinned. The
-      [relay](SMP-RELAY.md) transfers a fixed EL0 program at YIELD. General
-      migration and cancellable cross-core device services remain open.
+      partial re-entry and cancellation after migration. [Signed teams](SMP-WORK.md#signed-teams)
+      can move user state and channel ownership at one collective barrier.
+      The [relay](SMP-RELAY.md) transfers a fixed EL0 program at YIELD.
+      Arbitrary preemption migration and cancellable device services remain open.
 - [x] 29.17 Kindling sweep and heap drop clear string bytes and closure
       upvalue storage. The [unit test](../kernel/src/kindling/gc.rs)
       checks the helper on both payload types.
@@ -184,7 +186,8 @@ named platform and a reproducible acceptance test.
       kernel workers, restricted EL0 tasks and parking on the candidate
       image. Obtain independent board evidence including RTC, network,
       SMP and recovery checks. The [restart capture](PI-RESTART.md)
-      lacked guest markers and was rejected.
+      lacked guest markers and was rejected. [Reset telemetry](PI-TELEMETRY.md)
+      has only synthetic positive controls.
 - [ ] 29.19 Capture pre-reset physical RAM independently and conduct a
       controlled [four-trial power-cut experiment](CAPTURE-CAMPAIGN.md). The [post-reset scan](raspi4-fullram-scan.log)
       and the [frame-pool observer](../kernel/src/pi_observer.rs) have

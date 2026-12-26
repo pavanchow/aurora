@@ -84,16 +84,20 @@ has working components and an unmet acceptance test. The
 - [ ] **29.15 Board bring-up · partial.** The [Pi 4B candidate](raspi4-v0.5.0-candidate.log)
   exercised RNG200, isolation, wipe and shutdown. The [Pi checks](../kernel/src/pi_observer.rs)
   read the GENET revision with DMA disabled and report no wall clock.
-  Integrate a trusted time source and a board NIC, then test certificate date
-  checks and a bounded network request on silicon.
+  Separate opt-in [clock](PI-RTC.md) and [PHY](PI-GENET.md) paths have
+  simulated bus tests. Require a provisioned external clock, Ethernet
+  carrier, a cache-coherent packet path with verified DMA stop and
+  certificate date and request checks on silicon.
 - [ ] **29.16 SMP · partial.** [Pinned jobs](SMP-WORK.md) use private
   roots and concurrent result slots. [Session restart](../scripts/check-smp-restart.py)
   follows an acknowledged stop and scrub. [Forced stops](../scripts/check-smp-stop.py)
   cover a peer fault during restart. The [relay](SMP-RELAY.md) moves one
-  fixed EL0 continuation at explicit checkpoints. CPU 0 owns the shell,
-  devices, session and vault. General migration requires movable resource
-  ownership and cross-CPU mailbox routing. Shared device services would
-  need cancellation and quiescence before wipe. See the [SMP contract](HARDWARE-SECURITY.md#smp).
+  fixed EL0 continuation. [Signed teams](../scripts/check-smp-team.py)
+  run distinct user images and move logical endpoints at one collective
+  checkpoint. A live cancellation test observes queued words through wipe.
+  CPU 0 owns the shell, devices, session and vault. Arbitrary preemption
+  migration would require ownership transfer outside that barrier.
+  Cross-core devices still need cancellable requests and quiescence before wipe. See the [SMP contract](HARDWARE-SECURITY.md#smp).
 - [x] **29.17 Kindling payload clearing.** The [collector and unit tests](../kernel/src/kindling/gc.rs)
   cover reachability and the `zeroize_payload` helper. The byte assertions
   inspect string contents and closure upvalue slots. Sweep and heap drop
@@ -104,7 +108,8 @@ has working components and an unmet acceptance test. The
   cleared peer pages. An independent run still needs the RTC and network
   cases from 29.15, forced-path parking and a reset cause and transcript
   captured outside the guest. The later [restart trial](PI-RESTART.md)
-  returned a window without an Aurora header. No restart credit was given.
+  returned a window without an Aurora header. No restart credit was given. The [telemetry verifier](PI-TELEMETRY.md)
+  still needs independent serial, watchdog and supply traces.
 - [ ] **29.19 Immediate observation and power loss · open.** The [Linux scan](raspi4-fullram-scan.log)
   ran **after warm reset** and reported 8,442,081,280 bytes scanned, zero
   matches and three in a separate positive control. Linux startup can

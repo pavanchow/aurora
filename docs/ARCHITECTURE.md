@@ -9,6 +9,17 @@ belongs, not a claim that the whole tree has already been moved. The current
 kernel still has a few large orchestration files; the migration below is
 incremental and must not change behavior.
 
+## Session execution
+
+[CPU-local schedulers](../kernel/src/sched.rs) bind one private root per
+user task. The [dispatcher](../kernel/src/smp/users.rs) controls publication
+and drain. [Routes](../kernel/src/smp/routes.rs) validates private image
+boundaries and directed grants. [Team execution](SMP-WORK.md#signed-teams)
+owns the slot-to-member map, transfer pages, outcome masks and single
+checkpoint barrier. A task can move without transferring a privileged
+stack, device or kernel lock. These operator jobs are separate from
+single-CPU [rooms](../examples/room/README.md).
+
 ## Principles
 
 1. **One owner per mechanism.** A module owns its state and invariant. Other

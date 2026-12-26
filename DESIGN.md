@@ -821,7 +821,9 @@ which the wipe covers but which is not zeroed the instant a value drops. The
 network stack is polled and can service two HTTP streams or a single
 TLS connection. The returning wipe retains live caller frames. Peers park
 at wipe and restart only on a fresh session after successful boot admission.
-[Signed workers](docs/SMP-WORK.md) remain pinned. A fixed EL0 program
+Ordinary signed workers remain pinned. [Teams](docs/SMP-WORK.md#signed-teams)
+can move private user state and directed endpoint grants once after all
+source tasks retire. A fixed EL0 program
 can [move at a checkpoint](docs/SMP-RELAY.md).
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
 P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256 with x25519 (P-384 is signature-only); there is no

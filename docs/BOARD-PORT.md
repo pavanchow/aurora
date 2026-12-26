@@ -4,6 +4,17 @@ Status: **experimental QEMU raspi4b and physical Raspberry Pi 4B selftest**.
 See the [platform evidence contracts](PLATFORM-EVIDENCE.md) for the lab
 procedure, verifier and external power-interruption requirements.
 
+## Experimental peripherals awaiting silicon tests
+
+The [DS3231 driver](PI-RTC.md) requires an externally provisioned clock.
+The [GENET probe](PI-GENET.md) reads PHY state and leaves DMA disabled.
+Both have simulated register tests. A read-only Linux check found no
+registered RTC and no Ethernet carrier. A provisioned module, connected
+peer, packet DMA ownership and cache maintenance with reset on every
+teardown path are still required. No new tryboot was attempted. The
+[restart observation contract](PI-TELEMETRY.md) requires independent
+watchdog, power, reset and serial instruments before giving recovery credit.
+
 ## v0.5.0 candidate on silicon
 
 On 2026-12-26 a Pi 4 Model B Rev 1.5 ran two headless candidates.

@@ -140,7 +140,12 @@ pages per online peer. Each CPU loads up to four pinned EL0 tasks. The
 callbacks run in EL1 and are trusted to avoid shared locks and CPU 0
 services. Session creation, the shell, devices and vault remain on CPU 0.
 
-The cohort restricts user calls on **every** CPU to yield, exit and time.
+The ordinary cohort restricts user calls on **every** CPU to yield, exit
+and grant-checked time. [Signed teams](SMP-WORK.md#signed-teams) have a
+separate subset. They can yield, exit, request one checkpoint migration
+and exchange one word per directed channel. Ordinary mailbox calls stay
+disabled. A signature binds both ends of every allowed edge. All source
+tasks retire before their continuations enter fresh roots on other CPUs.
 Time requires both a per-task grant and a session grant, checked through
 an atomic mirror on every call. User faults terminate the local task.
 Peers never wait on the boot CPU's frame allocator, session or UART locks
@@ -272,7 +277,7 @@ QEMU-only result should move those rows.
 ### Forced stops while peers run EL0
 
 The test-only `smp-stop-test` feature enables a UART trigger at the live
-cohort barrier. The [QMP test](../scripts/check-smp-stop.py) uses three
+cohort barrier. The [QMP test](../scripts/check-smp-stop.py) uses four
 four-CPU guests. Two have a live cohort with task IDs 17, 33 and 49 in the
 frame pool, nonzero peer stacks, Q31 seeded on each peer and no stop ACKs.
 After panic or an EL1 breakpoint, the reader checks stop mask 0xe, the
@@ -285,3 +290,11 @@ report ready. The observer requires readiness 0x6, the fatal flag, a new
 stop mask of 0xe, no session publication and zero in those ranges and
 the vault. These are sampled QEMU states. They exclude other registers,
 cache state, device storage and physical reset behavior.
+
+In the fourth guest four signed workers move, send and spin. Before
+cancellation the reader requires all four queued words and three copies
+of each input marker in the pool. After cancellation it requires parked
+peers, ACK mask 0xe and zeroed frames, vault and stacks. A new session
+runs a team that rejects the original endpoints. A test-only UART
+barrier extends the local watchdog to 30 seconds during observation.
+This check does not expose cancellation through the agent interface.

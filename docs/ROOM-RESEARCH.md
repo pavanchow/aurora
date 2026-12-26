@@ -162,10 +162,15 @@ of each check from the kernel up.
 
 ## Candidate verification snapshot
 
-The v0.5.0 candidate has 314 passing Rust host tests and 191 deterministic
+The v0.5.0 candidate has 327 passing Rust host tests and 191 deterministic
 QEMU boot checks. The separate disclosure gate has six trials, including two
 incomplete-scan controls. The current multi-room experiment uses eight fresh
-VMs, seven stale-handle probes and three terminal budget stops. Neither count
+VMs, seven stale-handle probes and three terminal budget stops. The
+[accounting control](../examples/room/ACCOUNTING.md) adds three rooms,
+withholding the middle decision while releasing both neighbors.
+A [confined perceptron](../examples/room/LEARNED.md) supplies five more
+single-room trials. Its fixed action vocabulary and small training set
+support no conclusion about language-model planning. Neither count
 is a measure of security completeness. The [follow-up review](SESSION-RESTART-REVIEW.md)
 gives exact commands, reviewer corrections and hardware dependencies.
 The original AH01 and AR03 measurements above retain their original revisions.

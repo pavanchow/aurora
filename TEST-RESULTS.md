@@ -2,7 +2,7 @@
 
 ## v0.5.0 candidate checks
 
-The host suite now has 314 tests (35 sim-library, 7 sim gates, 238 logic,
+The host suite now has 327 tests (35 sim-library, 7 sim gates, 251 logic,
 5 Kindling differential, 26 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
 subsets, including late arrivals after stop. The QEMU suite has 191 deterministic gates.
@@ -15,14 +15,16 @@ for EL0 permission and timer masks and 36 cleared peer pages.
 
 The separate [session gate](scripts/check-smp-restart.py) reads 135
 EL0 exit frames across five QEMU boots. The [stop test](scripts/check-smp-stop.py)
-covers panic, fatal fault and failed re-entry. Additional gates exercise
+covers panic, fatal fault, failed re-entry and live cancellation.
+The [team gate](scripts/check-smp-team.py) checks private images, directed
+communications and checkpoint migration with sparse retirement. Additional gates exercise
 [signed workers](docs/SMP-WORK.md), [cooperative handoff](docs/SMP-RELAY.md),
 [concurrent HTTP](docs/TCP-STREAMS.md) and [CCM8](docs/CCM8-INTEROP.md).
 These results are separate from the 191 checks.
 The [review record](docs/SESSION-RESTART-REVIEW.md) lists exact commands
 and dispositions, including the inconclusive physical restart trial.
 
-The [agent room](examples/room/README.md) adds thirteen host tests within
+The [agent room](examples/room/README.md) adds fourteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling
 comparison, denial of a deployment instruction, disclosure labels and
 verified release or withholding of the final result.
@@ -35,7 +37,9 @@ Additional [experimental checks](docs/EXPERIMENTS.md) include the two
 short-scan controls within six disclosure trials, eight isolated VMs in
 one supervisor batch and a single-CPU baseline and pinned EL0 scheduling in 2 and 4 CPU boots.
 The batch exercises four document proposals, two fixed predicates, three
-budget denials and seven stale-handle checks. The [study](docs/ROOM-RESEARCH.md)
+budget denials and seven stale-handle checks. A second batch withholds
+the middle result between two accepted ones. A separate [learned actor](examples/room/LEARNED.md)
+runs five trials including one withheld control. The [study](docs/ROOM-RESEARCH.md)
 reports the 42-session pilot and six additional AR03 observations.
 The Linux guest matched the monitored wipe and result controls.
 [Platform evidence](docs/PLATFORM-EVIDENCE.md) distinguishes physical Pi

@@ -203,17 +203,18 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 Two layers, both run in CI. The v0.4.5 release records are **282 host tests passed, 0 failed** and **190 boot-gate `ok` lines** (188 deterministic plus two optional live-network checks), 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
-**v0.5.0 candidate verification.** The host suite has 314 tests (238 logic).
+**v0.5.0 candidate verification.** The host suite has 327 tests (251 logic).
 The boot suite has 191 deterministic checks, with live observations separate. The four-CPU
 run requires one pinned kernel worker per CPU to be timer-preempted, resume,
 yield and exit. A wipe parks peers until a new session resets their idle contexts. The separate SMP gate checks a
 single-CPU baseline and pinned EL0 tasks with local roots and restricted
 capabilities on two and four CPUs.
 CPU 0 owns the session, devices and shell. [Session jobs](docs/SMP-WORK.md)
-can run repeatedly on private roots. A [cooperative relay](docs/SMP-RELAY.md)
+can run repeatedly on private roots. [Signed teams](docs/SMP-WORK.md#signed-teams)
+can exchange words and move user state at a collective checkpoint. A [cooperative relay](docs/SMP-RELAY.md)
 moves one restricted user context between CPUs. See [SMP limits](docs/HARDWARE-SECURITY.md#smp).
 
-The [agent room](examples/room/README.md) adds thirteen host tests within
+The [agent room](examples/room/README.md) adds fourteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling
 comparison, denial of a deployment instruction, disclosure labels and
 verified release or withholding of the final result.
@@ -225,7 +226,9 @@ single-CPU sessions and an incomplete-scan control outside the 191 checks.
 Run `python3 scripts/check-experiments.py` with the [prerequisites](docs/EXPERIMENTS.md)
 for separate sandbox, document, isolation and budget tests. The [room study](docs/ROOM-RESEARCH.md)
 reports the negative result. Python on Linux matched the monitored cleanup
-and release outcomes. No model or remote attestation was involved.
+and release outcomes. A separate [perceptron experiment](examples/room/LEARNED.md)
+runs a learned actor under confinement. Neither experiment uses a language
+model or hardware attestation.
 
 **v0.4.5 release snapshot.** 282 host tests = 35 sim-library + 7 sim gates + 214 logic + 5 Kindling differential + 18 network protocol + 3 X.509 mutation. Boot gate: 190 ok = 188 deterministic + 2 optional, with 0 MISS and 0 BAD (2026-12-25). Repro: 5 files in 2 clean worktrees, Rust 1.101.0. Kernel: 29,601 lines across 66 Rust files; largest: net 2717, TLS 1559, X.509 1299, protocol 997, certificate chain 892, Kindling VM 889, wipe 699, SHA-2 666, session 644, bigint 626, Ed25519 602. SMP: 4 CPUs, 3 secondaries, 2 SGI checks, scheduler 1-core. From v0.4.4 to v0.4.5: 256 to 282 host tests (+26), 158 to 190 gates (+32). Roadmap 29.1–29.19: 6 closed, 3 partial, 10 open of 19.
 
