@@ -104,15 +104,21 @@ fn allocate_frames() -> Option<[usize; 3]> {
 static PEER_FRAMES: [[AtomicUsize; 3]; MAX_ASPACES - PER_CPU] =
     [const { [const { AtomicUsize::new(0) }; 3] }; MAX_ASPACES - PER_CPU];
 
-pub fn reserve_peers() {
+pub fn reserve_peers(mask: u32) -> bool {
     assert_eq!(crate::smp::cpu_id(), 0);
+    let needed = (mask & !1).count_ones() as usize * PER_CPU * 3;
+    if mem::frames_free() < needed + 3 {
+        return false;
+    }
     let (start, end) = mem::frame_pool_range();
     for (index, slot) in PEER_FRAMES.iter().enumerate() {
-        if crate::smp::online_mask() & (1 << (index / PER_CPU + 1)) == 0 {
+        if mask & (1 << (index / PER_CPU + 1)) == 0 {
             continue;
         }
         for addr in slot {
-            assert_eq!(addr.load(Ordering::Acquire), 0);
+            if addr.load(Ordering::Acquire) != 0 {
+                continue;
+            }
             let frame = loop {
                 let f = mem::alloc_frame().expect("peer frames");
                 // Keep the three boot-proof sentinel pages out of live spaces.
@@ -123,6 +129,7 @@ pub fn reserve_peers() {
             addr.store(frame, Ordering::Release);
         }
     }
+    true
 }
 
 /// Allocate a new page-table root, user table pair and three user frames.

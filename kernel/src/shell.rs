@@ -106,6 +106,8 @@ pub fn exec(line: &str) -> bool {
             println!("  uptime               time since boot");
             println!("  mem                  heap and physical frame usage");
             println!("  echo <text>          print text back");
+            println!("  parallel bundle ...  run a signed, CPU-mask-bound EL0 payload");
+            println!("  parallel sum N       sum 1..N across pinned user tasks (1..65535)");
             println!("  session start        start an ephemeral agent session");
             println!("  run <task> [arg]     run an agent task (hello|sum [n]|vault-demo|caps)");
             println!("  compute <expr>       run a Kindling program (needs CAP_COMPUTE)");
@@ -191,6 +193,21 @@ pub fn exec(line: &str) -> bool {
             let rest = line.strip_prefix("echo").unwrap_or("").trim_start();
             println!("{}", rest);
         }
+        "parallel" => match (parts.next(), parts.next(), parts.next()) {
+            (Some("bundle"), _, _) => {
+                crate::bundle::shell_parallel(line[cmd.len()..].trim_start()["bundle".len()..].trim());
+            }
+            (Some("sum"), Some(arg), None) => {
+                let n = arg.parse::<u32>().unwrap_or(0);
+                match crate::smp::users::sum(n) {
+                    Some(total) => println!(
+                        "[parallel] n={} sum={} mask={:#x}", n, total, crate::smp::running_mask()
+                    ),
+                    None => println!("[parallel] denied"),
+                }
+            }
+            _ => println!("[parallel] denied"),
+        },
         "session" => match parts.next() {
             Some("start") => {
                 syscall::sys_session_start();
@@ -324,6 +341,9 @@ pub fn exec(line: &str) -> bool {
         }
         "el0test" => {
             crate::isolation::run_el0_probe();
+        }
+        "residue" if crate::smp::running_mask() != 1 => {
+            println!("[residue] unavailable while peer stacks are live");
         }
         "residue" => {
             let rest = line.strip_prefix("residue").unwrap_or("").trim();

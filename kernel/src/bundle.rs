@@ -19,6 +19,7 @@ use crate::{ed25519, println, sched, session, sha2, syscall, zeroize};
 pub const MAX_CODE: usize = 1024;
 pub const MAX_DATA: usize = 512;
 const MAGIC: &[u8; 8] = b"AURBNDL2";
+const PARALLEL_MAGIC: &[u8; 8] = b"AURPAR01";
 const SIG_LEN: usize = 64;
 const RECORD_HEADER: usize = 36;
 const USED_MAX: usize = 8;
@@ -121,6 +122,14 @@ pub fn on_wipe() {
 /// Shell entry: verify, load into a fresh EL0 space, run, and let exit/wipe
 /// destroy the pages. `bundle` is only enabled with a compiled trust key.
 pub fn shell_run(args: &str) {
+    submit(args, None)
+}
+
+pub fn shell_parallel(args: &str) {
+    submit(args, Some(crate::smp::running_mask()))
+}
+
+fn submit(args: &str, parallel: Option<u32>) {
     let Some(pubkey) = bundle_key() else {
         println!("[bundle] denied: this build has no bundle trust key");
         return;
@@ -182,8 +191,8 @@ pub fn shell_run(args: &str) {
         return;
     }
     let mut sig = [0u8; SIG_LEN];
-    let mut code = [0u8; MAX_CODE];
-    let mut data = [0u8; MAX_DATA];
+    let mut code = zeroize::Zeroizing::new([0u8; MAX_CODE]);
+    let mut data = zeroize::Zeroizing::new([0u8; MAX_DATA]);
     let sig_len = match decode_hex(sig_s, &mut sig) {
         Some(n) if n == SIG_LEN => n,
         _ => {
@@ -191,7 +200,7 @@ pub fn shell_run(args: &str) {
             return;
         }
     };
-    let code_len = match decode_hex(code_s, &mut code) {
+    let code_len = match decode_hex(code_s, &mut code[..]) {
         Some(n) if n >= 4 && n.is_multiple_of(4) && n <= MAX_CODE => n,
         _ => {
             println!(
@@ -204,7 +213,7 @@ pub fn shell_run(args: &str) {
     let data_len = if data_s == "-" {
         0
     } else {
-        match decode_hex(data_s, &mut data) {
+        match decode_hex(data_s, &mut data[..]) {
             Some(n) if n <= MAX_DATA => n,
             _ => {
                 println!(
@@ -216,11 +225,16 @@ pub fn shell_run(args: &str) {
         }
     };
 
-    let mut signed = [0u8; RECORD_HEADER + MAX_CODE + MAX_DATA];
-    signed[..8].copy_from_slice(MAGIC);
+    let mut signed = zeroize::Zeroizing::new([0u8; RECORD_HEADER + MAX_CODE + MAX_DATA]);
+    let magic = if parallel.is_some() {
+        PARALLEL_MAGIC
+    } else {
+        MAGIC
+    };
+    signed[..8].copy_from_slice(magic);
     signed[8..12].copy_from_slice(&(code_len as u32).to_le_bytes());
     signed[12..16].copy_from_slice(&(data_len as u32).to_le_bytes());
-    signed[16..20].copy_from_slice(&0u32.to_le_bytes()); // entry offset 0
+    signed[16..20].copy_from_slice(&parallel.unwrap_or(0).to_le_bytes());
     // The fixture puts the freshness window directly after the header.
     signed[20..28].copy_from_slice(&not_before.to_le_bytes());
     signed[28..36].copy_from_slice(&not_after.to_le_bytes());
@@ -261,6 +275,19 @@ pub fn shell_run(args: &str) {
         return;
     }
 
+    if let Some(mask) = parallel {
+        let Some(report) = crate::smp::users::bundle(mask, &code[..code_len], &data[..data_len])
+        else {
+            unreserve(&digest);
+            println!("[parallel] denied");
+            return;
+        };
+        println!(
+            "[parallel] bundle ok={:#x} failed={:#x} fault={:#x} timeout={:#x}",
+            report.ok, report.failed, report.fault, report.timeout
+        );
+        return;
+    }
     let aid = match aspace::create() {
         Some(id) => id,
         None => {

@@ -18,6 +18,10 @@ mod room;
 #[path = "../../kernel/src/smp/admission.rs"]
 mod admission;
 
+#[cfg(test)]
+#[path = "../../kernel/src/smp/work.rs"]
+mod smp_work;
+
 #[path = "../../kernel/src/bigint.rs"]
 pub mod bigint;
 
