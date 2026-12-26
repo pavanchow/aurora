@@ -25,7 +25,7 @@ harnesses bound their own allocations and loops:
 | --- | --- | --- |
 | `x509_cert` | `aurora_logic::x509` | `parse_certificate`; then `subject_cn`, SAN DNS and IP matching, `rsa_n_e`, `inspect_extensions`, nameConstraints value/matching, `is_ca`, the EC and Ed25519 key accessors, and the validity timestamps. Leading input bytes also drive `DateTime::from_unix`. |
 | `tls_handshake` | `aurora_logic::tls` | `parse_server_hello` (with an empty or input-derived session id), `certificate_leaf`, `parse_certificate_verify`, `parse_finished`, `HandshakeIter`, `ServerHandshakeOrder`, and `HandshakeBudget`. |
-| `tls_record` | `aurora_logic::tls` | `open_record` over arbitrary bytes for both cipher suites. It also seals a record from input plaintext and opens it again to reach the post-AEAD padding and inner content-type checks. |
+| `tls_record` | `aurora_logic::tls` | `open_record` over arbitrary bytes for the two named cipher suites. It also seals a record from input plaintext and opens it again to reach the post-AEAD padding and inner content-type checks. |
 | `proto` | `aurora_logic::proto` | `parse_udp`, `parse_tcp`, `parse_dns_response` (expected id from the leading bytes), `parse_http_response` and the header helpers, `parse_http_url`, `resolve_http_location`, `decode_chunked_in_place`, and `RecvBudget`. |
 | `kindling` | `aurora_logic::kindling` | `run_source_limited` on lossy UTF-8 of the input: lexer, parser, compiler and VM, with 50,000 steps and the kernel's memory limits. |
 | `ocsp` | `aurora_logic::ocsp` | `ocsp_response_from_status_request`, then `verify_response` against the fixed OCSP issuer/leaf fixtures and `verify_stapled_certificate_message` on arbitrary Certificate messages. |

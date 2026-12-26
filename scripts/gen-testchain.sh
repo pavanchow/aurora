@@ -14,8 +14,8 @@
 #
 # The server sends leaf+intermediate (never the root); Aurora anchors the top
 # presented cert to the embedded root by verifying its signature with the root
-# key. No wall-clock is available in Aurora, so -days is set far out and expiry
-# is not enforced on the target (documented in DESIGN.md).
+# key. The long-lived fixtures support the QEMU RTC date checks. Real Pi
+# builds have no trusted wall clock and fail closed on authenticated HTTPS.
 
 set -eu
 

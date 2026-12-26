@@ -68,8 +68,9 @@ rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 ## Boot test (the real proof)
 
 The kernel is built with `test-anchors`, booted headless in QEMU, and driven
-through every gate. A gate is an `ok` line only when the asserted serial marker
-actually appeared.
+through the historical checks. This transcript printed the counts below.
+Two optional live lines were later found to accept unrelated local responses,
+as explained in the candidate section.
 
 ```
 190 `ok` gate lines, 0 MISS, 0 BAD

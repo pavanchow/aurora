@@ -33,7 +33,7 @@
     "examples/room/workloads/grant.json": "330b79cc5a2b6a712c7d5da0e13895d5e87d40b040210fcba77284d755eae84f",
     "examples/room/workloads/label.json": "b5e65825bd09b065346ae695e41d856e53e03a3156f30c60552a1c00f0967fa5",
     "examples/room/workloads/token.json": "9bdf2f4318afd95ca8433c5311d9663ff44ee0939281c3a6c1749a5f1cd1ba15",
-    "scripts/gen-testchain.sh": "98aed9df00cd710489615172dabc2c4a31ae32e9fca9bd0c73638a75d2c2a1e7",
+    "scripts/gen-testchain.sh": "bd0ac1133ccb001a699de0df83da62c952ac2c5ad7f2247ab85444c2026f05b9",
     "scripts/tls-testchain/root.key": "a66ec900809d2addbcaad4294073b7bcb23df300089d765ff44fae22f8c6205c",
     "scripts/tls-testchain/uroot.key": "0c47322fe73ba50db0b96332f9346cf0989e72d5c8a2504be9dcb6e62f9783ac",
     "examples/room/observations/provenance.json": "7d8907baadd4910e705a5392481c0f833f293d1930ad487abf621815efc0dad5",

@@ -466,11 +466,11 @@ The pieces, all from scratch with zero external crates.
   1.3 handshake trace, end to end, secret by secret.
 - The client offers TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256.
   The record AEAD is the in-tree RFC 8439 ChaCha20-Poly1305 or the in-tree
-  AES-128-GCM (FIPS-197/NIST SP 800-38D) implementation. The record
+  AES-128-GCM (FIPS-197/NIST SP 800-38D) or AES-128-CCM implementation. The record
   layer builds TLS 1.3 records with the section 5 nonce construction (the static
   IV XOR the record sequence number) and the record header as the AEAD associated
   data, with separate sequence counters per direction and per key epoch.
-- The handshake state machine sends a ClientHello offering both suites, x25519
+- The handshake state machine sends a ClientHello offering the four suites, x25519
   supported_groups and key_share, a signature_algorithms list, and the SNI
   server_name, parses the ServerHello, derives the handshake keys, then decrypts
   EncryptedExtensions, Certificate, CertificateVerify, and the server Finished,
@@ -606,7 +606,7 @@ every one of them. The boot test proves it: it fetches a sentinel-carrying paylo
 over TLS, confirms the decrypted sentinel is present in the network region, wipes,
 and asserts the sentinel is gone.
 
-Honest limits: TLS 1.3 only with no TLS 1.2 fallback, two cipher suites and
+Honest limits: TLS 1.3 only with no TLS 1.2 fallback, four cipher suites and
 one key-exchange group (x25519; P-384 ECDHE was withdrawn after review), one connection at a time, no session resumption or 0-RTT
 (tickets received after the handshake are ignored), and the certificate-validation
 scope described above.
