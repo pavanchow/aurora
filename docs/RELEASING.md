@@ -13,16 +13,25 @@ attests and uploads first and publishes last.
    `./scripts/check-reproducible-release.sh`, and `./scripts/boot-test.sh`.
    Replace `docs/boot-test.log` with the fresh run. The reproducibility check
    builds the clean commit twice and compares all five release files.
+   [Cross-host CI](../.github/workflows/cross-host.yml) repeats the check on
+   Ubuntu x86-64 and ARM64 with the same pinned Rust version. Both runners
+   recompute all four payload hashes and require an exact, ordered
+   `SHA256SUMS`. The ARM64 job compares its SHA-256 of that file with the
+   x86-64 job's value. A green local check alone covers one host.
 3. Commit and push to `dev`. Open a PR to `main`, wait for CI, then
    merge it. Wait for the main CI run and Pages deploy to pass.
 4. Optional: run `./scripts/package-release.sh` locally as a build smoke check.
    Never upload those bytes; they were not built by the attested workflow.
-   Create a **draft** release — not published — from the target commit. Do not
-   publish it yet:
+   Use the reviewed commit from `main`. Create the new tag only once, then
+   create a **draft** release against the existing remote tag. Stop if the
+   intended tag already names a different commit.
 
    ```sh
    version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)
-   gh release create "v$version" --draft --target "$(git rev-parse HEAD)" \
+   TAG="v$version"
+   git tag -a "$TAG" -m "Aurora $TAG"
+   git push origin "refs/tags/$TAG"
+   gh release create "$TAG" --draft --verify-tag \
      --title "Aurora v$version — Short name" --notes-file CHANGELOG.md
    ```
 
@@ -30,27 +39,32 @@ attests and uploads first and publishes last.
    an existing draft, rebuilds the default kernel, attests the five files with
    GitHub OIDC, uploads them to the draft, verifies the exact asset set, and only
    then publishes the release. Do not upload locally built files. If it fails,
-   fix the workflow and rerun the same dispatch; the draft stays writable:
+   inspect the draft before retrying. A workflow change requires a new
+   reviewed commit and a new tag.
 
    ```sh
-   gh workflow run release.yml --ref "v$version" -f tag="v$version"
+   gh workflow run release.yml --ref "$TAG" -f tag="$TAG"
    ```
 
-   The workflow no longer listens for `release: published`: with immutable
-   releases enabled, an already published release rejects asset uploads. It
-   re-checks `isDraft` immediately before the `--clobber` upload and again while
-   verifying the asset set, so a draft published during the build window cannot
-   receive unverified bytes. CI also runs
-   `python3 scripts/test-release-workflow.py` to enforce this ordering.
+   Dispatch requires `refs/tags/$TAG`, a numeric `vMAJOR.MINOR.PATCH` tag,
+   and a checkout matching the event commit and kernel version. The workflow
+   rechecks the remote tag commit before upload and publication, checks
+   `isDraft` before upload and verification, then downloads the five draft
+   assets and compares their digests with the locally built set. A changed
+   payload accompanied by a matching replacement manifest also fails. These
+   checks span separate API calls. Keep other writers off the draft and tag
+   until publication. CI runs `python3 scripts/test-release-workflow.py` to
+   exercise the dispatch guard, draft verification and ordering.
 6. Verify the downloaded assets with the recipe in `SUPPLY-CHAIN.md`, including
-   `--source-ref "refs/tags/$version"`, before announcing the release. Wait for
+   `--source-ref "refs/tags/$TAG"`, before announcing the release. Wait for
    the workflow and tag CI. A draft with no assets is preferable to unattested
    bytes.
 
-The `Release artifacts` workflow checks out the tag, checks that the tag equals
-the version in `kernel/Cargo.toml`, requires a draft release, builds, attests,
-uploads and verifies the five files, then publishes. Wait for it and the tag CI
-before announcing. The Pages deploy is triggered by the main push.
+For physical validation, record the SHA-256 of the exact raw image before
+loading it on the board and verify it against the selftest image digest in the
+downloaded `SHA256SUMS`. Keep that digest and the sanitized transcript together.
+A run of a different build or a QEMU boot cannot establish physical acceptance
+of the release image.
 
 Older releases stay available. Do not move a published tag; add a changelog
 entry and a new version instead.

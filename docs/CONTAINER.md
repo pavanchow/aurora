@@ -47,8 +47,21 @@ The output contains `-> 42` and `[shutdown] powering off (exit code 0)`, and
 QEMU exits with status 0 after the guest powers off. For push and tag builds,
 the container workflow's smoke job first pulls the **exact digest** exported by
 the build job, without a registry login, and pipes these 3 commands through
-`docker run -i` on linux/amd64. This proves both the digest and anonymous pull.
-Pull-request builds smoke their local candidate image because nothing is pushed.
+`docker run -i` on native linux/amd64 and linux/arm64 runners. Each job checks
+the selected image platform, computation and shutdown. Pull-request jobs use
+a local candidate per architecture because nothing is pushed.
+
+On 2026-12-26 a native ARM64 Docker VM ran the published image twice by index
+digest. Both runs exited 0 and printed `-> 42` and
+`[shutdown] powering off (exit code 0)`. The image label identified source
+`d5187e0d75a7fe5471a7ba9be7d75c1225c5c995`. The index listed ARM64 manifest
+`sha256:ace3312f9389b6e0a8949739d9c758e685a197b250d1cd35aa3f4eb75441c974`.
+This local check predates the new workflow and covers that published image only.
+
+    image=ghcr.io/pavanchow/aurora@sha256:e377f8859447e81a8ef9778d2723a7a22af036bafc9f66c405e55203f47f339a
+    docker pull --platform linux/arm64 "$image"
+    printf '%s\n' 'session start' 'compute 40 + 2' 'exit' \
+      | docker run --platform linux/arm64 --rm -i "$image"
 
 ## What the image contains
 

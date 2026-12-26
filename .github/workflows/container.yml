@@ -19,14 +19,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # docs/CONTAINER.md tells users to pull ghcr.io/pavan0x01/aurora:latest. The
-  # repository is owned by "pavanchow", and GITHUB_TOKEN can only write packages
-  # in its own owner namespace. Derive the name from github.repository_owner so
-  # the push works today and becomes the documented name if the repository is
-  # ever transferred to an owner named pavan0x01. To publish another namespace
-  # before then, set the AURORA_IMAGE repository variable and the
-  # GHCR_USERNAME/GHCR_TOKEN secrets for an account with write access to that
-  # package, or dispatch with the image input.
   IMAGE_NAME: ${{ github.event.inputs.image || vars.AURORA_IMAGE || format('ghcr.io/{0}/aurora', github.repository_owner) }}
   PLATFORMS: linux/amd64,linux/arm64
 
@@ -89,9 +81,18 @@ jobs:
           push-to-registry: true
 
   smoke:
-    name: Smoke test the published linux/amd64 digest
+    name: Boot linux/${{ matrix.arch }}
     needs: build
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      PLATFORM: linux/${{ matrix.arch }}
     permissions:
       contents: read
     steps:
@@ -109,7 +110,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64
+          platforms: ${{ env.PLATFORM }}
           load: true
           tags: aurora:smoke
           cache-from: type=gha
@@ -125,13 +126,14 @@ jobs:
           image="${IMAGE_NAME}@${digest}"
           echo "AURORA_SMOKE_IMAGE=$image" >> "$GITHUB_ENV"
           # No registry login: this proves the exact public digest pulls anonymously.
-          docker pull "$image"
+          docker pull --platform "$PLATFORM" "$image"
           docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -Fx "$image"
       - name: Boot the kernel and run shell commands without a TTY
         run: |
           set -euo pipefail
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$AURORA_SMOKE_IMAGE")" = "$PLATFORM"
           printf '%s\n' 'session start' 'compute 40 + 2' 'exit' \
-            | docker run --rm -i "$AURORA_SMOKE_IMAGE" \
+            | docker run --platform "$PLATFORM" --rm -i "$AURORA_SMOKE_IMAGE" \
             | tee /tmp/aurora-smoke.log
           grep -q -- '-> 42' /tmp/aurora-smoke.log
           grep -q '\[shutdown\] powering off' /tmp/aurora-smoke.log

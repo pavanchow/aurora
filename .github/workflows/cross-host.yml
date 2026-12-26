@@ -1,0 +1,41 @@
+name: Cross-host release reproducibility
+
+on:
+  pull_request:
+  push:
+    branches: [dev-2, dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.101.0"
+
+jobs:
+  x86:
+    runs-on: ubuntu-24.04
+    outputs:
+      fingerprint: ${{ steps.build.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: build
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          ./scripts/check-reproducible-release.sh | tee "$RUNNER_TEMP/repro.log"
+          grep '^fingerprint=' "$RUNNER_TEMP/repro.log" >> "$GITHUB_OUTPUT"
+  arm:
+    needs: x86
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare with the x86 build
+        env:
+          EXPECTED: ${{ needs.x86.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          ./scripts/check-reproducible-release.sh | tee "$RUNNER_TEMP/repro.log"
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          grep -Fx "fingerprint=$EXPECTED" "$RUNNER_TEMP/repro.log"

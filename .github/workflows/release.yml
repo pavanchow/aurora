@@ -12,11 +12,11 @@ permissions:
   contents: read
 
 env:
-  # Exact compiler that built v0.4.3, pinned so later releases do not drift.
+  TAG: ${{ inputs.tag }}
   RUST_TOOLCHAIN: "1.101.0"
 
 concurrency:
-  group: release-artifacts-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-artifacts-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -28,9 +28,20 @@ jobs:
       id-token: write # GitHub OIDC signing identity
       attestations: write # store build provenance
     steps:
+      - name: Require the matching dispatch tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
+          test "$GITHUB_REF" = "refs/tags/$TAG"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ github.ref }}
+      - name: Require checkout of the dispatched commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify "$GITHUB_SHA^{commit}")"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
       - name: Install the pinned Rust and the bare-metal target
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
@@ -40,8 +51,6 @@ jobs:
           cargo --version
       - name: Verify tag matches kernel version
         id: version
-        env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' kernel/Cargo.toml | head -1)
           test "v$version" = "$TAG" || { echo "::error::tag $TAG does not match kernel version $version"; exit 1; }
@@ -49,7 +58,6 @@ jobs:
       - name: Require an existing draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
@@ -59,13 +67,6 @@ jobs:
           }
       - name: Build the default release artifact
         run: ./scripts/package-release.sh
-      - name: Recover the SBOM generator for a tag that predates it
-        run: |
-          if [ ! -f scripts/generate-sbom.py ]; then
-            mkdir -p scripts
-            git fetch --depth=1 origin "$GITHUB_SHA"
-            git show "$GITHUB_SHA:scripts/generate-sbom.py" > scripts/generate-sbom.py
-          fi
       - name: Generate the CycloneDX SBOM
         run: |
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
@@ -88,7 +89,6 @@ jobs:
       - name: Attach artifacts to the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
@@ -99,6 +99,8 @@ jobs:
             echo "::error::release $TAG is no longer a draft; refusing to upload or overwrite assets"
             exit 1
           }
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
           gh release upload "$TAG" \
             dist/SHA256SUMS \
             "dist/aurora-kernel-v${VERSION}-aarch64.elf" \
@@ -109,7 +111,6 @@ jobs:
       - name: Verify the draft has exactly the five release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
@@ -129,8 +130,12 @@ jobs:
             echo "::error::draft asset set is not the expected five files"
             exit 1
           }
+          downloaded=$(mktemp -d)
+          gh release download "$TAG" --dir "$downloaded"
+          python3 scripts/verify-release-assets.py "$TAG" dist "$downloaded"
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
       - name: Publish the immutable release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release edit "$TAG" --draft=false
