@@ -12,6 +12,12 @@ BODIES = {
 }
 
 
+def expected_request(token):
+    return (b"GET /health HTTP/1.1\r\nHost: 10.0.2.2\r\n"
+            b"User-Agent: aurora-tls/1.0\r\nConnection: close\r\n"
+            b"Authorization: Bearer " + token + b"\r\n\r\n")
+
+
 class Peer:
     def __init__(self, directory, token, case):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -52,11 +58,7 @@ class Peer:
                             if not block:
                                 break
                             data += block
-                        lines = data.split(b"\r\n")
-                        auth = [v for v in lines if v.lower().startswith(b"authorization:")]
-                        if (lines[0] != b"GET /health HTTP/1.1" or
-                                auth != [b"Authorization: Bearer " + self.token] or
-                                not data.endswith(b"\r\n\r\n")):
+                        if data != expected_request(self.token) or tls.pending():
                             self.failed = True
                             continue
                         self.accepted += 1

@@ -30,8 +30,7 @@ pub fn query(port: u16) -> Option<Decision> {
     else {
         return Some(Decision::Denied);
     };
-    session::revoke_secret_use(KEY);
-    if n != 32 || limit != LIMIT || !init() {
+    if !session::revoke_secret_use(KEY) || n != 32 || limit != LIMIT || !init() {
         return None;
     }
     let mut header = Zeroizing::new([0u8; 54]);

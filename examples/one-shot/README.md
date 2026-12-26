@@ -31,12 +31,13 @@ There is no reopen or shell path. The guest stores the token in the vault,
 pins the destination to the QEMU gateway and supplied port, and grants only
 the fixed secret use for GET /health. The broker consumes the policy and
 port before calling the network code and revokes secret use before I/O.
-There is no application retry. Only authenticated HTTP 200 with the exact
+There is no application retry. TCP may retransmit a SYN. Only authenticated HTTP 200 with the exact
 line `deployment:ready` or `deployment:down` including LF yields HEALTHY or
 UNHEALTHY. Other responses and transport failures yield UNAVAILABLE.
 Refusal and reuse yield DENIED. For the repeat case the supervisor first
 consumes the grant, checks HEALTHY privately, then forwards the sole
-planner request. The peer checks the request and counts connections.
+planner request. The peer compares the full received request with the fixed wire format,
+rejects pending plaintext and counts connections.
 
 ## Release contract
 
@@ -68,6 +69,25 @@ observation cannot establish erasure. No claim covers host crashes or
 physical hardware. A native Python process lacks this same QMP RAM
 observation boundary, so no comparative result is claimed.
 
+## Review follow-up
+
+The initial broker ignored the return value from revoking the secret grant.
+It now requires success before network initialization. The first peer check
+could accept an extra request in the same read. A loopback TLS regression
+now sends two requests together and requires zero accepted operations.
+
+An independent rebuild reproduced the six outcomes and the short-scan
+control. Additional temporary fixture checks delayed the response by 12
+seconds, injected a reported T2 token match and interrupted T1. The delay
+returned UNAVAILABLE then DENIED on reuse. Both observer failures gave
+the caller EOF. The injected count tests the release decision only.
+
+```text
+stalled peer b'UNAVAILABLE' b'DENIED'
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:1 T3=exit:0 peer=1 WITHHELD memory evidence
+healthy T0=absent exit=0 wipe=unverified WITHHELD T1 interrupted
+```
+
 ## Reproduce from the repository root
 
 Use macOS with Python 3.11+, QEMU, llvm-nm, OpenSSL and the normal kernel
@@ -83,9 +103,9 @@ python3 examples/one-shot/run.py target/session/guest
 Observed lines (reply counts are marker occurrences, not request counts).
 
 ```text
-...
+....
 ----------------------------------------------------------------------
-Ran 3 tests in 0.000s
+Ran 4 tests in 0.430s
 
 OK
 healthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=HEALTHY
@@ -115,16 +135,16 @@ python3 scripts/check-links.py
 
 ```text
 test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
-test result: ok. 219 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 219 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
-    Finished `release` profile [optimized] target(s) in 1.30s
-    Finished `release` profile [optimized] target(s) in 1.21s
-    Finished `release` profile [optimized] target(s) in 1.16s
-    Finished `release` profile [optimized] target(s) in 1.00s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+    Finished `release` profile [optimized] target(s) in 0.11s
+    Finished `release` profile [optimized] target(s) in 0.00s
+    Finished `release` profile [optimized] target(s) in 0.00s
+    Finished `release` profile [optimized] target(s) in 0.95s
   ok   SMP: 4 CPUs online, IPI and TLB shootdown acknowledged
   ok   SMP: one pinned task per CPU preempted, resumed and reclaimed
   ok   SMP: secondaries parked, boot continues and exits cleanly

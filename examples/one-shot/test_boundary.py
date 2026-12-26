@@ -1,8 +1,14 @@
 import os
+from pathlib import Path
+import socket
+import ssl
+import subprocess
+import tempfile
 from types import SimpleNamespace
 import unittest
 
-from run import Uart, request
+from peer import Peer, expected_request
+from run import ROOT, Uart, request
 
 
 class Boundary(unittest.TestCase):
@@ -18,6 +24,27 @@ class Boundary(unittest.TestCase):
                 else:
                     with self.assertRaises(RuntimeError):
                         request(proc)
+
+    def test_peer_rejects_extra_request_in_same_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            subprocess.run(["bash", ROOT / "scripts/gen-testchain.sh", directory], check=True,
+                           stdout=subprocess.DEVNULL)
+            (directory / "chain.crt").write_bytes((directory / "leaf.crt").read_bytes()
+                                                  + (directory / "int.crt").read_bytes())
+            token = b"0" * 32
+            peer = Peer(directory, token, "healthy")
+            try:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                context.load_verify_locations(cafile=str(directory / "root.crt"))
+                with socket.create_connection(peer.listener.getsockname(), timeout=5) as conn:
+                    with context.wrap_socket(conn, server_hostname="aurora.local") as tls:
+                        tls.sendall(expected_request(token) + b"GET /health HTTP/1.1\r\n\r\n")
+                        self.assertEqual(tls.recv(1), b"")
+            finally:
+                peer.close()
+            self.assertTrue(peer.failed)
+            self.assertEqual((peer.connections, peer.accepted), (1, 0))
 
     def test_split_uart_leak(self):
         uart = Uart(None, (b"synthetic-marker",))
