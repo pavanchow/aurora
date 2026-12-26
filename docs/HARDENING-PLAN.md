@@ -323,13 +323,13 @@ platform controls named above. The honest boundary is the measured one.
       (8,442,081,280 bytes) scanned by a lab module after a fresh cache-pressure
       selftest reset to Linux; 0 sentinel matches, positive control 3.
 
-- [x] Add 10 host tests for the RNG200 failure state machine: master/NIST fail
+- [x] Add 12 host tests for the RNG200 failure state machine: master/NIST fail
       bits, fail bits with a non-empty FIFO, FIFO starvation, partial-fill
       zeroing, duplicate output word and duplicate across calls. Fail bits are
-      checked before each word and after the final word; the last word is
-      scrubbed by both wipe paths. Any failure latches the source unavailable
-      and zeroes the destination. The physical Pi run still selected RNG200;
-      no physical fault injection was performed.
+      checked before each word and after the extra health-only sample.
+      Both wipe paths clear history. Failure latches the source unavailable
+      and clears history and the destination. The Pi run predates the
+      extra sample. No physical fault injection was performed.
 
 - [x] Independent three-pass read-only cryptographic review (symmetric,
       asymmetric, TLS integration) recorded in docs/CRYPTO-REVIEW-v0.4.4.md:

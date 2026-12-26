@@ -91,12 +91,12 @@ impl<R: RngRegs> Rng200<R> {
 
     fn fail(&mut self, out: &mut [u8; 32]) -> bool {
         self.state = 2;
-        out.fill(0);
+        self.forget_last_word();
+        crate::zeroize::bytes(out);
         false
     }
 
-    /// Forget the previous-word health state without re-enabling a poisoned
-    /// source. Called from both wipe paths because the retained word is key bits.
+    /// Discard health history without re-enabling a poisoned source.
     pub fn forget_last_word(&mut self) {
         unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(self.last_word), 0) };
         self.have_last = false;
@@ -108,10 +108,7 @@ impl<R: RngRegs> Rng200<R> {
     /// unavailable for the rest of this boot.
     pub fn fill(&mut self, out: &mut [u8; 32]) -> bool {
         match self.state {
-            2 => {
-                out.fill(0);
-                return false;
-            }
+            2 => return self.fail(out),
             0 => {
                 if !self.init_once() {
                     return self.fail(out);
@@ -120,8 +117,8 @@ impl<R: RngRegs> Rng200<R> {
             }
             _ => {}
         }
-        let mut i = 0usize;
-        while i < out.len() {
+        let mut previous = self.have_last.then_some(self.last_word);
+        for i in (0..=out.len()).step_by(4) {
             // A fail bit must not be hidden just because the FIFO already has
             // queued words. Check before every accepted word, not only on empty.
             if self.fail_bits() {
@@ -142,13 +139,17 @@ impl<R: RngRegs> Rng200<R> {
             let word = self.regs.read(RNG_FIFO_DATA);
             // Continuous health test: a 32-bit word equal to its predecessor is
             // not acceptable output. The comparison persists across calls.
-            if self.have_last && word == self.last_word {
+            if previous == Some(word) {
                 return self.fail(out);
             }
-            self.last_word = word;
-            self.have_last = true;
-            out[i..i + 4].copy_from_slice(&word.to_le_bytes());
-            i += 4;
+            previous = Some(word);
+            if i == out.len() {
+                // Only the extra non-output sample may survive in the driver.
+                self.last_word = word;
+                self.have_last = true;
+            } else {
+                out[i..i + 4].copy_from_slice(&word.to_le_bytes());
+            }
         }
         if self.fail_bits() {
             return self.fail(out);
@@ -172,8 +173,7 @@ pub fn fill(out: &mut [u8; 32]) -> bool {
     }
 }
 
-/// Clear retained health history at the end of a session wipe. The last word is
-/// part of the session key, while the fail-latched state must survive.
+/// Both wipes clear the non-output sample and preserve the failure latch.
 #[cfg(not(test))]
 pub fn on_wipe() {
     unsafe {
@@ -189,7 +189,7 @@ mod tests {
     use super::*;
 
     struct Fake {
-        words: [u32; 8],
+        words: [u32; 9],
         available: usize,
         next: usize,
         status: u32,
@@ -198,10 +198,10 @@ mod tests {
     }
 
     impl Fake {
-        fn with_words(words: [u32; 8]) -> Self {
+        fn with_words(words: [u32; 9]) -> Self {
             Self {
                 words,
-                available: 8,
+                available: 9,
                 next: 0,
                 status: 0,
                 ctrl: 0,
@@ -241,7 +241,7 @@ mod tests {
         }
     }
 
-    fn good_words() -> [u32; 8] {
+    fn good_words() -> [u32; 9] {
         [
             0x1020_3040,
             0x5060_7080,
@@ -251,12 +251,13 @@ mod tests {
             0x9abc_def0,
             0x0f1e_2d3c,
             0x4b5a_6978,
+            0x0102_0304,
         ]
     }
 
     fn good_bytes() -> [u8; 32] {
         let mut out = [0u8; 32];
-        for (i, w) in good_words().iter().enumerate() {
+        for (i, w) in good_words()[..8].iter().enumerate() {
             out[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
         }
         out
@@ -337,7 +338,7 @@ mod tests {
         let mut out = [0u8; 32];
         assert!(d.fill(&mut out));
         d.regs.next = 0;
-        d.regs.available = 8;
+        d.regs.available = 9;
         d.regs.status = RNG_NIST_FAIL_IRQ;
         let mut dirty = [0x88; 32];
         assert!(!d.fill(&mut dirty));
@@ -371,18 +372,49 @@ mod tests {
     }
 
     #[test]
+    fn rng200_retains_only_a_checked_non_output_sample() {
+        let mut driver = Rng200::new(Fake::with_words(good_words()));
+        let mut out = [0; 32];
+        assert!(driver.fill(&mut out));
+        assert_eq!(driver.regs.next, 9);
+        assert_eq!(driver.last_word, good_words()[8]);
+        assert_eq!(out, good_bytes());
+        driver.regs.next = 0;
+        driver.regs.fail_after_word = Some(4);
+        assert!(!driver.fill(&mut out));
+        assert_eq!((driver.have_last, driver.last_word, out), (false, 0, [0; 32]));
+    }
+
+    #[test]
+    fn rng200_missing_repeated_or_unhealthy_discard_rejects_entire_draw() {
+        for mode in 0..3 {
+            let mut regs = Fake::with_words(good_words());
+            match mode {
+                0 => regs.available = 8,
+                1 => regs.words[8] = regs.words[7],
+                _ => regs.fail_after_word = Some(9),
+            }
+            let mut driver = Rng200::new(regs);
+            let mut out = [0x88; 32];
+            assert!(!driver.fill(&mut out));
+            assert_eq!((driver.have_last, driver.last_word, out), (false, 0, [0; 32]));
+            assert_eq!(driver.state, 2);
+        }
+    }
+
+    #[test]
     fn rng200_duplicate_check_spans_calls() {
         let mut first = Rng200::new(Fake::with_words(good_words()));
         let mut out = [0u8; 32];
         assert!(first.fill(&mut out));
         assert_eq!(out, good_bytes());
         let mut words = good_words();
-        words[0] = good_words()[7];
+        words[0] = good_words()[8];
         // Deliberately bypass `new` so the previous word state survives. This is
         // the same object state the kernel's static driver keeps across calls.
         first.regs.words = words;
         first.regs.next = 0;
-        first.regs.available = 8;
+        first.regs.available = 9;
         assert!(!first.fill(&mut out));
         assert_eq!(out, [0; 32]);
         assert_eq!(first.state, 2);
