@@ -108,13 +108,19 @@ class Evidence(unittest.TestCase):
             elf.write_bytes(b"abc")
             meta = capture(elf, elf, elf)
             self.assertEqual(meta["compiler_scope"], "collector only")
-            record = dict(feature="health-experiment", compiler="compiler", sha256=meta["aurora_elf_sha256"])
+            self.assertEqual(meta["source_scope"], "collector only")
+            with patch.dict("os.environ", AURORA_REQUIRE_BUILD_RECEIPT="1"), self.assertRaises(ValueError):
+                capture(elf, elf, elf)
+            record = dict(feature="health-experiment", compiler="compiler", sha256=meta["aurora_elf_sha256"],
+                          source_commit="compiler", tracked_changes=False)
             for key in record:
                 elf.with_suffix(".build.json").write_text(json.dumps(dict(record, **{key: "wrong"})))
                 with self.assertRaises(ValueError):
                     capture(elf, elf, elf)
             elf.with_suffix(".build.json").write_text(json.dumps(record))
             self.assertEqual(capture(elf, elf, elf)["compiler_scope"], "trusted build receipt")
+            with patch("provenance.subprocess.check_output", return_value=b"M"), self.assertRaises(ValueError):
+                capture(elf, elf, elf)
 
     def test_false_release(self):
         for guest in ("linux", "aurora"):

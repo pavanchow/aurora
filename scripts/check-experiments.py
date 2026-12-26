@@ -69,17 +69,27 @@ def packages():
     return True
 
 
-def build(feature):
+def build(feature, paired):
+    if paired:
+        sys.path.insert(0, str(COMPARE))
+        import provenance
+        source = {"source_commit": provenance.command("git", "rev-parse", "HEAD"), "tracked_changes": False}
+        provenance.verify_source(source)
+    receipt = (OUT / feature).with_suffix(".build.json")
+    receipt.unlink(missing_ok=True)
     rustc = subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()
     compiler = subprocess.check_output([rustc, "--version"], text=True).strip()
     if compiler.split()[1] != SPEC["rust"]:
         raise SystemExit("unexpected build compiler")
+    env = dict(os.environ, CARGO_TARGET_DIR=str(OUT), RUSTC=rustc,
+               RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER="")
     subprocess.run(["cargo", "build", "--release", "--locked", "--features", feature],
-                   cwd=ROOT / "kernel", env=dict(os.environ, CARGO_TARGET_DIR=str(OUT),
-                                                       RUSTC=rustc, RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER=""), check=True)
+                   cwd=ROOT / "kernel", env=env, check=True)
     elf = shutil.copyfile(OUT / SPEC["target"] / "release/aurora-kernel", OUT / feature)
-    receipt = {"compiler": compiler, "feature": feature, "sha256": hashlib.sha256(elf.read_bytes()).hexdigest()}
-    elf.with_suffix(".build.json").write_text(json.dumps(receipt) + "\n")
+    if paired:
+        provenance.verify_source(source)
+        record = dict(source, compiler=compiler, feature=feature, sha256=provenance.sha256(elf))
+        receipt.write_text(json.dumps(record) + "\n")
     return elf
 
 
@@ -138,8 +148,8 @@ def main():
     check("recorded room pairs", python, "examples/room/paired.py", "examples/room/observations/rows.jsonl")
     if mode == "quick":
         return
-    health = check("health-experiment", build, "health-experiment")
-    room = check("room-experiment", build, "room-experiment")
+    health = check("health-experiment", build, "health-experiment", args.paired)
+    room = check("room-experiment", build, "room-experiment", args.paired)
     check("health", python, "examples/one-shot/run.py", health)
     check("room", python, "examples/room/gate.py", room)
     check("multi", python, "examples/room/multi.py", room)
@@ -154,6 +164,7 @@ def main():
     if os.environ.get("MBEDTLS_SERVER"):
         check("TLS CCM8", python, "scripts/check-ccm8.py")
     if args.paired and check("Alpine packages", packages):
+        os.environ["AURORA_REQUIRE_BUILD_RECEIPT"] = "1"
         directory = Path(tempfile.mkdtemp(prefix="paired-", dir=OUT))
         pilot = directory / "pilot.jsonl"
         check("fresh health pilot", python, COMPARE / "pilot.py", health, pilot)

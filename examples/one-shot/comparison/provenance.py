@@ -1,6 +1,7 @@
 """Trusted collection metadata, never inferred from historic measurements."""
 import hashlib
 import json
+import os
 import platform
 from pathlib import Path
 import subprocess
@@ -41,15 +42,23 @@ def capture(aurora, linux, initrd, protocol="AH01-v2", features=("health-experim
     digest = sha256(aurora)
     receipt = Path(aurora).with_suffix(".build.json")
     scope = "collector only"
+    source = command("git", "rev-parse", "HEAD")
+    dirty = bool(subprocess.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT))
     if receipt.exists():
-        if json.loads(receipt.read_bytes()) != {"feature": features[0], "compiler": compiler, "sha256": digest}:
-            raise ValueError("build receipt does not match ELF, feature and compiler")
+        record = json.loads(receipt.read_bytes())
+        expected = dict(feature=features[0], compiler=compiler, sha256=digest,
+                        source_commit=source, tracked_changes=False)
+        if dirty or record != expected or record["tracked_changes"] is not False:
+            raise ValueError("build receipt does not match clean revision, ELF, feature and compiler")
         scope = "trusted build receipt"
+    elif os.environ.get("AURORA_REQUIRE_BUILD_RECEIPT") == "1":
+        raise ValueError("missing build receipt")
     return {
         "protocol": protocol,
-        "source_commit": command("git", "rev-parse", "HEAD"),
-        "tracked_changes": bool(subprocess.check_output(
-            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT)),
+        "source_commit": source,
+        "tracked_changes": dirty,
+        "source_scope": scope,
         "aurora_elf_sha256": digest,
         "linux_image_sha256": sha256(linux),
         "linux_initrd_sha256": sha256(initrd),
