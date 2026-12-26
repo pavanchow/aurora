@@ -205,8 +205,8 @@ each peer until wipe. The gate checks the stop mask, bound peer slots,
 a volatile guest readback of all 12 or 36 reserved pages after scrubbing,
 session closure, subsequent EL0 reuse and shell exit. These are guest
 checks. They establish neither simultaneous hardware execution nor an
-independent scan of physical RAM. The probe does not exercise peer restart,
-a user-selected workload loader or a forced wipe during this cohort.
+independent scan of physical RAM. The probe does not exercise peer restart
+or a user-selected workload loader. The forced-stop check below is separate.
 
 ## Post-quantum transport
 

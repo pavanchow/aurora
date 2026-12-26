@@ -13,7 +13,7 @@ The basic loop is short:
 
 ```sh
 ./scripts/demo.sh          # build the kernel, boot QEMU, run the tour
-cargo test --workspace     # host unit tests (282)
+cargo test --workspace     # host unit tests (306)
 ./scripts/boot-test.sh     # full QEMU gate (about 3 minutes)
 ```
 

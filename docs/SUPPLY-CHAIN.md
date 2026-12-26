@@ -16,9 +16,11 @@ A published release produces 5 files:
 | `aurora-v<version>-sbom.cdx.json` | CycloneDX 1.5 JSON SBOM |
 | `SHA256SUMS` | SHA-256 hashes of all four files above |
 
-The workflow still targets an existing release and does not create or publish
-a draft. The draft-first process in [Releasing](RELEASING.md) remains the
-release process.
+**Dispatch publishes the existing draft.** Create the draft separately,
+then follow [Releasing](RELEASING.md). After checking the tag, checkout,
+asset set and downloaded bytes, the final step runs
+`gh release edit "$TAG" --draft=false`. Use the local packaging and
+reproducibility commands for a dry run.
 
 ## SBOM
 
@@ -81,9 +83,8 @@ Raspberry Pi raw image and the SBOM. It also has `contents: write` for `gh relea
 default remains `contents: read`. No signing key or long-lived token is stored
 in the repository.
 
-The release job has 9 steps and grants 3 job-level permission scopes. Action
-references are pinned to full 40-character commits; the provenance action is
-version 4.2.2 and the checkout action is version 4.4.0.
+The [release job](../.github/workflows/release.yml) pins action
+references to full commit IDs.
 
 The signatures are stored in GitHub's attestation service for the repository,
 not copied into the release as another asset. The provenance records the

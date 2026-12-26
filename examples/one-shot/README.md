@@ -37,7 +37,7 @@ There is no reopen or shell path. The guest stores the token in the vault,
 pins the destination to the QEMU gateway and supplied port, and grants only
 the fixed secret use for GET /health. The broker consumes the policy and
 port before calling the network code and revokes secret use before I/O.
-There is no application retry. TCP may retransmit a SYN. Only authenticated HTTP 200 with the exact
+There is no application retry. TCP may retransmit a SYN or outstanding data. Only authenticated HTTP 200 with the exact
 line `deployment:ready` or `deployment:down` including LF yields HEALTHY or
 UNHEALTHY. Other responses and transport failures yield UNAVAILABLE.
 Refusal and reuse yield DENIED. For the repeat case the supervisor first
@@ -130,7 +130,7 @@ healthy T0=absent T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer
 ONE-SHOT GATE PASSED
 ```
 
-Regression commands and selected output (terminal colors removed). The
+Historical regression commands and selected output (terminal colors removed). The
 boot log contained 191 ok lines, 0 MISS and 0 BAD.
 
 ```sh

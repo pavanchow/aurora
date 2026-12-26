@@ -119,7 +119,7 @@ attempts, an invalid final proposal and the reduced catalog.
 
 Trust the host, launcher, supervisor, local peer, QEMU and guest EL1. The
 host can inspect everything. The deterministic caller begins after the
-macOS sandbox or Linux seccomp filter, file-open and socket-bind checks.
+macOS sandbox or Linux seccomp filter, file-open and socket creation or bind checks.
 The launcher uses isolated Python, an empty environment, closed extra
 descriptors, two pipes and discarded stderr. Replacing the trusted launcher
 is outside scope. There is no real model or guest shell in this experiment.

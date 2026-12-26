@@ -173,8 +173,9 @@ named platform and a reproducible acceptance test.
       with one, two and four CPUs. Multi-CPU runs check pinned EL1 and
       restricted EL0 tasks, guard faults, time grants, preemption and
       peer-page clearing. CPU 0 owns the shell, session, vault and devices.
-      Peers retire at first wipe. Migration, shared-service synchronization,
-      restart and forced wipe with the user cohort active remain open.
+      Peers retire at first wipe. The [QMP test](../scripts/check-smp-stop.py)
+      checks panic and EL1 fault retirement during the live cohort.
+      Migration, shared-service synchronization and restart remain open.
 - [x] 29.17 Kindling sweep and heap drop clear string bytes and closure
       upvalue storage. The [unit test](../kernel/src/kindling/gc.rs)
       checks the helper on both payload types.

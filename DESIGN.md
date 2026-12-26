@@ -108,7 +108,7 @@ mapped regions, never the guard page.
 The fault edge is closed with a dedicated exception stack. The linker reserves a
 separate 128 KiB region, and the vector entries switch `SP` to the top of that
 region on entry to a CPU fault, before the trap frame is pushed. So even a fault
-taken while the main kernel stack is exhausted saves its 272-byte frame on the
+taken while the main kernel stack is exhausted saves its 288-byte frame on the
 exception stack, never below the stack guard page in the heap. The synchronous
 EL1h vector distinguishes the two cases by peeking `ESR_EL1` before it saves any
 register (stashing `x0` in `tpidr_el1` so no syscall argument is disturbed): an
@@ -464,7 +464,7 @@ The pieces, all from scratch with zero external crates.
   HMAC-SHA256 are from scratch in `kernel/src/sha2.rs`. All of this lives in
   `kernel/src/tls.rs` and is checked on the host against the RFC 8448 worked TLS
   1.3 handshake trace, end to end, secret by secret.
-- The client offers TLS_CHACHA20_POLY1305_SHA256 and TLS_AES_128_GCM_SHA256.
+- The client offers TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256.
   The record AEAD is the in-tree RFC 8439 ChaCha20-Poly1305 or the in-tree
   AES-128-GCM (FIPS-197/NIST SP 800-38D) implementation. The record
   layer builds TLS 1.3 records with the section 5 nonce construction (the static
@@ -820,10 +820,9 @@ TLS 1.3 for `https://`), with no congestion control and only minimal retransmit.
 The ordinary wipe now covers the
 whole kernel heap and the static shell history, and rebuilds the heap before the
 shell continues; it still does not scrub the live kernel stack frames it is running
-on or CPU registers. Only pinned kernel tasks run on secondary CPUs, until the first wipe.
+on or CPU registers. Pinned kernel tasks and a restricted EL0 cohort run on secondary CPUs until the first wipe.
 The TLS client supports public anchors with ECDSA P-256/SHA-256, ECDSA
-P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256
-and TLS_AES_128_GCM_SHA256 with x25519 (P-384 is signature-only); there is no
+P-384/SHA-384, Ed25519 and RSA PKCS#1/SHA-256 chains, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_128_CCM_SHA256 and TLS_AES_128_CCM_8_SHA256 with x25519 (P-384 is signature-only); there is no
 default revocation check (see the opt-in stapled-OCSP policy) and no TLS 1.2 fallback. Its real RTC date check
 uses a 32-bit PL031 counter that wraps in 2106. `docs/HARDENING-PLAN.md` separates
 what is landed from the remaining work.

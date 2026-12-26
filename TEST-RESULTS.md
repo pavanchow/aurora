@@ -5,8 +5,13 @@
 The host suite now has 306 tests (35 sim-library, 7 sim gates, 233 logic,
 5 Kindling differential, 23 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
-subsets, including late arrivals after stop. The QEMU suite has 191 gates
-including two optional live checks.
+subsets, including late arrivals after stop. The QEMU suite has 191 deterministic gates.
+The earlier count combined 189 deterministic checks with two optional
+network lines. The live reporter could read later local responses after
+DNS failed, including in the v0.4.5 transcript. Historical counts describe
+printed lines only. Live observations now stop at the next command and
+carry no gate credit. The candidate adds two mandatory four-core checks
+for EL0 permission and timer masks and 36 cleared peer pages.
 
 The [agent room](examples/room/README.md) adds thirteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling
@@ -19,7 +24,7 @@ single-CPU sessions and an incomplete-scan control outside the 191 checks.
 
 Additional [experimental checks](docs/EXPERIMENTS.md) include the two
 short-scan controls within six disclosure trials, eight isolated VMs in
-one supervisor batch and pinned EL0 scheduling in 1, 2 and 4 CPU boots.
+one supervisor batch and a single-CPU baseline and pinned EL0 scheduling in 2 and 4 CPU boots.
 The batch exercises four document proposals, two fixed predicates, three
 budget denials and seven stale-handle checks. The [study](docs/ROOM-RESEARCH.md)
 reports the 42-session pilot and six additional AR03 observations.
@@ -169,11 +174,11 @@ startup amnesia, cache-pressure and EL0-isolation gates, session, compute
 The same board also ran the first-stage SMP tryboot image
 ([transcript](docs/raspi4-smp-2026-12-25.log)): all three secondary cores came
 online, the SGI IPI and TLB shootdown were acknowledged, they parked, and the
-shutdown/completed selftest exited 0. The scheduler remains single-core, and
+shutdown/completed selftest exited 0. The v0.4.5 scheduler was single-core, and
 the Pi result has no RTC or network validation; it does not upgrade the QEMU
 full-RAM oracle or the secure-boot and DMA rows.
 
-## Host unit tests
+## Historical v0.4.5 host unit tests
 
 The pure logic the kernel compiles, pulled into a host crate and checked
 against published standard vectors and negative fixtures:

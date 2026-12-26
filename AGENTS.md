@@ -34,8 +34,7 @@ python3 examples/ai-agent/test_aurora_agent.py
 
 The `test-anchors` feature enables a public test PKI and fixed bundle key. Never
 enable it in a release artifact. A default build must not trust the test root.
-Development gate: 306 host tests, 191 QEMU checks (189 deterministic,
-2 optional). Release snapshot: v0.4.5, 2026-12-25, 282 host tests, 190 QEMU ok (188
+Development gate: 306 host tests, 191 deterministic QEMU checks. Release snapshot: v0.4.5, 2026-12-25, 282 host tests, 190 QEMU ok (188
 deterministic plus 2 optional, 0 missing, 0 bad), 5 release files from 2 clean
 worktrees at Rust 1.101.0.
 

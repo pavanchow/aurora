@@ -33,7 +33,7 @@ Research candidate. No tag or release has been published for this candidate.
   still handles one connection at a time.
 - Dispatch and checkout checks, draft asset digest verification, native ARM64
   container smoke and cross-host package checks. The candidate has 306 Rust
-  tests and 191 QEMU boot checks, including two optional network checks.
+  tests and 191 deterministic QEMU checks. Optional live results are separate.
 
 ## [0.4.5] - 2026-12-25
 

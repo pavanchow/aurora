@@ -63,7 +63,7 @@ This local check predates the new workflow and covers that published image only.
     printf '%s\n' 'session start' 'compute 40 + 2' 'exit' \
       | docker run --platform linux/arm64 --rm -i "$image"
 
-## What the image contains
+## Contents of the published v0.4.5 image
 
 - `qemu-system-aarch64` 10.0.13 (Debian package 1:10.0.13+ds-0+deb13u1) from
   trixie's `qemu-system-arm` package, plus its dependencies and the
