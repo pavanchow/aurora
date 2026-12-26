@@ -138,14 +138,14 @@ not to introduce a framework.
 
 ## Current size debt
 
-At v0.4.4 the largest hand-written files were `kernel/src/net.rs` (~2.5k lines),
-`kernel/src/tls.rs` (~1.2k), `kernel/src/x509.rs` (~1k), `proto.rs` (~0.8k),
-`sha2.rs` (~0.7k), `session.rs` (~0.6k), `certchain.rs` (~0.6k) and
-`shell.rs` (~0.6k). The first post-release slices moved HTTP response completion
-and `ReqWriter` into `kernel/src/net/http.rs`, the line editor into
-`shell/editor.rs`, and the vault dispatch into `shell/vault.rs`; `net.rs` is
-2447 lines and `shell.rs` is 429. Generated `public_roots.rs` is data and is
-excluded from the modularity target.
+At v0.4.5 the largest hand-written files were `kernel/src/net.rs` (2717 lines),
+`kernel/src/tls.rs` (1559), `kernel/src/x509.rs` (1299), `proto.rs` (997),
+`certchain.rs` (892), `kindling/vm.rs` (889), `wipe.rs` (699), `sha2.rs` (666),
+`session.rs` (644) and `bigint.rs` (626). HTTP response completion and
+`ReqWriter` live in `kernel/src/net/http.rs` (90 lines), the line editor in
+`shell/editor.rs` (139), and vault dispatch in `shell/vault.rs` (113); `shell.rs`
+is 472 lines. Generated `public_roots.rs` is data and is excluded from the
+modularity target.
 
 ## Definition of done for the modularity work
 

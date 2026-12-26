@@ -28,8 +28,8 @@ from a hand-maintained package list. It runs `cargo metadata --format-version
 kernel crate is excluded from the root workspace. When a lockfile is present,
 the metadata call is locked.
 
-For v0.4.4 this resolves 3 Cargo packages (aurora, aurora-kernel and
-aurora-logic, all 0.4.4) and produces 6 top-level components: the 3 packages
+For v0.4.5 this resolves 3 Cargo packages (aurora, aurora-kernel and
+aurora-logic, all 0.4.5) and produces 6 top-level components: the 3 packages
 plus 3 file components. The document is CycloneDX 1.5. The generator was
 tested locally with Python 3.15.0 and cargo 1.100.1.
 
@@ -123,7 +123,7 @@ host need not produce the same ELF (v0.4.4 did not); see
 
 ```sh
 set -eu
-TAG=v0.4.4
+TAG=v0.4.5
 release_dir=$(mktemp -d)
 
 gh release download "$TAG" --repo pavanchow/aurora --dir "$release_dir" \

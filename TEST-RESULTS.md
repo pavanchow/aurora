@@ -1,11 +1,9 @@
 # Aurora test results
 
-> This file is the v0.4.4 release snapshot (256 host tests, 158 boot gates).
-> Current main after the follow-up rounds reports 278 host tests and 170
-> deterministic boot gates plus two optional live-network checks; see CHANGELOG.md.
+> This file is the v0.4.5 release snapshot (282 host tests, 190 boot gates).
 
 These are the results of the two test layers described in the README, captured
-from a real run of **v0.4.4** on a 64-bit host (
+from a real run of **v0.4.5** on a 64-bit host (
 rustc 1.100.1, QEMU 11.1.2, aarch64-unknown-none-softfloat). Reproduce them with
 `./scripts/boot-test.sh` and `cargo test --workspace`.
 
@@ -16,7 +14,7 @@ through every gate. A gate is an `ok` line only when the asserted serial marker
 actually appeared.
 
 ```
-158 `ok` gate lines, 0 MISS, 0 BAD
+190 `ok` gate lines, 0 MISS, 0 BAD
 BOOT TEST PASSED
 ```
 
@@ -52,12 +50,13 @@ The boot gates cover, among others:
   malformed response headers rejected, scoped-host `cap net host` permission
   (allow, wrong-port deny, revoke, deny again), and network amnesia proving
   fetched bytes are gone after a wipe.
-- **Authenticated TLS 1.3:** ChaCha20-Poly1305 and AES-128-GCM servers, x25519
-  and P-384 ECDHE servers, ECDSA P-256 CertificateVerify against the leaf, the
+- **Authenticated TLS 1.3:** ChaCha20-Poly1305, AES-128-GCM and AES-128-CCM
+  servers over x25519, ECDSA P-256 CertificateVerify against the leaf, the
   strict chain to the test root, host-name match, validation level authenticated,
   and exact payloads returned. An untrusted root, a broken chain signature,
   and a wrong-name leaf are each rejected cleanly while the shell still answers.
-  The insecure `-k` self-signed path still works.
+  A gate requires the withdrawn P-384 ECDHE offer to stay absent (P-384 remains
+  for signatures), and the insecure `-k` self-signed path still works.
 - **Secret-use broker:** a host-bound vault key is denied before grant, used
   once by `fetch-with` with the token injected inside the kernel, and denied
   after revoke; the server side proves exactly one authorized request and no
@@ -69,6 +68,15 @@ The boot gates cover, among others:
   the slow-dribble slowloris hits the receive deadline, a never-answering
   nameserver hits the DNS deadline, and a command-history flood stays
   heap-bounded, with the shell alive and QEMU exiting 0 in every case.
+- **First-stage SMP:** a separate four-vCPU QEMU run brings up the three
+  secondaries, acknowledges an SGI IPI and an SGI-driven TLB shootdown, parks
+  them, and then requires boot to continue and exit cleanly. The Pi spin-table
+  transcript shows the same online, IPI/TLB and park sequence on real hardware.
+  The task scheduler and address spaces remain BSP-only.
+- **Virtio-console and HTTP methods:** a framed HELLO/CHALLENGE console gate
+  rejects a replayed nonce, and bounded POST/PUT/DELETE plus near-max URL POST
+  cases are checked by the echo server. The secret-use `fetch-with` path stays
+  GET-only.
 
 ## RNG200 failure and health tests
 
@@ -97,15 +105,20 @@ control module carrying the sentinel gave 3 matches with the same scanner. This
 is a post-reset scan, not an immediate post-wipe oracle; see
 [docs/PHYSICAL-MEMORY.md](docs/PHYSICAL-MEMORY.md).
 
-## Physical Raspberry Pi 4B (2026-12-24)
+## Physical Raspberry Pi 4B (2026-12-25)
 
-A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) booted the v0.4.4
-`raspi4-hw-selftest` build with the BCM2711 RNG200 as the entropy source in both
-session starts. The [v0.4.4 release-image transcript](docs/raspi4-v0.4.4-release-boot.log) contains the
-headless selftest: startup amnesia and EL0 isolation, session, compute `-> 42`,
-vault, wipes, uptime and clean exit 0. It is a single-core, no-RTC/no-network
-bring-up result; it does not upgrade the QEMU full-RAM oracle or the secure-boot
-and DMA rows.
+A physical Raspberry Pi 4 Model B Rev 1.5 (8 GB) ran the v0.4.5
+`raspi4-hw-selftest` build with the BCM2711 RNG200 as the entropy source. The
+[silicon rerun transcript](docs/raspi4-2026-12-25-selftest.log) contains the
+startup amnesia, cache-pressure and EL0-isolation gates, session, compute
+`-> 42`, vault, wipes, uptime and clean exit 0.
+
+The same board also ran the first-stage SMP tryboot image
+([transcript](docs/raspi4-smp-2026-12-25.log)): all three secondary cores came
+online, the SGI IPI and TLB shootdown were acknowledged, they parked, and the
+shutdown/completed selftest exited 0. The scheduler remains single-core, and
+the Pi result has no RTC or network validation; it does not upgrade the QEMU
+full-RAM oracle or the secure-boot and DMA rows.
 
 ## Host unit tests
 
@@ -118,7 +131,7 @@ cargo test --workspace
 sim lib                35 passed
 sim bin                 0 passed
 sim gates               7 passed
-logic lib             189 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
+logic lib             214 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     TLS 1.3 key schedule, RFC 7748 x25519,
                                     RFC 5869 HKDF, RFC 8032 Ed25519,
                                     RFC 4231 HMAC, NIST SHA-256/384/512,
@@ -127,11 +140,11 @@ logic lib             189 passed   (ChaCha20/Poly1305, AES-128-GCM, RFC 8448
                                     page-table math, scheduler, history,
                                     uaccess, scoped network grants)
 kindling differential   5 passed
-net proto               17 passed  (HTTP, chunked, headers, redirects, TCP,
+net proto               18 passed  (HTTP, chunked, headers, redirects, TCP,
                                     UDP, DNS, checksums)
 x509 mutation            3 passed
 --------------------------------
-total                  256 passed, 0 failed
+total                  282 passed, 0 failed
 ```
 
 Clippy is clean on both sides:
@@ -144,7 +157,7 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.4.4 is committed at
+The fresh full boot-test transcript for v0.4.5 is committed at
 `docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.
