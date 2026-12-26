@@ -1,0 +1,100 @@
+# Reproducing the experimental checks
+
+From the root of a fresh worktree, after installing the prerequisites below, run
+
+```sh
+python3 scripts/check-experiments.py
+```
+
+This exercises the real host sandbox, then builds and boots test-only QEMU
+guests. No Alpine download or external test endpoint is required. The
+[manifest](../scripts/experiments.json) pins Rust, the bare-metal target
+and SHA-256 hashes for the local fixtures, including the workload documents,
+test PKI inputs, historical pilot and Alpine package manifest. A changed or
+missing fixture stops the run. Review intentional fixture changes alongside
+their new hashes.
+
+## Prerequisites
+
+Use Python 3.12 or later with TLS 1.3 support. No pip dependencies are
+needed. On 64-bit x86_64 or aarch64 Linux the kernel must allow unprivileged
+seccomp filters with thread synchronization. On macOS the planner uses
+the system sandbox. The matching sandbox test runs on each platform.
+Tests specific to the other system are skipped.
+
+Ubuntu 24.04 with Git and rustup installed
+
+```sh
+sudo apt-get update
+sudo apt-get install -y python3 libseccomp2 openssl qemu-system-arm binutils-aarch64-linux-gnu curl
+```
+
+macOS with Homebrew, Git and rustup installed
+
+```sh
+brew install python@3.13 openssl@3 qemu llvm
+export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix openssl@3)/bin:$(brew --prefix llvm)/bin:$PATH"
+```
+
+Install the pinned toolchain on either platform
+
+```sh
+rustup toolchain install 1.101.0 --profile minimal --target aarch64-unknown-none-softfloat
+```
+
+## What each run checks
+
+| Command | Coverage |
+|---|---|
+| `python3 scripts/check-experiments.py --quick` | Fixture digests, boundary tests with loopback TLS, native planner confinement, comparison evidence tests, room and workload tests, and validation of the original 42 pilot rows. Requires Python, Bash, OpenSSL and the host sandbox. |
+| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP EL0 gate at 1, 2 and 4 CPUs. |
+| `python3 scripts/check-experiments.py --paired` | Full checks plus a fresh 42-guest [health pilot](../examples/one-shot/comparison/README.md) and the six-guest [room protocol](../examples/room/PROTOCOL.md) against Linux. |
+
+For a separate checkout of the current committed revision, run these commands
+from an existing clone. The destination must be new.
+
+```sh
+git worktree add --detach ../aurora-experiments HEAD
+cd ../aurora-experiments
+python3 scripts/check-experiments.py
+cat target/experiment_ci/report.json
+```
+
+The default run uses a loopback TLS peer and synthetic inputs. A normal
+[health](../examples/one-shot/README.md) session requires a complete
+536870912-byte T2 scan with zero monitored matches and a clean exit. The
+deliberately shortened scan must withhold the result. The [room](../examples/room/README.md)
+checks also exercise disclosure labels, independent teardowns, stale grants
+and resource limits. The SMP test boots its own kernel under
+`target/smpcheck`. These observations apply to the tested QEMU guests.
+They do not establish host or physical memory erasure.
+
+## Reading the results
+
+The [workflow](../.github/workflows/experiments.yml) runs the default checks
+on relevant pull requests on Linux and macOS. Weekly and manual runs also
+try the paired comparisons. Manual runs can disable that option. For each
+host, CI retains only `target/experiment_ci/report.json` as an artifact for
+14 days. It records the mode, named check statuses and, for successful fresh
+comparisons, selected timings and counts. The report excludes console
+transcripts, host metadata, raw provenance, memory contents and guest
+binaries. A failed or incomplete check is insufficient evidence.
+
+Paired mode uses curl over HTTPS for missing Alpine inputs. To work offline,
+populate `target/comparison/` with the exact files in
+[packages.sha256](../examples/one-shot/comparison/packages.sha256).
+The script checks cached and downloaded files before constructing a guest.
+Mirror or connection failures mark the package check `skipped` and omit
+both new comparisons. An exit code of zero with that status covers the
+default suite only. Digest mismatches, build failures, invalid measurements
+and failed guest trials fail the run.
+
+Each attempted paired collection has a new `target/experiment_ci/paired-*`
+directory. Inspect the local rows and provenance there. The supervisor
+generates fresh keys, markers and certificates, and timings depend on the
+host. Reproduce the protocol and decisions without expecting identical
+measurements or image digests. The original pilot remains separate.
+
+All experiment kernels include the public test PKI. Never ship them or use
+real credentials. These checks are separate from the standard boot and
+release gates.

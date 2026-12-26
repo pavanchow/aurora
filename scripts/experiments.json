@@ -1,0 +1,40 @@
+{
+  "python_min": "3.12",
+  "platforms": {
+    "linux": "64-bit x86_64 or aarch64, libseccomp.so.2, unprivileged TSYNC",
+    "darwin": "libsandbox.dylib"
+  },
+  "quick": [
+    "bash",
+    "openssl",
+    "python3"
+  ],
+  "full": [
+    "cargo",
+    "rustc",
+    "qemu-system-aarch64"
+  ],
+  "nm_any": [
+    "llvm-nm",
+    "aarch64-linux-gnu-nm"
+  ],
+  "rust": "1.101.0",
+  "target": "aarch64-unknown-none-softfloat",
+  "paired": [
+    "curl",
+    "git"
+  ],
+  "sha256": {
+    "examples/one-shot/peer.py": "58476c786b26a46b082b8eb13b853ca7d938900047ceb06b1525ff100b0df80c",
+    "examples/one-shot/comparison/init": "e6dd66fc69856449c709aa9bb24c6d7b479e212d4d2d1ff2e924e0c922acff38",
+    "examples/one-shot/comparison/packages.sha256": "170395e3cb4bfe73fa24138ea33a44662eae42c66256178a21672ff8e7aebf51",
+    "examples/one-shot/comparison/pilot.jsonl": "e8f085b4b1d9d33898d3a5da254ccc00be15bb8e63af2cf138c820aa4e462999",
+    "examples/room/workloads/deploy.json": "efcd50f99bc83de243ce534fb4a01955a057f5f5ee814fceeb14a29535ee8d61",
+    "examples/room/workloads/grant.json": "330b79cc5a2b6a712c7d5da0e13895d5e87d40b040210fcba77284d755eae84f",
+    "examples/room/workloads/label.json": "b5e65825bd09b065346ae695e41d856e53e03a3156f30c60552a1c00f0967fa5",
+    "examples/room/workloads/token.json": "9bdf2f4318afd95ca8433c5311d9663ff44ee0939281c3a6c1749a5f1cd1ba15",
+    "scripts/gen-testchain.sh": "38dfed54ffe43af9088d3fbd9b77c3f012a015b999cb1a4e6264b9238b5e8089",
+    "scripts/tls-testchain/root.key": "a66ec900809d2addbcaad4294073b7bcb23df300089d765ff44fae22f8c6205c",
+    "scripts/tls-testchain/uroot.key": "0c47322fe73ba50db0b96332f9346cf0989e72d5c8a2504be9dcb6e62f9783ac"
+  }
+}
