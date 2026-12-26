@@ -38,6 +38,8 @@ use crate::{
 };
 
 mod http;
+#[cfg(feature = "health-experiment")]
+pub(crate) mod health;
 
 // virtio-mmio on QEMU virt: 32 slots, 0x200 bytes apart, from 0x0a00_0000.
 const MMIO_BASE: usize = 0x0a00_0000;

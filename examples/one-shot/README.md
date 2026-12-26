@@ -1,0 +1,135 @@
+# One disposable health query
+
+This macOS/QEMU experiment uses synthetic credentials, one vCPU, a fresh VM
+per case and a local TLS fixture. The opt-in feature includes the public test
+PKI. Never ship this build or use a real credential. The normal boot and SMP
+paths are separate.
+
+## Boundary
+
+Trust the host, including the supervisor, Python launcher, QEMU, observer
+and peer. The host can read everything. Trust guest EL1 as a unit. Only
+the deterministic caller runs as the planner. Its trusted launcher uses
+isolated Python, an empty environment, closed extra descriptors, discarded
+stderr and a deny-default macOS sandbox before entering the caller. It
+checks that file open and loopback bind are denied. Replacing launcher code
+or controlling the host is outside the model.
+
+The supervisor accepts exactly `PERFORM\n` followed by EOF on a pipe, before
+creating the per-session secret, peer or VM. The only return pipe carries
+one enum line or EOF. There is no caller-selected port, handle, policy,
+request data, console, evidence stream or monitor. Timing remains visible.
+The supervisor alone holds the UART pipes and two connected socket pairs
+for QMP and virtio-console. Neither control channel listens on an address.
+The ordinary HELLO exchange plays no authorization role.
+
+The private 64-byte setup record contains AH01, policy 1, an allow byte,
+the loopback service port in network order, 32 ASCII hex credential bytes
+and 24 independent random canary bytes. The guest resets the device and
+clears its scratch before announcing SEALED. The host then closes its end.
+There is no reopen or shell path. The guest stores the token in the vault,
+pins the destination to the QEMU gateway and supplied port, and grants only
+the fixed secret use for GET /health. The broker consumes the policy and
+port before calling the network code and revokes secret use before I/O.
+There is no application retry. Only authenticated HTTP 200 with the exact
+line `deployment:ready` or `deployment:down` including LF yields HEALTHY or
+UNHEALTHY. Other responses and transport failures yield UNAVAILABLE.
+Refusal and reuse yield DENIED. For the repeat case the supervisor first
+consumes the grant, checks HEALTHY privately, then forwards the sole
+planner request. The peer checks the request and counts connections.
+
+## Release contract
+
+The guest moves through UNPROVISIONED, SEALED, CONSUMED, EXECUTING,
+RESULT_FIXED, QUIESCING, SCRUBBED and TERMINATED. P requests execution,
+W requests wipe and X permits shutdown. The supervisor audits UART bytes
+in memory, including across reads, and buffers the guest decision.
+
+* T0, T1 and T2 pause QEMU and stream physical RAM from 0x40000000 through
+  a private FIFO with overlapping searches. Each full scan requires
+  536870912 bytes and QMP success. T0 requires all markers absent.
+* T1 requires the fresh canary at one page boundary in the frame pool
+  located from the ELF symbols. A fresh TLS response header marker must
+  appear exactly in cases with a response. The encrypted vault need
+  never expose a persistent plaintext match.
+* T2 follows guest wipe while the VM is alive. Require zero matches for
+  canary and credential, their lowercase hex encodings and the reply marker.
+* T3 requires the shutdown indication and a separately reaped zero exit.
+  Only then can the supervisor release the checked enum. The final control
+  deliberately omits one page at T2. Even a clean exit and zero observed
+  matches must leave the planner with EOF and the operator with WITHHELD.
+
+The observer is independent of guest claims and shares the trusted
+supervisor process. The record is local test evidence. Searches cover
+specific contiguous byte strings, excluding other encodings, fragments,
+registers, device buffers and host copies. On disruption the supervisor
+attempts wipe and shutdown, then kills a stalled VM. An incomplete
+observation cannot establish erasure. No claim covers host crashes or
+physical hardware. A native Python process lacks this same QMP RAM
+observation boundary, so no comparative result is claimed.
+
+## Reproduce from the repository root
+
+Use macOS with Python 3.11+, QEMU, llvm-nm, OpenSSL and the normal kernel
+build prerequisites. The sandbox check fails closed on unsupported hosts.
+
+```sh
+(cd kernel && CARGO_TARGET_DIR=../target/session/build cargo build --release --features health-experiment)
+cp target/session/build/aarch64-unknown-none-softfloat/release/aurora-kernel target/session/guest
+python3 examples/one-shot/test_boundary.py
+python3 examples/one-shot/run.py target/session/guest
+```
+
+Observed lines (reply counts are marker occurrences, not request counts).
+
+```text
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=HEALTHY
+unhealthy T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=UNHEALTHY
+unauthorized T0=absent T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 released=DENIED
+repeated T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=DENIED
+unavailable T0=absent T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 released=UNAVAILABLE
+unexpected T0=absent T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=UNAVAILABLE
+healthy T0=absent T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+ONE-SHOT GATE PASSED
+```
+
+Regression commands and selected output (terminal colors removed). The
+boot log contained 191 ok lines, 0 MISS and 0 BAD.
+
+```sh
+cargo test --workspace
+cargo clippy --workspace -- -D warnings
+for f in default test-anchors raspi4-hw-selftest health-experiment; do
+  (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features "$f" -- -D warnings)
+done
+./scripts/boot-test.sh
+RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh
+./scripts/boot-test-raspi4.sh
+python3 scripts/check-links.py
+```
+
+```text
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 219 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
+    Finished `release` profile [optimized] target(s) in 1.30s
+    Finished `release` profile [optimized] target(s) in 1.21s
+    Finished `release` profile [optimized] target(s) in 1.16s
+    Finished `release` profile [optimized] target(s) in 1.00s
+  ok   SMP: 4 CPUs online, IPI and TLB shootdown acknowledged
+  ok   SMP: one pinned task per CPU preempted, resumed and reclaimed
+  ok   SMP: secondaries parked, boot continues and exits cleanly
+BOOT TEST PASSED
+  ok   raspi4 selftest command sequence
+RASPI4 SMOKE TEST PASSED
+RASPI4 SMOKE TEST PASSED
+```

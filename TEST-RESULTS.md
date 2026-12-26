@@ -1,12 +1,16 @@
 # Aurora test results
 
-## Development checks for 29.16
+## Development checks
 
-The host suite now has 284 tests (35 sim-library, 7 sim gates, 216 logic,
+The host suite now has 287 tests (35 sim-library, 7 sim gates, 219 logic,
 5 Kindling differential, 18 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
 subsets, including late arrivals after stop. The QEMU suite has 191 gates
 including two optional live checks.
+
+The [one-shot health experiment](examples/one-shot/README.md) adds three
+Rust policy tests within that total. Its separate macOS gate runs six
+single-CPU sessions and an incomplete-scan control outside the 191 checks.
 
 Temporary QEMU builds also exercised startup failures outside the gate count.
 Simulating CPU_ON success without starting CPU 3 and withholding its Pi

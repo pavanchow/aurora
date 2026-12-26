@@ -31,6 +31,10 @@ mod exceptions;
 mod frame_alloc;
 mod gic;
 mod heap;
+#[cfg(feature = "health-experiment")]
+mod health;
+#[cfg(feature = "health-experiment")]
+mod one_shot;
 mod history;
 mod isolation;
 mod kindling;
@@ -136,6 +140,11 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Scheduler: register the boot context as task 0, then spawn workers.
     sched::init_boot_task();
+    #[cfg(feature = "health-experiment")]
+    if cfg!(feature = "health-experiment") {
+        exceptions::enable_irqs();
+        one_shot::run();
+    }
     sched::spawn(worker, 0);
     sched::spawn(worker, 1);
     println!("[boot] scheduler ready with {} tasks", sched::task_count());

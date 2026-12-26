@@ -321,6 +321,15 @@ pub fn net_allowed_host(host: &str) -> bool {
     s.caps & CAP_NET_SCOPED != 0 && s.net_grants.contains_host(host)
 }
 
+#[cfg(feature = "health-experiment")]
+pub fn provision(key: &str, value: &[u8]) -> bool {
+    if !has_cap(CAP_VAULT) {
+        return false;
+    }
+    let mut scratch = crate::zeroize::Zeroizing::new([0u8; MAX_VAL]);
+    VAULT.lock().as_mut().is_some_and(|v| v.put(key, value, &mut scratch[..]).is_ok())
+}
+
 /// Store a secret in the encrypted vault. Prints the ciphertext, never the value.
 pub fn vault_put(key: &str, val: &[u8]) -> bool {
     if !has_cap(CAP_VAULT) {

@@ -1,0 +1,88 @@
+"""External QMP observation. No guest-provided addresses or dump files."""
+import json
+import os
+import select
+import subprocess
+import time
+
+BASE = 0x40000000
+SIZE = 512 * 1024 * 1024
+
+
+def require(condition, reason):
+    if not condition:
+        raise RuntimeError(reason)
+
+
+def frame_range(kernel):
+    symbols = {}
+    for line in subprocess.check_output(["llvm-nm", kernel], text=True).splitlines():
+        words = line.split()
+        if len(words) == 3 and words[-1] in ("__frames_start", "__frames_end"):
+            symbols[words[-1]] = int(words[0], 16)
+    lo, hi = symbols["__frames_start"], symbols["__frames_end"]
+    require(BASE <= lo < hi <= BASE + SIZE, "bad frame range")
+    return lo, hi
+
+
+class Observer:
+    def __init__(self, sock, directory, frames):
+        self.sock = sock
+        self.frames = frames
+        self.fifo = directory / "ram"
+        os.mkfifo(self.fifo, 0o600)
+        self.sock.settimeout(30)
+        self.reader = sock.makefile("rb")
+        require("QMP" in self.read(), "QMP greeting")
+        self.command("qmp_capabilities")
+
+    def read(self):
+        while True:
+            message = json.loads(self.reader.readline(65536))
+            if "event" not in message:
+                return message
+
+    def command(self, name):
+        self.sock.sendall(json.dumps({"execute": name}).encode() + b"\n")
+        reply = self.read()
+        require("return" in reply, "QMP " + name)
+        return reply["return"]
+
+    def scan(self, canary, token, marker, size=SIZE):
+        self.command("stop")
+        require(self.command("query-status")["running"] is False, "guest still running")
+        fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)
+        try:
+            args = {"val": BASE, "size": size, "filename": str(self.fifo)}
+            self.sock.sendall(json.dumps({"execute": "pmemsave", "arguments": args}).encode() + b"\n")
+            needles = (canary, token, marker, token.hex().encode(), canary.hex().encode())
+            overlap = max(map(len, needles)) - 1
+            tail = b""
+            seen = 0
+            in_pool = 0
+            matches = [0] * len(needles)
+            deadline = time.monotonic() + 40
+            while seen < size:
+                left = deadline - time.monotonic()
+                require(left > 0, "scan deadline")
+                ready, _, _ = select.select([fd, self.sock], [], [], left)
+                require(fd in ready, "short QMP scan")
+                block = os.read(fd, 1024 * 1024)
+                require(block, "empty QMP block")
+                data = tail + block
+                for i, needle in enumerate(needles):
+                    start = max(0, len(tail) - len(needle) + 1)
+                    pos = data.find(needle, start)
+                    while pos >= 0:
+                        matches[i] += 1
+                        address = BASE + seen - len(tail) + pos
+                        if i == 0 and self.frames[0] <= address < self.frames[1] and address % 4096 == 0:
+                            in_pool += 1
+                        pos = data.find(needle, pos + 1)
+                tail = data[-overlap:]
+                seen += len(block)
+            require(seen == size and "return" in self.read(), "incomplete scan")
+            return seen, in_pool, matches
+        finally:
+            os.close(fd)
+            self.command("cont")
