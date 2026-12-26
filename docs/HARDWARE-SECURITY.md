@@ -238,20 +238,19 @@ reset-cause and power traces are still missing.
 
 ## Post-quantum transport
 
-Harvest-now/decrypt-later is relevant to long-lived secrets even in 2026. TLS 1.3
-can carry a hybrid key exchange such as X25519MLKEM768. The implementation has to
-include ML-KEM (FIPS 203) key generation, encapsulation, decapsulation and
-implicit rejection, SHAKE/SHA-3, the hybrid shared-secret combiner, and negotiation
-of the hybrid group in `supported_groups` and `key_share`.
+The [TLS client](TLS-GROUPS.md) offers X25519MLKEM768 first, along with
+standalone X25519 and secp384r1 shares. A peer may choose a classical
+group. Only the hybrid negotiation combines the 32-byte ML-KEM and
+32-byte X25519 secrets. Server authentication remains classical.
 
-Constraints for Aurora: a 768-byte ciphertext and a 1184-byte public key do not
-fit the current fixed handshake buffers as-is; the netbuf scratch and handshake
-bounds must be recalculated without giving a peer an amplification/DoS path.
-ML-KEM's 256 KiB-ish internal sampling tables can be regenerated or bounded, but
-must be tested under the same work budget. A hybrid is the safe transition: an
-X25519 share still protects against classical attackers while ML-KEM protects
-recorded traffic from a future quantum adversary. Signatures can later move to
-ML-DSA hybrid certificates; that is a separate, larger change.
+[ML-KEM-768](MLKEM.md) contributes a 1184-byte public key and a 1088-byte
+ciphertext. The implementation generates one public matrix entry at a
+time and caps sampling at 280 draws per entry. The maximum ClientHello
+fits in 2048 bytes. The existing handshake receive and work limits still
+apply. [P-384 ECDHE](P384-ECDHE.md) has a separate secret-scalar path.
+Review and [peer tests](../scripts/check-tls-groups.py) apply to these
+implementations. Physical side channels and independent certification
+remain outside the evidence.
 
 ## Status
 

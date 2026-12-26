@@ -11,17 +11,14 @@ import subprocess
 import tempfile
 import time
 
+from tls_guest import fetch, require
+
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "target" / "ccm8-check"
 ELF = TARGET / "aarch64-unknown-none-softfloat" / "release" / "aurora-kernel"
 SUITE = "TLS1-3-AES-128-CCM-8-SHA256"
 BODY = f"<h2>Mbed TLS Test Server</h2>\r\n<p>Successful connection using: {SUITE}</p>\r\n"
 READY = b"Waiting for a remote connection ..."
-
-
-def require(condition, message):
-    if not condition:
-        raise RuntimeError(message)
 
 
 def until_ready(peer):
@@ -34,26 +31,6 @@ def until_ready(peer):
         require(chunk and len(data) < 16384, "Mbed TLS server closed or exceeded log bound")
         data.extend(chunk)
     return bytes(data)
-
-
-def fetch(host, port):
-    endpoint = f"{host}:{port}"
-    request = f"fetch https://{endpoint}/check-ccm8"
-    commands = f"session start\ncap net host {endpoint}\n{request}\nexit\n"
-    result = subprocess.run([
-        os.environ.get("QEMU", "qemu-system-aarch64"), "-M", "virt", "-cpu", "max",
-        "-m", "512", "-smp", "1", "-nodefaults", "-display", "none", "-serial", "stdio",
-        "-no-reboot", "-global", "virtio-mmio.force-legacy=false", "-netdev", "user,id=n0",
-        "-device", "virtio-net-device,netdev=n0", "-kernel", ELF,
-    ], input=commands, text=True, capture_output=True, timeout=60, check=True)
-    output = result.stdout
-    require(not any(e in output for e in ("[panic]", "*** EXCEPTION", "FAIL:")), "guest failure")
-    parts = output.split("aurora> ")
-    require(len(parts) == 5 and parts[3].startswith(request + "\n")
-            and parts[4].startswith("exit\n[shutdown] powering off (exit code 0)\n")
-            and f"[netcap] granted network access to {endpoint}\n" in parts[2],
-            "unexpected command, grant or shutdown")
-    return parts[3]
 
 
 def trial(server, directory, host, trusted):
@@ -69,7 +46,7 @@ def trial(server, directory, host, trusted):
     ], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as peer:
         try:
             until_ready(peer)
-            guest = fetch(host, port)
+            guest = fetch(ELF, host, port, "check-ccm8")
             log = until_ready(peer).decode()
         finally:
             peer.kill()

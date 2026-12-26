@@ -14,6 +14,9 @@ on:
       - "scripts/check-parallel-bundle.py"
       - "scripts/check-tcp-streams.py"
       - "scripts/check-ccm8.py"
+      - "scripts/check-tls-groups.py"
+      - "scripts/tls_guest.py"
+      - "logic/testdata/mlkem/**"
       - "scripts/check-experiments.py"
       - "scripts/experiments.json"
       - "scripts/gen-testchain.sh"
@@ -51,6 +54,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install python@3.13 openssl@3 qemu llvm mbedtls
+          echo "AURORA_REQUIRE_HYBRID=1" >> "$GITHUB_ENV"
           echo "MBEDTLS_SERVER=$(brew --prefix mbedtls)/bin/ssl_server2" >> "$GITHUB_ENV"
           {
             echo "$(brew --prefix python@3.13)/libexec/bin"
