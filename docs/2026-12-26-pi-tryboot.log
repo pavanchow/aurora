@@ -18,6 +18,10 @@ Matching ELF, llvm-objdump excerpts
    8012c: b9001c01      str	w1, [x0, #0x1c]
    80130: d65f03c0      ret
 
+$ od -A x -t x4 -j 360 -N 4 "$image"
+0000168          5a000020
+000016c
+
 Board, preflight uptime, original boot files
 Raspberry Pi 4 Model B Rev 1.5
 24043.98 93197.94
@@ -34,6 +38,9 @@ dtoverlay=disable-bt
 kernel=aurora-current-selftest.img
 cmdline=cmdline.txt
 kernel_address=0x80000
+Preflight eth0 carrier, operstate
+0
+down
 50000000-500fffff : reserved
 Before, 1048576 bytes per copy
 d7c9d769c6d16d2cdb33ae9cee2fa4fae3edc7d55e96b7601d772f4d45a5f010  /proc/aurora_mem

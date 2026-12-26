@@ -43,7 +43,8 @@ and reset-cause recorder or continuous supply trace was connected.
 Disassembly shows a 15-second early watchdog and full-reset configuration.
 It cannot tell which write took effect. The [telemetry contract](PI-TELEMETRY.md)
 remains open, including the distinction between guest shutdown and
-watchdog recovery. There was no forced fault, extra reboot or power cut.
+watchdog recovery. The guest deliberately tested EL0 faults. No fatal
+EL1 fault or panic was injected. No further reboot or power cut was requested.
 
 ## Recheck without a board
 
@@ -71,6 +72,7 @@ python3 "$src/scripts/make-raspi4-raw-image.py" "$elf" "$out/local-check.img"
 cmp "$out/local-check.img" "$image"
 shasum -a 256 "$elf"
 llvm-objdump -d --disassemble-symbols=_start,arm_early_watchdog "$elf"
+od -A x -t x4 -j 360 -N 4 "$image"
 git worktree remove "$src"
 python3 scripts/test-pi-release.py
 python3 scripts/check-pi-release.py "$image" "$elf" --archive
@@ -82,7 +84,10 @@ the first LF, restores CRLF on the remaining lines and pads the 9,607
 bytes to 1 MiB with zeros. Both reconstructions matched the raw copies
 byte for byte. It regenerates the image from the ELF, checks the vault
 symbol at `0xa8d000`, and checks the RAM header, console order and
-intermediate wipes. Reusing the serial parser on mirrored text supplies
+intermediate wipes. Scan sizes, positive and zero counts, and three wipe
+byte totals are specific to this observed layout. A different layout
+requires investigation even if the guest reports success. Reusing the
+serial parser on mirrored text supplies
 no independent serial observation. Pins and the collector must be trusted.
 A changed console can exclude a simple unchanged buffer, not a replay of
 an entire prior pair.
@@ -109,7 +114,12 @@ board "cd /boot/firmware && sha256sum $files" > original
 board 'cd /boot/firmware && cat config.txt tryboot.txt'
 board 'cat /proc/device-tree/model'
 id=$(head -1 initial)
+test -n "$id"
+board 'cat /sys/class/net/eth0/carrier /sys/class/net/eth0/operstate'
 read_window() {
+  test ! -e "$1"
+  test ! -e "$1.pin"
+  test ! -e "$1.copy"
   board 'set -eu; sudo -n grep "50000000-500fffff : reserved" /proc/iomem >&2
     if [ ! -r /proc/aurora_mem ]; then sudo -n insmod "$HOME/aurora-pi-module/aurora_mem.ko"; fi
     cat /proc/aurora_mem' > "$1"
@@ -159,7 +169,9 @@ also matched. No configuration file required rewriting.
 
 ```sh
 board 'cat /proc/sys/kernel/random/boot_id /proc/uptime' > returned
-test -s returned && test "$(head -1 returned)" != "$id"
+next=$(head -1 returned)
+test -n "$next"
+test "$next" != "$id"
 after=after-20261226T154332Z.bin
 read_window "$after"
 board "cd /boot/firmware && sha256sum $files $save" > readback

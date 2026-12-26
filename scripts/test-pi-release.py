@@ -10,7 +10,6 @@ import platform_evidence as ev
 
 
 release = importlib.import_module("check-pi-release")
-fixture = importlib.import_module("test-pi-telemetry")
 IMAGE = b"synthetic image"
 PIN = ev.digest(IMAGE)
 ELF = Path("synthetic.elf")
@@ -23,10 +22,8 @@ def window(body):
 
 class Release(unittest.TestCase):
     def setUp(self):
-        stream = fixture.stream().replace(b"0xa87000", b"0xa8d000")
-        self.body = b"AURORA-BOOTLOG-v1\n142" + stream.replace(
-            b"[rtc]", b"3[boot] heap 4096 KiB, frame pool 8192 frames\r\n[rtc]")
-        self.after = window(self.body)
+        self.after = release.archived_pair()[1]
+        self.body = self.after.rstrip(b"\0")
 
     def check(self, *, before=BEFORE, after=None, vault=0xa8d000, **changes):
         if after is None:
@@ -38,6 +35,20 @@ class Release(unittest.TestCase):
                 ev, "vault_from_elf", return_value=vault) as rebuild:
             release.verify(**args)
             rebuild.assert_called_once_with(ELF, IMAGE)
+
+    def test_edited_scans_with_matching_pins(self):
+        for line in self.body.splitlines():
+            if b"sentinel plaintext" in line:
+                bad = line.replace(b"appears 0 ", b"appears 7 ").replace(b"appears 551 ", b"appears 0 ")
+            elif line.startswith(b"[wipe]"):
+                bad = line.replace(line.split()[2], b"1", 1)
+            elif line.startswith(b"[persistence]"):
+                bad = line.replace(b"session: 0", b"session: 1")
+            else:
+                continue
+            self.assertNotEqual(bad, line)
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                self.check(after=window(self.body.replace(line, bad)))
 
     def test_guest_log(self):
         self.check()
