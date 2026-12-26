@@ -689,8 +689,12 @@ interrupt can never deadlock against a lock the interrupted task holds.
 `kernel/src/syscall.rs` defines the `SVC` interface. A task issues `svc #0` with
 the syscall number in `x8` and arguments in `x0` and up. The synchronous handler
 routes it here. The base syscalls are `write`, `yield`, `gettime`, and `exit`.
-The agent syscalls are `session_start`, `run_task`, `msg_send`, `msg_recv`,
-`request_capability`, and `wipe`. `write` copies bytes to the UART and returns
+The kernel also dispatches `session_start`, `run_task`, `msg_send`,
+`msg_recv`, `request_capability`, `compute` and `wipe`. Ordinary EL0
+can use only the base calls and the two message calls, subject to grants.
+The cohort filter instead allows yield, exit and granted time. A signed
+[team](docs/SMP-WORK.md#signed-teams) gets no time grant. Its extra
+calls are directed send, receive and one voluntary move. `write` copies bytes to the UART and returns
 the length. `gettime` returns the tick count. `yield` switches tasks. `exit`
 marks the task exited and switches away, and if the boot task exits it wipes and
 powers the machine off. User-side wrappers issue the `svc` and read the result

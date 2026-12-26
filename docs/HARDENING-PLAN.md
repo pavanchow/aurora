@@ -108,8 +108,11 @@ independent guest-memory observations and the Linux comparison.
 - [x] Save/restore SP_EL0; trap EL0 FP/SIMD (FPEN=0b01) until a vector-state save area exists.
 - [x] Recycle task slots, scrub per-task stacks on reuse, kill a faulting task
       without halting the kernel, and prove EL0 timer preemption on a busy loop.
-- [x] Add a syscall allow-mask so untrusted EL0 work gets only WRITE/YIELD/TIME/
-      EXIT plus MSG; SYS_SESSION_START is proven denied from EL0.
+- [x] Restrict ordinary EL0 calls to WRITE, YIELD, TIME, EXIT and MSG.
+      SYS_SESSION_START is denied from EL0. The [cohort filter](../kernel/src/syscall.rs)
+      denies WRITE and ordinary MSG. [Signed teams](SMP-WORK.md#signed-teams)
+      may exchange words on mutually granted edges and request one move
+      at a collective checkpoint. They have no TIME grant.
 - [x] Add per-task uaccess page-walk validation (reads and writes separately),
       with a QEMU proof that RX code writes and guard/unmapped reads are denied.
 - [x] Add scheduler-owned per-task roots with preemption, yield, exit cleanup,

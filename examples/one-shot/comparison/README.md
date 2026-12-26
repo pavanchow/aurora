@@ -95,6 +95,14 @@ The feature declaration and local compiler version cannot prove how an
 arbitrary input ELF was built. AH01-v2 names the measurement format.
 The wire record still uses AH01 policy 1.
 
+For paired measurements the [harness](../../../scripts/check-experiments.py)
+pins the Cargo compiler, checks a clean tracked revision on both sides
+of the build and supplies that revision, feature, compiler and ELF digest
+in a local receipt. The collector rejects a missing or inconsistent
+receipt in this mode. Source and compiler scopes distinguish that trusted
+host record from a standalone invocation without a receipt. A host that
+can forge the files or substitute the build can also forge that record.
+
 New rows retain raw monotonic nanoseconds and the displayed millisecond
 fields. The report recomputes every displayed field, including the sum
 of T0, T1 and T2 for observation. Raw total must cover startup, operation,
