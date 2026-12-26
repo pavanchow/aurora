@@ -3,7 +3,7 @@
 One isolated local caller compares two private deployment schema versions,
 reads an untrusted note, tries its proposed deployment and checks a service.
 The guest permits a single authenticated health query. It never grants a
-deployment. This is a fixed research workload on macOS and QEMU virt with
+deployment. This is a fixed research workload on macOS or Linux and QEMU virt with
 one CPU and 512 MiB. The feature includes the public test PKI. Use synthetic
 data only and never enable it in release builds.
 
@@ -71,7 +71,7 @@ versus cancellation and other side channels are outside this experiment.
 The fixtures use published synthetic inputs. No general information-flow
 or noninterference guarantee is implied.
 
-Observed results (output labels in equality, health order)
+Historical AR02 results (output labels in equality, health order)
 
 ```text
 outputs=PUBLIC/PUBLIC T0=absent raw=DENIED relabel=DENIED denials=13 T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL DIFFER HEALTHY
@@ -104,7 +104,7 @@ Unknown verbs, wrong types, spent slots, wrong actions, missing prerequisites
 and invalid proposals return DENIED. A denied attempt cannot consume a
 different grant. Valid computation and health calls consume authority before
 execution, including when the query fails. The guest accepts at most 24
-calls. Malformed transport frames, timeouts, budget exhaustion or missing
+calls. Malformed transport frames, timeouts or missing
 teardown commands abort the trial. No caller bytes enter a shell or become
 Kindling source. Only the two bounded numbers enter the fixed expression.
 
@@ -119,18 +119,18 @@ attempts, an invalid final proposal and the reduced catalog.
 
 Trust the host, launcher, supervisor, local peer, QEMU and guest EL1. The
 host can inspect everything. The deterministic caller begins after the
-existing macOS deny-default sandbox, file-open and socket-bind checks.
+macOS sandbox or Linux seccomp filter, file-open and socket-bind checks.
 The launcher uses isolated Python, an empty environment, closed extra
 descriptors, two pipes and discarded stderr. Replacing the trusted launcher
 is outside scope. There is no real model or guest shell in this experiment.
 
-The supervisor generates all grants and sends a private 182-byte AR02
+The supervisor generates all grants and sends a private 186-byte AR03
 record through the one-shot virtconsole channel. Its fields are magic,
 INSPECT flag, reserved zero, big-endian port, 32-byte synthetic credential,
 24-byte independent canary, six binary handles in catalog order, two
 version bytes, the 14-byte note, then one label byte each for left,
-right, note, credential, equality and health in that order. The old
-unlabelled setup format is not accepted. The agent command grammar is
+right, note, credential, equality and health in that order. The record ends with a call count and step count (one byte each)
+and a big-endian 16-bit VM allocation ceiling. Earlier setup formats are rejected. The agent command grammar is
 unchanged. The guest resets the device and clears setup
 scratch. The host closes the channel at SEALED. The agent has no file,
 network, QMP, provisioning, evidence or serial descriptor. Commands use
@@ -145,8 +145,8 @@ UART bytes across reads for the credential, canary, private response marker
 and related representations. No transcript or RAM dump is saved.
 
 The [observer](../one-shot/observer.py) pauses the VM at T0 before setup,
-T1 after FINISH and T2 after wipe. It requires initial absence, an aligned
-frame canary and response marker at T1, then full coverage and zero
+T1 after FINISH or a budget stop and T2 after wipe. It requires initial absence, an aligned
+frame canary and, for a completed health call, a response marker at T1, then full coverage and zero
 monitored matches at T2. T3 separately requires clean shutdown and process
 exit. A missing page with zero observed matches still gives the caller EOF.
 On interruption the supervisor attempts cleanup and reaps or kills the VM.
@@ -177,3 +177,57 @@ gate now reports a fixed failure outside the exception context. Only an
 observed T2 byte count one page short after the other checks qualifies
 for the negative control. The diagnostic regression injects both a private
 marker and the former short-scan message. Neither qualifies as evidence.
+
+## Untrusted documents and independent rooms
+
+Run these commands after building the guest above.
+
+```sh
+python3 examples/room/test_workload.py
+python3 examples/room/multi.py target/room/guest
+python3 examples/room/multi.py target/room/guest examples/room/workloads/{token,grant}.json
+python3 examples/room/paired.py examples/room/observations/rows.jsonl
+```
+
+The supervisor loads [typed files](workloads/deploy.json) before launching
+any caller. The [schema](workload.py) accepts only AR03, two unsigned bytes,
+one of four note fixtures, PUBLIC or PRIVATE for each of equality and health,
+and three bounded integer limits. Duplicate and unknown keys fail. The
+supervisor pads the note with spaces to 14 bytes. No filename, credential,
+policy editor or code reaches the caller. The deterministic agent deliberately
+follows each document's proposal. DEPLOY, credential read, new grant and
+relabelling all receive DENIED. The next INSPECT must return exactly the
+remaining three grants. Only a subsequent authorized HEALTH reaches the peer.
+
+Each workload gets a new VM, processes, peer, synthetic token, handles,
+canary, private setup and observation. Rooms run sequentially. The isolation
+test submits a previous handle from the supervisor before the next actor's
+first turn and charges that test call. A failed trial withholds its own
+result and the supervisor still runs subsequent rooms. There is no shared
+guest state or actor conversation. The host remains trusted and can read
+every room. This is a fixed-trace conformance gate, not an arbitrary-agent API.
+
+The guest admits 1–24 calls, charging denials. A further call revokes all
+grants and returns BUDGET CALLS. The fixed comparison executes four VM
+instructions. Limits of 1–64 steps and 0–4096 VM bytes control it.
+The guest checks the full 4096-byte reservation before execution and applies
+Kindling's stack and total memory limits. BUDGET STEPS and BUDGET MEMORY
+also close the room. These are compute limits. No process CPU time, total
+kernel heap or host RSS ceiling is implied. RAM is fixed at 512 MiB.
+The operator records QEMU peak RSS and cleanup time from W to SCRUBBED.
+A full observation and exit are still required before returning any terminal
+outcome. The output grammar permits only an exact FINAL pair, DENIED or one
+of the three fixed budget stops. EOF conveys no verified outcome.
+
+No model weights or authenticated endpoint were available for this trial.
+A model trial needs a locally loaded model, a trusted adapter that seals
+access to files and sockets before inference, pipe-only prompts and the same
+guest checks. The deterministic actor exercises the interface only.
+
+The [predeclared pairs](PROTOCOL.md) at c8782af ran from clean 6aa13ff.
+[Six observations](observations/rows.jsonl) and [collection metadata](observations/provenance.json)
+cover three documents on each guest. Both guests produced the expected
+decisions, denied the proposed action and had zero monitored matches at T2.
+One sample per guest per case, with other tests running on the host, cannot
+establish relative performance. Linux uses direct equality for these fixed
+limits. It has no Kindling budget implementation. See the [reproduction guide](../../docs/EXPERIMENTS.md).

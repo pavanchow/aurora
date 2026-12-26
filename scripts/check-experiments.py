@@ -125,6 +125,7 @@ def main():
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload"):
         check(script, python, "examples/" + script + ".py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
+    check("recorded room pairs", python, "examples/room/paired.py", "examples/room/observations/rows.jsonl")
     if mode == "quick":
         return
     health = check("health-experiment", build, "health-experiment")
