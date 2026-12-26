@@ -2,7 +2,10 @@
 
 This is the working sequence for closing the gaps named in the README. The
 security-defining work comes before feature breadth, and every new boundary gets
-both a positive and a negative test.
+both a positive and a negative test. The [numbered roadmap](ROADMAP-29.md)
+links each of the 19 follow-ups to its tests or remaining work. Partial
+items stay unchecked. The [room study](ROOM-RESEARCH.md) reports the
+independent guest-memory observations and the Linux comparison.
 
 ## 1. Make the wipe promise cover the real lifecycle
 
@@ -22,7 +25,7 @@ both a positive and a negative test.
       `[captured SP - guard, caller SP)` after return, and gate probes for both
       the body frame and a helper-planted gap probe (`before 1 after 0 in-range
       true`). This does not cover the small wrapper frame or active callers.
-- [ ] Extend the residue proof to the remaining live stack (a dedicated wipe stack)
+- [ ] 29.2 Extend the residue proof to the remaining live stack (a dedicated wipe stack)
       and to CPU registers/caches on real hardware (architecture-specific scrub).
       Software progress: the shell `wipe` command switches to a clean 1 MiB
       dedicated stack, zeroes it, lets wipe scrub the old main stack completely,
@@ -32,17 +35,17 @@ both a positive and a negative test.
       gate covers a session-start wipe following a shell wipe. The forced/panic
       path also scrubs the dedicated stack (QMP full-RAM gate). Other non-shell
       wipe callers and hardware cache state remain.
-- [x] Assert the complete declared RAM range with the external QMP canary
+- [x] 29.1 Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
       runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the
-      in-kernel `residue` scan remains list-based. See docs/ROADMAP-29.md item 29.1.
+      in-kernel `residue` scan remains list-based. See the [QMP test](../scripts/physical-memory-test.py).
 
 ## 2. Trust the public web without trusting the test key
 
 - [x] Put the public Mozilla anchors (filtered to algorithms Aurora can verify)
       in a generated anchor table with source hash and generation script.
-- [x] Gate the committed Aurora test root behind `test-anchors`; enable that
-      feature only for the QEMU gate.
+- [x] Gate the committed Aurora test root behind `test-anchors`. Enable that
+      feature only for tests. Both experiment features also enable it.
 - [x] Enforce SAN-only hostname matching; remove the subject-CN fallback.
 - [x] Strict UTCTime/GeneralizedTime parsing, calendar validation, and a PL031
       RTC-backed validity check for every presented certificate.
@@ -72,7 +75,8 @@ both a positive and a negative test.
 - [x] Add host-bound vault-key grants (key -> host + port) and a host-testable
       policy table.
 - [x] Perform an HTTPS request with the secret injected inside the kernel and
-      return only the response. The caller never receives the decrypted value.
+      return only the response. A peer could reflect a credential in the
+      body. The one-shot experiment instead exposes a fixed decision.
 - [x] Add a host-scoped fetch capability (`cap net host host:port`): exact
       host/port allowlist, revocable, QEMU-proven deny/grant/allow/wrong-port/revoke.
 - [x] Make every network operation use host scoping instead of still-broad
@@ -86,26 +90,14 @@ both a positive and a negative test.
       behavior, a given path must equal the fetch-with URL target exactly. QEMU
       proves a wrong-path fetch is denied before connect and an exact-path fetch
       succeeds.
-- [x] Per-grant request policy: vault secret-use grants are exact host/port with
-      optional exact path and optional maximum total HTTP response bytes;
-      `fetch-with` stays GET-only and its only extra header is a single
-      `Authorization: Bearer` with printable-token validation and bounded
-      request buffers. QEMU proves a 1-byte response cap denial after an allowed
-      request. (Per-grant configurable methods/arbitrary headers are not
-      exposed.)
-- [x] 29.6: add bounded bodies (`post`, plus `send` for GET/POST/PUT/DELETE),
-      fixed content-type and Content-Length, QEMU-echo-gated; no arbitrary
-      request headers are exposed.
-- [x] Added a virtio-console control device on virtio-mmio with framed
-      HELLO/CHALLENGE, per-session fresh nonces and bounded one-response output;
-      a QEMU chardev gate verifies accept/reject/clean shutdown.
-- [x] Added remaining quota/replay evidence: QEMU verifies the 1-byte response
-      cap and a separate replay run fills all 8 bundle replay slots, rejects the
-      ninth as table-full, then wipes and accepts the first bundle again.
-- [x] Unit-test denied hosts/ports, wrong key, re-granting, revoke, and bounded
-      table; the QEMU gate proves denied-before-grant, one authorized injected
-      request, and denied-after-revoke.
-- [x] Add the remaining method/header/byte-quota and replay cases.
+- [x] 29.3 Keep `fetch-with` GET-only. Permit a single validated Bearer
+      header and enforce an optional per-grant cap on HTTP response headers
+      plus decoded body before delivery. The [broker tests](../kernel/src/broker.rs)
+      cover destination, path, limit, re-grant, revoke and table capacity.
+- [x] 29.4 The [QEMU gate](../scripts/boot-test.sh) requires denial before a
+      grant, for the wrong path, after revoke and for an oversized response
+      under a one-byte cap. It accepts eight signed bundles, refuses a ninth
+      when full, then accepts the first again after wipe.
 
 ## 4. Per-task EL0 isolation and a real host interface
 
@@ -128,9 +120,10 @@ both a positive and a negative test.
 - [x] Add a serial host `bundle` command with a signed flat-AArch64 workload
       format (Ed25519 over code/data/lengths), a compiled test-only trust key,
       one-shot replay tracking, EL0 address-space loading and exit cleanup.
-- [ ] Add a dedicated virtio-console control driver with framed HELLO/CHALLENGE,
-      per-session nonce freshness, and bounded output (the serial shell is the
-      current control channel).
+- [x] 29.5 Add a dedicated virtio-console control driver. The
+      [framing gate](../scripts/console-gate.py) checks fresh HELLO/CHALLENGE replies,
+      nonce replay rejection and clean shutdown. The interactive shell
+      still uses serial.
 - [x] Wipe switches TTBR0 back to the kernel root before scrubbing frame-backed
       user memory; both normal and forced paths do this. Bundle replay state and
       control-adjacent data are cleared by `bundle::on_wipe`.
@@ -144,41 +137,55 @@ both a positive and a negative test.
       absolute forms, per-host re-authorization) with a QEMU gate.
 - [x] Validate response headers before use: bounded 16 KiB head / 64 lines,
       token-only field names, required colon, no obs-fold, no NUL/bare CR.
-- [x] Enforce the initial HTTP URL policy before request construction: DNS-syntax host (max 253 bytes), non-zero port, no fragment, visible-ASCII request target (max 256 bytes), rejecting CR/LF, space and control bytes in host or path. Host tests cover valid forms, CRLF injection, invalid labels, zero port and boundary lengths. (The GET-only builder and host-scoped grants remain; method/header-operation policy is still open.)
-- [ ] POST/other methods, request bodies, and broader request-header policy.
-- [ ] Multiple connections or nonblocking socket state, retransmission/RTO,
-      receive-window handling and congestion control.
+- [x] Enforce the initial HTTP URL policy before request construction: DNS-syntax host (max 253 bytes), non-zero port, no fragment, visible-ASCII request target (max 256 bytes), rejecting CR/LF, space and control bytes in host or path. Host tests cover valid forms, CRLF injection, invalid labels, zero port and boundary lengths.
+- [x] 29.6 Add bounded bodies to `post` and `send`, with GET, POST, PUT and
+      DELETE as the only methods. The [echo fixture](../scripts/chunked-test-server.py)
+      checks the body, content type and length. GET has no body and callers
+      cannot supply arbitrary headers.
+- [ ] 29.7 The [TCP state machine](../kernel/src/net/transport.rs) handles
+      one outstanding segment, retransmission timeouts and window updates.
+      Independent nonblocking connections and congestion control remain open.
 - [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
-- [ ] P-384 ECDHE key exchange: withdrawn after a variable-time scalar review; x25519 kept, P-384 signature verification retained.
-- [ ] Further cipher suites and key-exchange groups. Partial: TLS_AES_128_CCM_SHA256 added with a QEMU gate; TLS_AES_128_CCM_8_SHA256 added with host vectors and local GnuTLS validation (flaky CI GnuTLS gate removed); x25519 only.
-- [ ] Post-quantum hybrid KEX (e.g. X25519MLKEM768) once its curve arithmetic
-      and transcript code can be audited in the same style as X25519.
+- [ ] 29.8 P-384 ECDHE remains withdrawn pending a reviewed constant-time
+      implementation. P-384 signature verification remains enabled.
+- [ ] 29.9 The [record tests](../kernel/src/tls.rs) cover AES-128-CCM and
+      CCM8. Only the former has a stable end-to-end QEMU gate. A reliable
+      CCM8 peer and a second group beyond X25519 remain open.
+- [ ] 29.10 Hybrid key exchange requires a reviewed implementation, bounded
+      handshake buffers and interoperation tests.
 
 ## 6. Physical and platform security
 
-These cannot be honestly implemented by firmware alone in QEMU; they are design
-commitments for a real target:
+QEMU exercises the software paths. Each hardware claim also needs a
+named platform and a reproducible acceptance test.
 
-- [ ] Secure boot chain on a named board (verify bootloader + kernel + boot config
-      against a ROM/fuse key; no mutable trusted store). A self-hash inside the
-      same unsigned kernel is not secure boot.
-- [ ] Disable or IOMMU-confine DMA for all devices before session secrets exist;
-      treat the NIC and any console as DMA-capable attackers.
-- [ ] Memory encryption/confidential-compute boundary (e.g. an Arm CCA realm) to
-      address bus/cold-RAM attackers. Without that hardware, keep the honest
-      limit.
-- [ ] Emit attestation only when a hardware root of trust supports it; do not
-      claim an in-software wipe is proof to a remote party.
-- [ ] Real-board bring-up (Raspberry Pi or Arm reference platform): PL031 or
-      equivalent RTC, RNDR, cache maintenance, MMU and wipe timing on silicon.
-- [ ] SMP stage two runs pinned EL1 tasks on four QEMU CPUs with local timer
-      preemption, yield and exit. The gate checks IPI and TLB acknowledgements,
-      all four task lifecycles and the permanent stop barrier at the first wipe.
-      The single-CPU boot remains the reference for EL0, session and shell work.
-      Still open are cross-CPU user mappings, shared-service synchronization,
-      migration and restart after wipe. See [board results](BOARD-PORT.md).
-- [x] Optional zeroizing GC: Kindling sweep/drop zero string bytes and closure upvalue storage; host-tested;
-      otherwise the session wipe remains the guarantee.
+- [ ] 29.11 Verify the loader, kernel and configuration from a board root
+      of trust and reject rollback.
+- [ ] 29.12 Disable or IOMMU-confine every DMA master before session setup.
+- [ ] 29.13 Establish hardware memory encryption and key destruction for
+      the stated physical access model.
+- [ ] 29.14 Bind a fresh challenge and session to hardware-rooted boot,
+      policy and workload measurements.
+- [ ] 29.15 The [Pi 4B selftest](raspi4-v0.5.0-candidate.log) covers RNG200,
+      cache-pressure wiping and a GENET revision read. A usable wall
+      clock and a board network driver remain open.
+- [ ] 29.16 The [SMP test](../scripts/boot-test-smp-el0.py) boots QEMU virt
+      with one, two and four CPUs. Multi-CPU runs check pinned EL1 and
+      restricted EL0 tasks, guard faults, time grants, preemption and
+      peer-page clearing. CPU 0 owns the shell, session, vault and devices.
+      Peers retire at first wipe. Migration, shared-service synchronization,
+      restart and forced wipe with the user cohort active remain open.
+- [x] 29.17 Kindling sweep and heap drop clear string bytes and closure
+      upvalue storage. The [unit test](../kernel/src/kindling/gc.rs)
+      checks the helper on both payload types.
+- [ ] 29.18 The [Pi SMP log](raspi4-v0.5.0-candidate.log) covers pinned
+      kernel workers, restricted EL0 tasks and parking on the candidate
+      image. Obtain independent board evidence including RTC, network,
+      SMP and recovery checks.
+- [ ] 29.19 Capture pre-reset physical RAM independently and conduct a
+      controlled power-cut experiment. The [post-reset scan](raspi4-fullram-scan.log)
+      and the [frame-pool observer](../kernel/src/pi_observer.rs) have
+      different timing and coverage. Neither closes this item.
 
 The hardware-gated design and acceptance criteria are detailed in
 [`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md).
@@ -188,15 +195,22 @@ The hardware-gated design and acceptance criteria are detailed in
 Run on every change:
 
 ```sh
-./scripts/boot-test.sh
 cargo test --workspace
-( cd kernel && cargo build --release --features test-anchors )
-( cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat -- -D warnings )
+cargo clippy -p aurora-logic -p aurora -- -D warnings
+(cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings)
+./scripts/boot-test.sh
+python3 scripts/physical-memory-test.py
+python3 scripts/boot-test-smp-el0.py
+python3 scripts/check-links.py
 ```
 
-The QEMU gate builds with `test-anchors`; a release/default build must not contain
-the test CA's SubjectPublicKeyInfo. The public CA bundle hash is recorded in the
-generated anchor table and in `scripts/gen-public-roots.py` provenance.
+The boot tests use `test-anchors`. Never ship that feature,
+`health-experiment` or `room-experiment`. Follow the [experiment guide](EXPERIMENTS.md)
+for the separate health, room and paired gates. The [release checks](RELEASING.md)
+apply to default artifacts. The [reproduction record](REPRODUCIBILITY.md)
+distinguishes same-host and cross-host comparisons. Default artifacts must
+exclude the test root's public key. The [anchor generator](../scripts/gen-public-roots.py)
+records the public bundle hash.
 
 ## Non-goals
 
@@ -290,8 +304,6 @@ platform controls named above. The honest boundary is the measured one.
       (2026-12-24); RNG200 selected, amnesia/EL0/session/vault/wipe/exit gates
       passed. Force `kernel_address=0x80000`; enable the raspi4 MMU before the
       first SpinLock; keep bootlog state non-atomic until translation is on.
-- [ ] Extend real-board acceptance to RTC, network, SMP, an independent
-      full-RAM/post-wipe oracle and a physical power-cut test.
 
 - [x] Add a 3 MiB cache-pressure wipe probe to the amnesia selftest: thrash more
       than the Pi 4 L2, wipe, then explicitly discard cache lines without clean
@@ -301,7 +313,6 @@ platform controls named above. The honest boundary is the measured one.
 - [x] Post-reset physical full-RAM scan: system-RAM ranges from /proc/iomem
       (8,442,081,280 bytes) scanned by a lab module after a fresh cache-pressure
       selftest reset to Linux; 0 sentinel matches, positive control 3.
-- [ ] Immediate post-wipe physical oracle and physical power-cut acceptance test.
 
 - [x] Add 10 host tests for the RNG200 failure state machine: master/NIST fail
       bits, fail bits with a non-empty FIFO, FIFO starvation, partial-fill

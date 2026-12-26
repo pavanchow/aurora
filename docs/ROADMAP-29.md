@@ -1,85 +1,113 @@
 # Follow-up queue 29.1–29.19
 
-These are the remaining unchecked items from the hardening plan after round 30,
-numbered in execution order. Each is closed only when its own verification is
-reproducible.
+For the v0.5.0 candidate, **6 items are closed, 6 are partial and 7 are
+open**. A check marks completion within the stated scope. A partial item
+has working components and an unmet acceptance test. The
+[hardening plan](HARDENING-PLAN.md) tracks the underlying changes. The
+[room study](ROOM-RESEARCH.md) evaluates a separate, single-CPU experiment.
 
-- [x] **29.1 Complete declared-RAM assertion.** The external QMP oracle
-  `scripts/physical-memory-test.py` dumps the whole declared 512 MiB QEMU RAM
-  range with `pmemsave` and asserts a fresh runtime canary is present before the
-  wipe and absent afterwards. It runs in CI. Fresh check:
-  `pre-wipe occurrences: 3`, `post-wipe occurrences: 0`, `PASS`. This is a
-  QEMU-only oracle; the in-kernel `residue` scan remains region-based by design.
-- [ ] **29.2 Remaining live stack, dedicated wipe stack, CPU registers/caches on
-  real hardware. Partial:** shell `wipe` switches to a clean 1 MiB dedicated
-  stack, zeroes it, scrubs the old main stack completely, clears general and FP/SIMD
-  registers and restarts `shell::run` there; boot-gated. Later internal wipes
-  scrub the dedicated stack's free region, and the shell loop scrubs the now-dead
-  caller stack below SP after a wipe returns; a residue gate covers this. The
-  forced/panic wipe path also scrubs the dedicated stack, verified by a QMP
-  full-RAM oracle after panic. Non-shell wipe callers and hardware cache state
-  remain.
-- [x] **29.3 Per-grant method/header-operation/byte-quota policy.** Vault
-  secret-use grants are exact host/port plus optional exact path and optional
-  maximum total response bytes; Omitted path/limit mean any path / global
-  BODY_MAX. The request is hardcoded GET with one validated
-  `Authorization: Bearer` header and bounded buffers. QEMU proves the 1-byte
-  response cap denial. Configurable arbitrary methods/headers are not exposed.
-- [x] **29.4 Remaining method/header/byte-quota and replay cases.** Broker host
-  tests cover path/limit/revoke/re-grant and the QEMU broker gate covers
-  wrong-path, exact-path and 1-byte response-cap denials. A separate QEMU run
-  fills all 8 bundle replay slots (8 accepted), rejects the ninth as table-full,
-  wipes, then accepts the first bundle again; no unexpected already-used
-  rejection and clean shutdown.
-- [x] **29.5 Virtio-console framed control driver.** A non-multiport virtio-console
-  device on virtio-mmio uses bounded frames (magic/version/kind/len), 16-byte
-  HELLO nonces and fresh device CHALLENGE nonces. Repeated host nonces are
-  rejected with a one-byte ERROR; each accepted HELLO produces exactly one
-  bounded response. QEMU gate drives two fresh HELLOs, a replayed nonce, and
-  clean shell exit.
-- [x] **29.6 POST/other methods, request bodies, and request-header policy.**
-  `post <url> <body>` and allowlisted `send <GET|POST|PUT|DELETE> <url> [body]`
-  expose bounded 128-byte text bodies with fixed `Content-Type:
-  text/plain; charset=utf-8`, exact Content-Length, and only the fixed safe
-  request-header set (no arbitrary user headers). QEMU echo server verifies
-  POST, PUT and DELETE with content type/length; secret-use `fetch-with` stays
-  GET-only. Other HTTP methods such as HEAD/PATCH and arbitrary headers remain
-  deliberately unsupported.
-- [ ] **29.7 Multiple connections or nonblocking socket state,
-  retransmission/RTO, receive-window handling and congestion control.**
-- [ ] **29.8 P-384 ECDHE key exchange.** Withdrawn after the variable-time
-  scalar review; requires a reviewed constant-time replacement.
-- [ ] **29.9 Further cipher suites and key-exchange groups. Partial:** added
-  `TLS_AES_128_CCM_SHA256` (AES-128-CCM RFC 3610, 16-byte tag) with a host
-  reference vector, record round-trip and an OpenSSL TLS 1.3 QEMU gate; also
-  added `TLS_AES_128_CCM_8_SHA256` (8-byte tag) with a host reference vector
-  and record round-trip. A GnuTLS CCM8 QEMU gate succeeded locally, but the
-  Ubuntu CI GnuTLS 3.8.12 peer is flaky (`Error in the push function` after
-  repeated handshakes), so the CCM8 gate is not in boot-test and CCM8's
-  end-to-end CI claim is not made. x25519 remains the only key-exchange group;
-  other suites/groups remain.
-- [ ] **29.10 Post-quantum hybrid KEX (e.g. X25519MLKEM768).**
-- [ ] **29.11 Secure boot chain on a named board.**
-- [ ] **29.12 Disable or IOMMU-confine DMA for every device before secrets.**
-- [ ] **29.13 Memory encryption/confidential-compute boundary (e.g. Arm CCA).**
-- [ ] **29.14 Hardware-root attestation.** Emit only with a real hardware root
-  of trust.
-- [ ] **29.15 Real-board bring-up:** RTC/time, network, and real-board selftest
-  on a named platform.
-- [ ] **29.16 SMP. Partial.** Four QEMU CPUs run pinned kernel tasks on
-  private queues. Each worker must enter once, be timer-preempted, yield,
-  exit and be reclaimed. The first wipe permanently parks the secondaries
-  after a stack-free acknowledgement. The shared kernel mappings are fixed.
-  EL0, session operations and the shell stay on CPU 0. Migration, concurrent
-  user spaces, general shared-service locking and restart after wipe remain
-  open. See [the SMP contract](HARDWARE-SECURITY.md#smp) and
-  [board evidence](BOARD-PORT.md#headless-selftest-and-real-board-reset-path).
-- [x] **29.17 Optional zeroizing GC:** Kindling GC sweep now zeroes string
-  payload bytes and closure upvalue storage before dropping; `Heap`'s `Drop`
-  zeroes all remaining heap objects, including when a compute run is discarded.
-  Host tests assert both zeroization paths and closure slot zero bytes; 280 host
-  tests.
-- [ ] **29.18 Extend real-board acceptance** to RTC, network, SMP and independent
-  verification.
-- [ ] **29.19 Immediate post-wipe physical oracle and physical power-cut
-  acceptance test.**
+- [x] **29.1 Declared guest RAM.** The [QMP test](../scripts/physical-memory-test.py)
+  in [CI](../.github/workflows/ci.yml) pauses QEMU, checks both dump lengths
+  against 512 MiB and searches across chunk boundaries. A fresh canary must
+  occur before the shell wipe and have zero matches afterward. The kernel's
+  own residue command scans only managed regions. Physical evidence belongs
+  to 29.19.
+- [ ] **29.2 Live stack and processor state · partial.** The
+  [shell gate](../scripts/boot-test.sh) checks restart on a dedicated 1 MiB
+  stack and subsequent residue. The [panic test](../scripts/forced-wipe-stack-gate.py)
+  seeds that stack and checks a full QEMU dump after the forced wipe.
+  The [Pi cache test](raspi4-cachepressure.log) covers one sentinel under
+  pressure. Account for live caller frames on non-shell paths and verify
+  register and cache cleanup on every participating core, including parked
+  peers, before claiming full coverage.
+- [x] **29.3 Secret-use request policy.** [Broker tests](../kernel/src/broker.rs)
+  check the exact host and port, optional exact path and response limit.
+  The [HTTPS gate](../scripts/boot-test.sh) exercises a one-byte cap.
+  `fetch-with` allows only GET and a single validated Bearer header. The
+  [limit](../kernel/src/net/http.rs) counts response headers plus decoded
+  body and controls delivery after receipt. The global buffer is 32 KiB.
+- [x] **29.4 Quota, revocation and replay.** The [broker fixture](../scripts/broker-test-server.py)
+  and [boot gate](../scripts/boot-test.sh) count denials before grant, for
+  a wrong path and after revoke. Two requests reach the authorized peer,
+  one withheld by the response cap. The separate signed-bundle run accepts
+  eight entries, rejects the ninth at capacity, wipes and accepts the first
+  again. The replay table covers one session.
+- [x] **29.5 Framed control transport.** The [virtio-console test](../scripts/console-gate.py)
+  sends two distinct 16-byte HELLO nonces with a replay between them.
+  It requires distinct CHALLENGE replies, a one-byte replay error and
+  clean shutdown. The exchange does not authenticate a host.
+- [x] **29.6 Bounded HTTP methods.** The [echo peer](../scripts/chunked-test-server.py)
+  and [QEMU gate](../scripts/boot-test.sh) check POST, PUT, DELETE and a
+  near-limit POST target. `send` also permits GET without a body. Supplied
+  bodies have a 128-byte ceiling, fixed text content type and calculated
+  length. Arbitrary headers and extra methods are outside the interface.
+- [ ] **29.7 TCP · partial.** The [transport state machine](../kernel/src/net/transport.rs)
+  permits one segment in flight, tracks the peer window, advertises free
+  receive space and backs off after a retransmission timeout. [Host tests](../logic/tests/net_proto.rs)
+  cover loss, partial acknowledgements and window reopening. The [client](../kernel/src/net/tcp.rs)
+  still serves one connection at a time. Add independent nonblocking
+  connections and congestion control. Exercise concurrent streams under
+  loss, reordering and window closure.
+- [ ] **29.8 P-384 ECDHE · open.** The [review](CRYPTO-REVIEW-v0.4.4.md)
+  led to removal of the offer. Restoring it depends on an independently
+  reviewed constant-time implementation and an interoperability gate.
+  P-384 certificate signature verification remains available.
+- [ ] **29.9 TLS suites and groups · partial.** The [CCM vectors](../kernel/src/aes_gcm.rs)
+  and [record tests](../kernel/src/tls.rs) cover both 16-byte and 8-byte
+  tags. The [OpenSSL gate](../scripts/boot-test.sh) covers the 16-byte
+  variant. The previous GnuTLS CCM8 peer was unreliable in CI. Restore a
+  repeatable end-to-end CCM8 fixture and qualify another key-exchange
+  group. X25519 remains the sole offer.
+- [ ] **29.10 Hybrid key exchange · open.** No reviewed ML-KEM implementation
+  or hybrid TLS negotiation exists in the kernel. The [transport plan](HARDWARE-SECURITY.md#post-quantum-transport)
+  requires bounded handshake storage, work limits, reference vectors and
+  interoperability tests before enabling a hybrid group.
+- [ ] **29.11 Secure boot · open.** Select a [verified boot chain](HARDWARE-SECURITY.md#secure-boot-and-measured-launch)
+  rooted in immutable board keys. Verify the loader, configuration and
+  kernel, then demonstrate rejection of modified and rolled-back images.
+  A signed workload starts too late to establish this.
+- [ ] **29.12 DMA confinement · open.** Inventory board bus masters. Disable
+  each one or restrict it to assigned buffers through a [hardware IOMMU](HARDWARE-SECURITY.md#dma-and-device-isolation)
+  before creating secrets. Verify blocked accesses outside those buffers
+  and revocation before pages return to the allocator.
+- [ ] **29.13 Bus and cold-RAM confidentiality · open.** A [platform](HARDWARE-SECURITY.md#cold-ram-and-memory-bus-confidentiality)
+  with documented memory encryption and hardware key destruction is
+  required. Establish which RAM and physical access paths it covers and
+  verify the key lifecycle on teardown.
+- [ ] **29.14 Hardware attestation · open.** A device identity and measured
+  launch rooted in hardware must precede [remote verification](HARDWARE-SECURITY.md#attestation).
+  Bind a fresh verifier nonce to the boot, policy, workload and session
+  measurements. The [offline verifier](../scripts/platform_evidence.py)
+  checks signed records against policy. Establish the signer's hardware
+  provenance and test fresh and stale evidence on a real device.
+- [ ] **29.15 Board bring-up · partial.** The [Pi 4B candidate](raspi4-v0.5.0-candidate.log)
+  exercised RNG200, isolation, wipe and shutdown. The [Pi checks](../kernel/src/pi_observer.rs)
+  read the GENET revision with DMA disabled and report no wall clock.
+  Integrate a trusted time source and a board NIC, then test certificate date
+  checks and a bounded network request on silicon.
+- [ ] **29.16 SMP · partial.** The [1, 2 and 4 CPU gate](../scripts/boot-test-smp-el0.py)
+  checks the single-CPU baseline and pinned EL0 tasks on multi-CPU QEMU
+  virt. User calls during the cohort are limited to yield, exit and
+  permission-checked time. CPU 0 retains the shell, devices, session
+  and vault. Wipe permanently parks peers until reset. Migration, safe
+  concurrent shared services, peer restart and a forced wipe during the
+  cohort remain unverified. See the [SMP contract](HARDWARE-SECURITY.md#smp).
+- [x] **29.17 Kindling payload clearing.** The [collector and unit tests](../kernel/src/kindling/gc.rs)
+  cover reachability and the `zeroize_payload` helper. The byte assertions
+  inspect string contents and closure upvalue slots. Sweep and heap drop
+  both call that helper. The tests do not inspect freed allocator memory.
+- [ ] **29.18 Independent board acceptance · partial.** The
+  [Pi candidate log](raspi4-v0.5.0-candidate.log) extends the [kernel-worker test](raspi4-smp-stage2.log)
+  to restricted EL0 on four CPUs, stop mask `0xe` and a readback of 36
+  cleared peer pages. An independent run still needs the RTC and network
+  cases from 29.15, forced-path parking and a reset cause and transcript
+  captured outside the guest.
+- [ ] **29.19 Immediate observation and power loss · open.** The [Linux scan](raspi4-fullram-scan.log)
+  ran **after warm reset** and reported 8,442,081,280 bytes scanned, zero
+  matches and three in a separate positive control. Linux startup can
+  overwrite evidence. The [Pi EL2 check](raspi4-v0.5.0-candidate.log)
+  counted 4,194,304 nonzero words before wipe and zero immediately after
+  in the 32 MiB frame pool. It shares the guest image. Obtain independent,
+  pre-reset coverage of the physical ranges and captures from a power-cut
+  rig before, during and after wipe. The [capture checker](../scripts/platform_evidence.py)
+  requires a retention control. An interrupted wipe has no completion verdict.
