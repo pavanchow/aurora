@@ -22,6 +22,10 @@ def batch(kernel, jobs, isolation_test=False):
                 require(row["calls"] <= job.limits[0], "call limit")
                 print(f"room={index} limits={job.limits} cleanup_ms={row['cleanup_ms']} "
                       f"qemu_peak_bytes={row['peak_rss_bytes']}", flush=True)
+                if isolation_test:
+                    expected = [(22, 13), (23, 14), (23, 15), (8, 6),
+                                (13, 7), (13, 7), (23, 14), (23, 14)]
+                    require((row["calls"], row["denials"]) == expected[index], "accounting")
                 rows.append(row["result"])
         except Exception:
             print(f"room={index} WITHHELD", flush=True)

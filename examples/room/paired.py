@@ -6,7 +6,7 @@ import tempfile
 
 from gate import HERE, SIZE, Workload, certificates, frame_range, require, trial
 from observer import BASE
-from timing import valid_timings
+from timing import PHASES, SCANS, valid_timings
 from workload import unique
 
 sys.path.insert(0, str(HERE.parent / "one-shot/comparison"))
@@ -20,8 +20,13 @@ SCHEDULE = [(case, guest) for i, case in enumerate(EXPECTED)
 
 def validate(rows):
     require([(r["case"], r["guest"]) for r in rows] == SCHEDULE, "schedule")
+    fields = {"case", "guest", "raw_ns", "result", "exit", "aligned", "calls",
+              "exchanges", "denials", "peak_rss_bytes", "observe_ms"}
+    fields.update(t + "_ms" for t in PHASES)
+    fields.update(t + suffix for t in SCANS for suffix in ("", "_bytes"))
     for row in rows:
-        require("raw_ns" in row and valid_timings(row), "timing")
+        require(set(row) == fields, "unexpected fields or failed trial")
+        require(valid_timings(row), "timing")
         require(row["result"] == EXPECTED[row["case"]], "decision")
         for key, expected in (("exit", 0), ("aligned", 1), ("calls", 22), ("exchanges", 1),
                               ("denials", 13 + int(row["case"] == "grant"))):

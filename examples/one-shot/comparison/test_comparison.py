@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from provenance import capture
-from report import conforms, report
+from report import conforms, load, report
 from timing import record_elapsed
 
 
@@ -16,6 +16,18 @@ class Evidence(unittest.TestCase):
     def setUpClass(cls):
         data = Path(__file__).with_name("pilot.jsonl")
         cls.rows = [json.loads(line) for line in data.read_text().splitlines()]
+
+    def test_strict_measurement_formats(self):
+        with self.assertRaisesRegex(ValueError, "mixed"):
+            report([dict(self.rows[0], raw_ns={})] + self.rows[1:])
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pilot.jsonl"
+            path.write_text('{"raw_ns":{"T1":0,"T1":1}}')
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                load(path)
+            path.write_text(json.dumps(self.rows[0]))
+            with self.assertRaisesRegex(ValueError, "legacy"):
+                load(path)
 
     def test_repeat_report_preserves_evidence(self):
         with redirect_stdout(io.StringIO()):

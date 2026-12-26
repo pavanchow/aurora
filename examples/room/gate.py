@@ -127,7 +127,7 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
                 spent = 1
             probe[:] = [ids[0]]
         trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC), job.note, job.newer)
-        denials = calls = 0
+        denials, calls = spent, 0
         for i, (wanted, reply) in enumerate(trace):
             line = request(proc)
             guest.stdin.write(b"P" + bytes([len(line)]) + line)
@@ -139,9 +139,9 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
             elif i == 11 and steps < 4:
                 reply = b"BUDGET STEPS"
             require((line, actual) == (wanted, reply), "unexpected room exchange")
+            spent += int(reply != b"BUDGET CALLS")
             if reply.startswith(b"BUDGET "):
                 break
-            spent += 1
             calls += int(actual.startswith(b"HEALTH "))
             denials += int(actual == b"DENIED")
             require(peer.connections == peer.accepted == calls, "unexpected peer activity")

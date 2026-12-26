@@ -11,7 +11,7 @@ ELF = TARGET / "aarch64-unknown-none-softfloat" / "release" / "aurora-kernel"
 
 def check(cpus):
     command = [os.getenv("QEMU", "qemu-system-aarch64"), "-M", "virt", "-cpu", "max",
-               "-m", "512", "-smp", str(cpus), "-nographic", "-nic", "none",
+               "-m", "512", "-smp", str(cpus), "-display", "none", "-nodefaults", "-serial", "stdio", "-no-reboot", "-nic", "none",
                "-kernel", str(ELF)]
     result = subprocess.run(command, input="echo AFTER-SMP-EL0\nexit\n", text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)

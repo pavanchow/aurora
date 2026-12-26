@@ -74,7 +74,8 @@ class Typed(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 paired.validate(bad)
         for change in ({"T2_bytes": SIZE-4096}, {"observe_ms": 1}, {"total_ms": 4},
-                       {"T1": [0]*5}, {"T2": [1]*5}, {"exchanges": 2}, {"result": "DENIED"}):
+                       {"T1": [0]*5}, {"T2": [1]*5}, {"exchanges": 2}, {"result": "DENIED"},
+                       {"failed": True}, {"error": "unexpected"}):
             with self.assertRaises(RuntimeError):
                 paired.validate([dict(rows[0], **change)] + rows[1:])
 

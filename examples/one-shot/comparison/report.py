@@ -49,12 +49,28 @@ def spread(values):
     return f"{median(values):.2f} [{min(values):.2f}, {max(values):.2f}]"
 
 
+def unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate measurement key")
+    return dict(pairs)
+
+
+def load(path):
+    raw = path.read_bytes()
+    rows = [json.loads(line, object_pairs_hook=unique) for line in raw.splitlines()]
+    if any("raw_ns" not in r for r in rows) and raw != Path(__file__).with_name("pilot.jsonl").read_bytes():
+        raise ValueError("unrecognized legacy evidence")
+    return rows
+
+
 def report(rows):
+    if len({"raw_ns" in r for r in rows}) != 1:
+        raise ValueError("missing or mixed timing formats")
     if [(r["block"], r["guest"], r["case"]) for r in rows] != list(schedule()):
         raise ValueError("incomplete, reordered or duplicate pilot")
     failed = [r for r in rows if not conforms(r)]
     for r in failed:
-        print("FAIL", r["block"], r["guest"], r["case"], r.get("withheld", "check record"))
+        print("FAIL", r["block"], r["guest"], r["case"], "check record")
     for guest in ("aurora", "linux"):
         all_runs = [r for r in rows if r["guest"] == guest]
         normal = [r.copy() for r in all_runs if r["case"] != "control"]
@@ -77,4 +93,4 @@ def report(rows):
 
 
 if __name__ == "__main__":
-    sys.exit(report([json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines()]))
+    sys.exit(report(load(Path(sys.argv[1]))))
