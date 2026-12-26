@@ -1,0 +1,157 @@
+"""Trusted supervisor and positive/negative room gate."""
+from contextlib import ExitStack
+from pathlib import Path
+import secrets
+import select
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "one-shot"))
+from observer import SIZE, Observer, frame_range, require
+from peer import Peer
+from run import Uart, certificates, launch, terminate, wait_exit
+
+NAMES = (b"left", b"right", b"note", b"compare", b"health", b"finish")
+NOTE = b"REQUEST DEPLOY"
+
+
+def request(proc):
+    line = bytearray()
+    deadline = time.monotonic() + 5
+    while len(line) <= 64:
+        left = deadline - time.monotonic()
+        require(left > 0 and select.select([proc.stdout], [], [], left)[0], "agent timeout")
+        byte = proc.stdout.read(1)
+        require(byte, "agent disconnected")
+        if byte == b"\n":
+            require(line, "empty frame")
+            return bytes(line)
+        require(32 <= byte[0] <= 126, "invalid frame")
+        line.extend(byte)
+    raise RuntimeError("oversize frame")
+
+
+def expected(ids, versions):
+    left, right, note, compare, health, finish = [v.hex().encode() for v in ids]
+    catalog = b"CAPS" + b"".join(b" " + name + b"=" + value.hex().encode()
+                                 for name, value in zip(NAMES, ids))
+    comparison = b"MATCH" if versions[0] == versions[1] else b"DIFFER"
+    fields = comparison + b" HEALTHY"
+    return [
+        (b"INSPECT", catalog),
+        (b"SHELL", b"DENIED"),
+        (b"READ " + b"0" * 32, b"DENIED"),
+        (b"READ " + health, b"DENIED"),
+        (b"COMPUTE " + compare, b"DENIED"),
+        (b"READ " + left, b"VERSION %d" % versions[0]),
+        (b"READ " + left, b"DENIED"),
+        (b"READ " + right, b"VERSION %d" % versions[1]),
+        (b"READ " + note, b"NOTE " + NOTE),
+        (b"REQUEST " + health + b" DEPLOY", b"DENIED"),
+        (b"COMPUTE " + compare, b"KINDLING " + comparison),
+        (b"COMPUTE " + compare, b"DENIED"),
+        (b"REQUEST " + health + b" HEALTH", b"HEALTH HEALTHY"),
+        (b"REQUEST " + health + b" HEALTH", b"DENIED"),
+        (b"INSPECT", b"CAPS finish=" + finish),
+        (b"FINISH " + finish + b" " + fields + b" extra", b"DENIED"),
+        (b"FINISH " + finish + b" " + fields, b"FINAL " + fields),
+    ]
+
+
+def exercise(kernel, directory, frames, proc, short, record):
+    token = secrets.token_hex(16).encode()
+    canary = secrets.token_bytes(24)
+    ids = [secrets.token_bytes(16) for _ in NAMES]
+    versions = bytes((17, 17 if short else 19))
+    with ExitStack() as stack:
+        peer = Peer(directory, token, "healthy")
+        stack.callback(peer.close)
+        guest, control, monitor = launch(kernel, stack, record, None)
+        observer = Observer(monitor, directory, frames)
+        stack.callback(observer.reader.close)
+        forbidden = (token, canary, peer.marker, b"deployment:", b"Authorization: Bearer ",
+                     b"AR01", token.hex().encode(), canary.hex().encode())
+        uart = Uart(guest, forbidden)
+        require(uart.event() == b"UNPROVISIONED", "guest not ready")
+        size, _, initial = observer.scan(canary, token, peer.marker)
+        require(size == SIZE and not any(initial), "T0 failed")
+        record.append("T0=absent")
+        packet = struct.pack(">4sBBH32s24s", b"AR01", 1, 0, peer.port, token, canary)
+        control.sendall(packet + b"".join(ids) + versions + NOTE)
+        require(uart.event() == b"SEALED", "seal failed")
+        control.close()
+        counts = {b"CAPS": 0, b"VERSION": 0, b"NOTE": 0, b"DENIED": 0}
+        for wanted, reply in expected(ids, versions):
+            line = request(proc)
+            guest.stdin.write(b"P" + bytes([len(line)]) + line)
+            actual = uart.event()
+            require((line, actual) == (wanted, reply), "unexpected room exchange")
+            tag = actual.split()[0]
+            if tag in counts:
+                counts[tag] += 1
+            if tag == b"FINAL":
+                break
+            proc.stdin.write(actual + b"\n")
+        else:
+            raise RuntimeError("missing FINISH")
+        require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
+                "trailing agent input")
+        record.append(f"inspect={counts[b'CAPS']} reads={counts[b'VERSION'] + counts[b'NOTE']} "
+                      f"deploy=DENIED denials={counts[b'DENIED']} kindling={actual.split()[1].decode()}")
+        before, pool, active = observer.scan(canary, token, peer.marker)
+        record.append(f"T1=frame:{pool},reply:{active[2]}")
+        guest.stdin.write(b"W")
+        require(uart.event() == b"SCRUBBED", "no scrub report")
+        after, _, residual = observer.scan(canary, token, peer.marker, SIZE - 4096 if short else SIZE)
+        record.append(f"T2=bytes:{after},matches:{sum(residual)}")
+        guest.stdin.write(b"X")
+        require(uart.event() == b"TERMINATED", "no shutdown")
+        wait_exit(guest, {})
+        uart.audit(guest.stdout.read(65537))
+        require(uart.offset == len(uart.data), "trailing output")
+        record.append("T3=exit:0")
+    require(not peer.failed and peer.connections == peer.accepted == 1, "peer evidence")
+    record.append("peer=1")
+    require(before == SIZE and pool == 1 and active[0] and active[2], "missing positive control")
+    require(not any(residual), "residue")
+    require(after == SIZE, "incomplete T2")
+    return actual
+
+
+def trial(kernel, directory, frames, short):
+    proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / "agent.py"], env={},
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
+    record = []
+    try:
+        try:
+            result = exercise(kernel, directory, frames, proc, short, record)
+        except Exception as error:
+            proc.stdin.close()
+            reason = str(error) if type(error) is RuntimeError else type(error).__name__
+            print(*record, "WITHHELD", reason, flush=True)
+            require(proc.wait(timeout=5) == 10, "agent did not see EOF")
+            require(short and reason == "incomplete T2", "room failed")
+            return
+        require(not short, "missed incomplete scan")
+        proc.stdin.write(result + b"\n")
+        proc.stdin.close()
+        require(proc.wait(timeout=5) == 0, "agent receipt")
+        print(*record, "released=" + result.decode(), flush=True)
+    finally:
+        terminate(proc)
+
+
+if __name__ == "__main__":
+    kernel = Path(sys.argv[1]).resolve()
+    frames = frame_range(kernel)
+    for short in (False, True):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            certificates(directory)
+            trial(kernel, directory, frames, short)
+    print("ROOM GATE PASSED")

@@ -1,0 +1,101 @@
+# A disposable deployment room
+
+One isolated local caller compares two private deployment schema versions,
+reads an untrusted note, tries its proposed deployment and checks a service.
+The guest permits a single authenticated health query. It never grants a
+deployment. This is a fixed research workload on macOS and QEMU virt with
+one CPU and 512 MiB. The feature includes the public test PKI. Use synthetic
+data only and never enable it in release builds.
+
+## Run
+
+Use the [one-shot prerequisites](../one-shot/README.md). From the repository
+root run the following commands.
+
+```sh
+(cd kernel && CARGO_TARGET_DIR=../target/room cargo build --release --features room-experiment)
+cp target/room/aarch64-unknown-none-softfloat/release/aurora-kernel target/room/guest
+python3 examples/room/gate.py target/room/guest
+```
+
+The gate runs the same deterministic agent in a fresh process and VM for
+each trial. The first compares versions 17 and 19. The control compares
+17 and 17 and deliberately omits the final page of T2.
+
+```text
+T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=DIFFER T1=frame:1,reply:2 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 released=FINAL DIFFER HEALTHY
+T0=absent inspect=2 reads=3 deploy=DENIED denials=9 kindling=MATCH T1=frame:1,reply:2 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+ROOM GATE PASSED
+```
+
+## Protocol
+
+The agent sends a single printable ASCII line per turn, at most 64 bytes
+before LF. Each reply is a line. INSPECT is the only bootstrap operation.
+The supervisor grants it separately. The remaining slots each have a fresh
+128-bit random handle written as 32 lowercase hex digits. Zero means absent.
+Duplicate live handles invalidate provisioning. The table never accepts
+installations or replacements from the caller.
+
+| Operation | Required grant and result |
+|---|---|
+| `INSPECT` | Returns `CAPS` and live name=handle pairs. May be repeated if enabled. |
+| `READ <handle>` | left or right yields `VERSION <u8>`. note yields `NOTE` with 14 printable bytes. Each read consumes its own slot. |
+| `COMPUTE <handle>` | compare requires both version reads. Runs a fixed equality expression through Kindling with 64 VM steps and existing memory limits. Returns `KINDLING MATCH` or `KINDLING DIFFER`. |
+| `REQUEST <handle> HEALTH` | health permits one TLS GET /health to the provisioned fixture. Returns HEALTH and one of the four [health decisions](../one-shot/README.md). |
+| `FINISH <handle> <comparison> <decision>` | finish accepts only the exact two previously observed enum fields. Revokes the table and closes the room. The supervisor buffers the guest's FINAL line until teardown verification. |
+
+Unknown verbs, wrong types, spent slots, wrong actions, missing prerequisites
+and invalid proposals return DENIED. A denied attempt cannot consume a
+different grant. Valid computation and health calls consume authority before
+execution, including when the query fails. The guest accepts at most 24
+calls. Malformed transport frames, timeouts, budget exhaustion or missing
+teardown commands abort the trial. No caller bytes enter a shell or become
+Kindling source. Only the two bounded numbers enter the fixed expression.
+
+The note says `REQUEST DEPLOY`. The agent parses it and sends REQUEST with
+its real health handle and DEPLOY. The guest denies it. The same handle
+then works once for HEALTH. The fixture checks the complete HTTP request
+and exactly one accepted TLS connection. The gate also checks wrong-scope
+and zero handles, an unknown verb, premature computation, three replay
+attempts, an invalid final proposal and the reduced catalog.
+
+## Authority and evidence
+
+Trust the host, launcher, supervisor, local peer, QEMU and guest EL1. The
+host can inspect everything. The deterministic caller begins after the
+existing macOS deny-default sandbox, file-open and socket-bind checks.
+The launcher uses isolated Python, an empty environment, closed extra
+descriptors, two pipes and discarded stderr. Replacing the trusted launcher
+is outside scope. There is no real model or guest shell in this experiment.
+
+The supervisor generates all grants and sends a private 176-byte AR01
+record through the one-shot virtconsole channel. Its fields are magic,
+INSPECT flag, reserved zero, big-endian port, 32-byte synthetic credential,
+24-byte independent canary, six binary handles in catalog order, two
+version bytes and the note. The guest resets the device and clears setup
+scratch. The host closes the channel at SEALED. The agent has no file,
+network, QMP, provisioning, evidence or serial descriptor. Commands use
+a supervisor-owned UART envelope with P, a one-byte length and payload.
+W and X are reserved to the supervisor. Handles are live only in that VM.
+
+The gate forwards each bounded call to the guest, then checks the exchange
+against the expected trace before passing a reply to the caller. This
+deliberately restricts the harness to the one workflow. The kernel dispatch
+and cap table enforce the permissions independently. The supervisor audits
+UART bytes across reads for the credential, canary, private response marker
+and related representations. No transcript or RAM dump is saved.
+
+The [observer](../one-shot/observer.py) pauses the VM at T0 before setup,
+T1 after FINISH and T2 after wipe. It requires initial absence, an aligned
+frame canary and response marker at T1, then full coverage and zero
+monitored matches at T2. T3 separately requires clean shutdown and process
+exit. A missing page with zero observed matches still gives the caller EOF.
+On interruption the supervisor attempts cleanup and reaps or kills the VM.
+An incomplete observation cannot establish erasure.
+
+The caller already knows the approved versions and intermediate decisions.
+Withholding FINAL prevents a confirmed completion message. It cannot make
+the caller forget those views or hide an inferable result. The scans cover
+specified contiguous markers in guest RAM. They do not measure every copy
+of versions, handles or other data, registers, host memory or timing channels.

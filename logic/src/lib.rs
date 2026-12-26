@@ -11,6 +11,10 @@
 mod health;
 
 #[cfg(test)]
+#[path = "../../kernel/src/room.rs"]
+mod room;
+
+#[cfg(test)]
 #[path = "../../kernel/src/smp/admission.rs"]
 mod admission;
 

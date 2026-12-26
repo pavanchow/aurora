@@ -197,11 +197,16 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 Two layers, both run in CI. The v0.4.5 release records are **282 host tests passed, 0 failed** and **190 boot-gate `ok` lines** (188 deterministic plus two optional live-network checks), 0 missing, 0 bad; details are in [TEST-RESULTS.md](TEST-RESULTS.md).
 
-**Development verification.** The host suite has 287 tests (219 logic).
+**Development verification.** The host suite has 292 tests (224 logic).
 The boot suite has 191 checks (189 deterministic and 2 optional). The four-CPU
 run requires one pinned kernel worker per CPU to be timer-preempted, resume,
 yield and exit. Secondary CPUs park permanently on the first wipe. EL0 and
 the shell remain on CPU 0. See [SMP limits](docs/HARDWARE-SECURITY.md#smp).
+
+The [agent room](examples/room/README.md) adds five host tests within
+that total. Its separate QEMU gate checks scoped handles, a Kindling
+comparison, denial of a deployment instruction and verified release or
+withholding of the final result.
 
 The [one-shot health experiment](examples/one-shot/README.md) adds three
 Rust policy tests within that total. Its separate macOS gate runs six

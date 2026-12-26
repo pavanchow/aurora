@@ -18,6 +18,7 @@ default = []
 test-anchors = []
 # QEMU-only synthetic health peer. Never part of a release.
 health-experiment = ["test-anchors"]
+room-experiment = ["health-experiment"]
 # QEMU raspi4b: BCM2711 UART/GIC addresses, EL3 bootstrap, PM watchdog off.
 raspi4 = []
 # Real BCM2711 RNG200. QEMU raspi4b does not map this device.

@@ -24,7 +24,7 @@ fn provision() -> Option<Session> {
     job.seal(record[4], port, allowed).then_some(job)
 }
 
-fn command() -> u8 {
+pub(crate) fn command() -> u8 {
     let start = timer::ticks();
     while timer::ticks().wrapping_sub(start) < 12000 {
         if let Some(b) = uart::UART.lock().try_get() {

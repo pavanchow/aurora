@@ -37,4 +37,5 @@ except PermissionError:
     pass
 else:
     os._exit(2)
-caller()
+if __name__ == "__main__":
+    caller()

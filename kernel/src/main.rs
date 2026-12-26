@@ -35,6 +35,10 @@ mod heap;
 mod health;
 #[cfg(feature = "health-experiment")]
 mod one_shot;
+#[cfg(feature = "room-experiment")]
+mod room;
+#[cfg(feature = "room-experiment")]
+mod room_io;
 mod history;
 mod isolation;
 mod kindling;
@@ -143,6 +147,10 @@ pub extern "C" fn kernel_main() -> ! {
     #[cfg(feature = "health-experiment")]
     if cfg!(feature = "health-experiment") {
         exceptions::enable_irqs();
+        #[cfg(feature = "room-experiment")]
+        if cfg!(feature = "room-experiment") {
+            room_io::run();
+        }
         one_shot::run();
     }
     sched::spawn(worker, 0);

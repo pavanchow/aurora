@@ -401,7 +401,7 @@ fn open() -> bool {
 }
 
 #[cfg(feature = "health-experiment")]
-pub fn receive_setup(record: &mut [u8; FRAME_CAP]) -> bool {
+pub fn receive_setup<const N: usize>(record: &mut [u8; N]) -> bool {
     if !open() {
         return false;
     }
@@ -409,9 +409,9 @@ pub fn receive_setup(record: &mut [u8; FRAME_CAP]) -> bool {
     let start = crate::timer::ticks();
     let mut offset = 0;
     let mut chunk = crate::zeroize::Zeroizing::new([0u8; FRAME_CAP]);
-    while offset < FRAME_CAP && crate::timer::ticks().wrapping_sub(start) < 12000 {
+    while offset < N && crate::timer::ticks().wrapping_sub(start) < 12000 {
         if let Some(n) = try_recv(&mut chunk) {
-            if n > FRAME_CAP - offset {
+            if n > N - offset {
                 break;
             }
             record[offset..offset + n].copy_from_slice(&chunk[..n]);
@@ -426,7 +426,7 @@ pub fn receive_setup(record: &mut [u8; FRAME_CAP]) -> bool {
     }
     let (begin, end) = scratch_range();
     crate::zeroize::bytes(unsafe { core::slice::from_raw_parts_mut(begin as *mut u8, end - begin) });
-    offset == FRAME_CAP
+    offset == N
 }
 
 fn handshake() -> bool {
