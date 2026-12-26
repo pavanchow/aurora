@@ -41,3 +41,16 @@ crate-disambiguator hashes differed. Cross-host bit-identical release-ELF
 reconstruction therefore remains open. Do not describe a local rebuild as the
 attested release file. The provenance attestation still covers the exact
 downloaded bytes, and SHA256SUMS remains the byte-level check.
+
+## Candidate cross-host check
+
+At 1101f83 the first comparison failed on all five files. After normalizing
+the standalone kernel's Cargo metadata (see [release notes](RELEASING.md)),
+clean checkouts of b7a5ad7 on macOS ARM64 and Linux x86-64 using Rust
+1.101.0 agreed on every payload and the manifest. SHA-256 of SHA256SUMS
+was `7a8d15da90bfeb6e2bb8efd47a1d6f9432f0de38d381618e7c4a1b4469af7ca0`.
+The same procedure on 77c490d agreed again, with manifest digest
+`a498af51c8b9d2b1b3d45d79eb2cc252427d784ccc613bba608a9e8a6e63f601`.
+The archive and SBOM incorporate commit time. Compare the same commit
+across hosts. These local results cover two particular environments and
+no published v0.5.0 bytes.

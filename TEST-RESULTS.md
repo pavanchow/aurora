@@ -2,22 +2,32 @@
 
 ## v0.5.0 candidate checks
 
-The host suite now has 297 tests (35 sim-library, 7 sim gates, 229 logic,
-5 Kindling differential, 18 network protocol and 3 X.509 mutation). The
+The host suite now has 306 tests (35 sim-library, 7 sim gates, 233 logic,
+5 Kindling differential, 23 network protocol and 3 X.509 mutation). The
 policy tests check foreign IDs, slot reuse and all eight secondary CPU
 subsets, including late arrivals after stop. The QEMU suite has 191 gates
 including two optional live checks.
 
-The [agent room](examples/room/README.md) adds ten host tests within
+The [agent room](examples/room/README.md) adds thirteen host tests within
 that total. Its separate QEMU gate checks scoped handles, a Kindling
 comparison, denial of a deployment instruction, disclosure labels and
 verified release or withholding of the final result.
 
 The [one-shot health experiment](examples/one-shot/README.md) adds three
-Rust policy tests within that total. Its separate macOS gate runs six
+Rust policy tests within that total. Its separate macOS and Linux gate runs six
 single-CPU sessions and an incomplete-scan control outside the 191 checks.
 
-Temporary QEMU builds also exercised startup failures outside the gate count.
+Additional [experimental checks](docs/EXPERIMENTS.md) include the two
+short-scan controls within six disclosure trials, eight isolated VMs in
+one supervisor batch and pinned EL0 scheduling in 1, 2 and 4 CPU boots.
+The batch exercises four document proposals, two fixed predicates, three
+budget denials and seven stale-handle checks. The [study](docs/ROOM-RESEARCH.md)
+reports the 42-session pilot and six additional AR03 observations.
+The Linux guest matched the monitored wipe and result controls.
+[Platform evidence](docs/PLATFORM-EVIDENCE.md) distinguishes physical Pi
+readback at EL2 from synthetic quote, DMA and power-interruption fixtures.
+
+Earlier temporary QEMU builds also exercised startup failures outside the gate count.
 Simulating CPU_ON success without starting CPU 3 and withholding its Pi
 spin-table word on emulated raspi4b both produced online mask `0x7`, stop
 mask `0x6` and shutdown code 0. A peer delayed until admission closed was
@@ -200,7 +210,6 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 
 ## Provenance
 
-The fresh full boot-test transcript for v0.4.5 is committed at
-`docs/boot-test.log`. Every from-scratch cryptographic primitive is checked
+The historical transcript is in the v0.4.5 tag. The [current log](docs/boot-test.log) covers the candidate. Every from-scratch cryptographic primitive is checked
 against its official RFC or NIST known-answer vectors, and the amnesia claim is
 proven inside QEMU on every build.

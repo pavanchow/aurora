@@ -400,8 +400,9 @@ The layers are:
 - A one-shot TCP client. It performs the SYN, SYN-ACK, ACK handshake, tracks the
   send and receive sequence numbers, sends a request, reassembles a segmented
   response, and closes with a FIN. It supports one active outbound connection at a
-  time and retransmits the SYN and re-ACKs a bounded number of times so a lost
-  packet cannot hang the client forever.
+  time. The sender holds one segment in flight, respects the peer window
+  and backs off its timeout for up to two retries within the overall operation
+  deadline. Local windows track remaining buffer space.
 - An HTTP/1.1 client. Given a host and path it opens TCP to port 80, sends
   `GET <path> HTTP/1.1` with a Host header and `Connection: close`, reads the
   status line, headers, and body, and exposes the body. A response carrying
@@ -475,9 +476,8 @@ The pieces, all from scratch with zero external crates.
   EncryptedExtensions, Certificate, CertificateVerify, and the server Finished,
   verifies the server Finished MAC against the transcript, sends the client
   Finished, and switches to application data. The whole client second flight
-  (ChangeCipherSpec, Finished, and the HTTP request) is sent as a single TCP
-  segment so a polled client with no data retransmit has the smallest possible
-  surface for a dropped segment.
+  (ChangeCipherSpec, Finished, and the HTTP request) uses the same bounded TCP
+  sender as the HTTP client.
 - Certificate handling parses each X.509 certificate as ASN.1 DER in
   `kernel/src/x509.rs`, pulling the public key, subject CN, subject alternative
   names, validity dates, issuer and subject DER Names, and the basicConstraints CA

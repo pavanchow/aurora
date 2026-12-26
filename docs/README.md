@@ -4,6 +4,10 @@ This index points to the unpublished v0.5.0 candidate architecture, design, secu
 
 | Document | Read it for |
 | --- | --- |
+| [Room study](ROOM-RESEARCH.md) | Results and limits of the Linux comparison |
+| [Experimental checks](EXPERIMENTS.md) | Sandbox, fixtures and paired reproduction |
+| [Platform evidence](PLATFORM-EVIDENCE.md) | Physical observations and synthetic contracts |
+| [Round record](ROUND-v0.5.0-REVIEW.md) | Candidate scope, review findings and resolutions |
 | [Architecture](ARCHITECTURE.md) | module owners, connector rules, diagram and migration plan |
 | [Design](../DESIGN.md) | boot flow, vault, wipe, isolation and network internals |
 | [Hardening plan](HARDENING-PLAN.md) | 191 boot checks and the open security work |

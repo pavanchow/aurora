@@ -22,6 +22,19 @@ Research candidate. No tag or release has been published for this candidate.
 - Host tests cover scheduling, liveness, capability consumption and disclosure.
   Experimental QEMU checks are tracked separately from the boot suite.
 
+- Linux seccomp and macOS confinement, typed equality and ordering workloads,
+  four untrusted document proposals, independent rooms, operation and VM
+  budgets, timing validation, run metadata and a separate experimental CI job.
+  Six further paired observations also matched on monitored cleanup.
+- Restricted per-core EL0 execution with local roots, a timer and fault gate
+  and measured peer retirement. The Pi selftest counts a seeded 32 MiB
+  frame pool at EL2 and reads the NIC revision without enabling DMA.
+- Bounded stop-and-wait TCP data retries and receive windows. The stack
+  still handles one connection at a time.
+- Dispatch and checkout checks, draft asset digest verification, native ARM64
+  container smoke and cross-host package checks. The candidate has 306 Rust
+  tests and 191 QEMU boot checks, including two optional network checks.
+
 ## [0.4.5] - 2026-12-25
 
 Hardening checkpoint with first-stage SMP, virtio-console control, POST support,

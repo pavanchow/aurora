@@ -386,11 +386,12 @@
 
 <section class="band" id="proof"><div class="wrap">
   <h2 class="big">The claim and its scope</h2>
+  <p class="lead">The v0.5.0 candidate studies disposable agent rooms. A caller can read private inputs, follow an untrusted note and still be denied authority to act on it. In a 42-session comparison and six further room trials, a disposable Linux guest matched the monitored cleanup and release outcomes. See the <a href="ROOM-RESEARCH.md">research draft</a>.</p>
   <p class="lead">The zeroization claim is bounded. A wipe overwrites the session key, vault region, frame pool, network buffers, kernel heap, history, per-task stacks, exception stack except a live frame, and the free main stack. The boot gate plants a distinctive secret, wipes, and requires zero occurrences in the managed regions it can scan. Pre-wipe controls cover the vault, frame pool and heap; stack classes are post-wipe scans only, and no seeded canary is read from the session-key buffer. The key and stack overwrites rest on the wipe implementation and its zeroize calls.</p>
   <p class="lead">This is not a claim that every byte of physical DRAM, every cache line, CPU register, device memory or the live stack frames above SP is zero. The ordinary wipe scrubs its completed body frame, but its wrapper/caller frames remain live; the panic path uses a dedicated 32 KiB wipe stack and clears general registers, but neither defeats a physical memory observer. The <a href="https://github.com/pavanchow/aurora#honest-limits">honest limits</a> list those boundaries.</p>
   <pre class="block"><span class="cm"># the QEMU boot gate: build, boot headless, drive every gate</span>
 $ ./scripts/boot-test.sh
-190 lines marked ok   ·   0 MISS   ·   0 BAD
+191 lines marked ok   ·   0 MISS   ·   0 BAD
 QEMU exit code: 0
 <span class="g">BOOT TEST PASSED</span>
 
@@ -401,7 +402,7 @@ QEMU exit code: 0
 
 <span class="cm"># the host vector tests: the exact pure modules the kernel compiles</span>
 $ cargo test --workspace
-total <span class="g">282 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
+total <span class="g">306 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
                               <span class="cm"># schedule, x25519, HKDF, Ed25519, HMAC,</span>
                               <span class="cm"># SHA-256/512, ECDSA P-256, RSA, X.509,</span>
                               <span class="cm"># allocators, page tables, scheduler</span></pre>
@@ -416,7 +417,7 @@ total <span class="g">282 passed, 0 failed</span>   <span class="cm"># ChaCha20/
     <div class="crow"><b>From-scratch and unikernel teaching kernels</b><p>Boot on QEMU virt and show how a kernel comes up: MMU, timer, scheduler, syscalls. They teach the machine, but forgetting and authenticated networking are not the point they are making.</p></div>
     <div class="crow self"><b>Aurora</b><p>A real bootable aarch64 kernel in that from-scratch lineage, rebuilt around amnesia for agents. It adds an in-RAM encrypted vault, an EL0 isolation boundary, a hand-written authenticated TLS 1.3 client, and a measured wipe on demand, on panic, and on shutdown, all with zero external crates and a boot test that asserts the secret is gone.</p></div>
   </div>
-  <p class="lead" style="margin-top:26px">No default revocation check (an opt-in stapled-OCSP policy exists), no secure boot, no defense against a physical bus or cold-RAM attacker. The <a href="https://github.com/pavanchow/aurora#honest-limits">honest limits</a> are written down in full, not glossed over. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">public hardening plan</a> tracks implemented and open work, <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture map</a> defines domain modules and connectors, <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md">hardware security architecture</a> covers secure boot, DMA/cold-RAM, SMP and post-quantum limits, and <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">v0.4.5 test results</a> record the exact gates.</p>
+  <p class="lead" style="margin-top:26px">No default revocation check (an opt-in stapled-OCSP policy exists), no secure boot, no defense against a physical bus or cold-RAM attacker. The <a href="https://github.com/pavanchow/aurora#honest-limits">honest limits</a> are written down in full, not glossed over. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">public hardening plan</a> tracks implemented and open work, <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture map</a> defines domain modules and connectors, <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md">hardware security architecture</a> covers secure boot, DMA/cold-RAM, SMP and post-quantum limits, and <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">v0.5.0 candidate test results</a> record the exact gates.</p>
 </div></section>
 
 <section class="band" id="inside"><div class="wrap">
@@ -475,7 +476,7 @@ vault put api-key s3cr3t
 vault get api-key
 wipe
 
-<span class="cm"># the proof: 190 ok gate lines and 282 host tests at v0.4.5</span>
+<span class="cm"># the proof: 191 ok gate lines and 306 host tests in the v0.5.0 candidate</span>
 ./scripts/boot-test.sh
 cargo test --workspace
 
