@@ -182,7 +182,7 @@ el1t_sync:
     SAVE_CTX
     mov     x0, sp
     mov     x1, #0
-    bl      rust_fault_handler
+    b       fault_wipe_entry
     b       .
 
 el1t_irq:
@@ -202,7 +202,7 @@ el1t_err:
     SAVE_CTX
     mov     x0, sp
     mov     x1, #1
-    bl      rust_fault_handler
+    b       fault_wipe_entry
     b       .
 
 el1h_err:
@@ -214,7 +214,7 @@ el1h_err:
     SAVE_CTX
     mov     x0, sp
     mov     x1, #2
-    bl      rust_fault_handler
+    b       fault_wipe_entry
     b       .
 "#
 );
@@ -270,7 +270,7 @@ extern "C" fn rust_sync_handler(sp: usize) -> usize {
         // SVC taken from EL1: a trusted in-kernel caller, pointers not checked.
         syscall::dispatch(sp, false)
     } else {
-        rust_fault_handler(sp, 3)
+        unsafe { fault_wipe_entry(sp, 3) }
     }
 }
 
@@ -306,24 +306,15 @@ extern "C" fn rust_lower_sync_handler(sp: usize) -> usize {
     }
 }
 
-#[no_mangle]
-extern "C" fn rust_fault_handler(sp: usize, kind: u64) -> ! {
-    // Kill switch FIRST, before any println! (UART lock) or vault/session lock:
-    // scrub session RAM lock-free. A fault taken while a secret operation already
-    // holds one of those locks must still wipe, and re-taking a held lock on a
-    // single core would deadlock. The diagnostics below are best-effort reporting.
-    let scrubbed = crate::wipe::wipe_forced();
+extern "C" {
+    fn fault_wipe_entry(sp: usize, kind: u64) -> !;
+}
 
-    let esr = esr_el1();
-    let far = far_el1();
-    let frame = unsafe { &*(sp as *const TrapFrame) };
-    let ec = esr >> 26;
+#[no_mangle]
+extern "C" fn fault_after_wipe(scrubbed: usize, sp: usize, kind: u64, ec: u64) -> ! {
     println!();
     println!("*** EXCEPTION (kind {}) ***", kind);
-    println!("  ESR_EL1 = {:#018x}  (EC={:#04x})", esr, ec);
-    println!("  FAR_EL1 = {:#018x}", far);
-    println!("  ELR     = {:#018x}", frame.elr);
-    println!("  SPSR    = {:#018x}", frame.spsr);
+    println!("  ESR_EL1 (EC={:#04x})", ec);
     println!("  {}", describe_ec(ec));
 
     // Prove the fault edge is closed: the trap frame was saved on the dedicated

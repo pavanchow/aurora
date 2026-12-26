@@ -150,6 +150,8 @@ fn launch() {
     if cpu == 0 {
         assert!(sched::kill_task(spin));
     } else {
+        #[cfg(feature = "smp-stop-test")]
+        unsafe { core::arch::asm!(".inst 0x4f00e43f", options(nostack)) };
         mark(&LIVE);
     }
 }

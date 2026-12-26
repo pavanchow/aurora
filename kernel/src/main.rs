@@ -359,44 +359,42 @@ panic_wipe_entry:
     mrs     x9, mpidr_el1
     tst     x9, #0xff
     b.ne    secondary_fatal
+    mov     x0, xzr
+    mov     x1, xzr
+
+.global fault_wipe_entry
+fault_wipe_entry:
+    // Keep only the exception stack address, kind and exception class.
+    msr     daifset, #0xf
+    mrs     x2, esr_el1
+    lsr     x2, x2, #26
+    msr     esr_el1, xzr
+    msr     far_el1, xzr
+    msr     elr_el1, xzr
+    msr     spsr_el1, xzr
+    msr     tpidr_el0, xzr
+    msr     tpidr_el1, xzr
+    msr     sp_el0, xzr
     ldr     x9, =PANIC_WIPE_STACK
     add     x9, x9, #32768
     mov     sp, x9
-    bl      wipe_forced
-    // The wipe just scrubbed the old call stack. Clear everything except the
-    // returned byte count before printing and halting on this clean stack.
-    mov     x1, xzr
-    mov     x2, xzr
-    mov     x3, xzr
-    mov     x4, xzr
-    mov     x5, xzr
-    mov     x6, xzr
-    mov     x7, xzr
-    mov     x8, xzr
-    mov     x9, xzr
-    mov     x10, xzr
-    mov     x11, xzr
-    mov     x12, xzr
-    mov     x13, xzr
-    mov     x14, xzr
-    mov     x15, xzr
-    mov     x16, xzr
-    mov     x17, xzr
-    mov     x18, xzr
-    mov     x19, xzr
-    mov     x20, xzr
-    mov     x21, xzr
-    mov     x22, xzr
-    mov     x23, xzr
-    mov     x24, xzr
-    mov     x25, xzr
-    mov     x26, xzr
-    mov     x27, xzr
-    mov     x28, xzr
-    mov     x29, xzr
-    mov     x30, xzr
+    .irp    reg, x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x19,x20,x21,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
     CLEAR_PANIC_SIMD
-    bl      panic_after_wipe
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    bl      wipe_forced
+    .irp    reg, x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
+    CLEAR_PANIC_SIMD
+    cbz     x19, panic_after_wipe
+    mov     x1, x19
+    mov     x2, x20
+    mov     x3, x21
+    bl      fault_after_wipe
     b       .
 "#
 );
