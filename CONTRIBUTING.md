@@ -19,7 +19,11 @@ cargo test --workspace     # host unit tests (282)
 
 Requirements: Rust stable, the `aarch64-unknown-none-softfloat` target, and
 `qemu-system-aarch64`. The v0.4.5 records used rustc 1.100.1 and QEMU 11.1.2, with
-282 host tests and 190 `ok` boot-gate lines. `scripts/demo.sh` installs the target
+282 host tests and 190 `ok` boot-gate lines (188 deterministic plus 2 optional,
+0 missing and 0 bad). Host totals are 35 + 7 + 214 + 5 + 18 + 3 = 282; release
+reproducibility built 5 files in 2 clean worktrees at Rust 1.101.0. The source
+has 66 Rust files, 29,601 lines and 3 crate manifests at 0.4.5; v0.4.4 had 256
+host tests and 158 gates. The snapshot date is 2026-12-25. `scripts/demo.sh` installs the target
 through rustup if it is missing. On macOS install QEMU with `brew install qemu`;
 on Debian/Ubuntu, use `sudo apt-get install qemu-system-arm`.
 

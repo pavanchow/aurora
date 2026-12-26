@@ -145,7 +145,10 @@ At v0.4.5 the largest hand-written files were `kernel/src/net.rs` (2717 lines),
 `ReqWriter` live in `kernel/src/net/http.rs` (90 lines), the line editor in
 `shell/editor.rs` (139), and vault dispatch in `shell/vault.rs` (113); `shell.rs`
 is 472 lines. Generated `public_roots.rs` is data and is excluded from the
-modularity target.
+modularity target. This v0.4.5 snapshot (2026-12-25) has 282 host tests, 190
+QEMU ok lines (188 deterministic, 2 optional, 0 missing, 0 bad), 5 release
+assets from 2 clean worktrees at Rust 1.101.0; v0.4.4 had 256 host tests and
+158 gates.
 
 ## Definition of done for the modularity work
 
