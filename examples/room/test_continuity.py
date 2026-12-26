@@ -33,6 +33,13 @@ class Continuity(unittest.TestCase):
         self.plan = ac.Plan.load(FIXTURE)
         self.supervisor = ac.Supervisor(None)
 
+    def test_reject_insufficient_budget_before_launch(self):
+        for role in ("producer", "consumer"):
+            for limits in ((21, 4, 4096), (22, 3, 4096), (22, 4, 4095)):
+                job = replace(getattr(self.plan, role), limits=limits)
+                with self.subTest(role=role, limits=limits), self.assertRaisesRegex(ValueError, "budget"):
+                    replace(self.plan, **{role: job})
+
     def test_strict_plan_and_separate_schemas(self):
         self.assertFalse(self.plan.producer.newer)
         self.assertTrue(self.plan.consumer.newer)

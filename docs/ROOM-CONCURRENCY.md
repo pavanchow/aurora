@@ -50,7 +50,8 @@ The supervisor waits at four bounded barriers.
    then waits for both sets of probes before either actor can spend a grant.
 4. After T1 both guests and actors must still be live before either guest
    receives W. Wipe, T2, shutdown, reaping and release then proceed
-   independently. A broken barrier wakes the other worker. A missing
+   independently. A broken barrier aborts all of the pair's remaining waits. If attachment
+   fails, neither guest receives foreign probes. A missing
    overlap fails the pair test even if a surviving room had all the
    evidence required to release its own answer.
 
@@ -114,7 +115,8 @@ other guest must independently complete its scans, teardown and release.
 
 AC01 requires explicit PUBLIC_EQUALITY export and acceptance, an AR03
 producer and an AR04 consumer. Both output labels in each workload must
-be PUBLIC. The consumer must specify PREVIOUS_EQUALITY as its left input
+be PUBLIC. Both jobs must allow at least 22 calls, four steps and 4096
+Kindling bytes for the fixed trace. The consumer must specify PREVIOUS_EQUALITY as its left input
 and 1 as its right input. Both jobs use the strict [workload schema](../examples/room/workload.py).
 Duplicate fields, additional fields, unknown labels, alternative sources,
 unapproved destinations and private policies fail before launch.

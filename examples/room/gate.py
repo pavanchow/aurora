@@ -87,6 +87,21 @@ def verify_usage(event, calls, denials, executed, reserved):
             "guest accounting mismatch")
 
 
+def validate_scan(phase, size, observed, extra, calls, session, start):
+    seen, pool, counts = observed
+    require(type(seen) is int and seen == size and type(pool) is int and pool >= 0
+            and type(counts) is list and len(counts) == 5 + len(extra)
+            and all(type(n) is int and n >= 0 for n in counts), "invalid scan")
+    if phase == "T1":
+        require(seen == SIZE and pool == 1 and counts[0] and bool(counts[2]) == bool(calls),
+                "missing positive control")
+    else:
+        require(phase in ("T0", "T2") and pool == 0 and not any(counts), "unexpected markers")
+    if session:
+        session.observe(phase, counts, start)
+    return seen, pool, counts[:5]
+
+
 def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe,
              learned=False, *, session=None, model=None):
     versions, outputs = job.versions, job.outputs
@@ -108,22 +123,16 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
         record_elapsed(metrics, "startup", started)
 
-        def scan(phase, size=SIZE):
+        def scan(phase, size=SIZE, *, exchanges=0):
             start = time.monotonic_ns()
-            seen, pool, counts = observer.scan(canary, token, peer.marker, size, extra=extra)
+            observed = observer.scan(canary, token, peer.marker, size, extra=extra)
             record_elapsed(metrics, phase, start)
-            require(type(seen) is int and seen == size and type(pool) is int and pool >= 0
-                    and type(counts) is list and len(counts) == 5 + len(extra)
-                    and all(type(n) is int and n >= 0 for n in counts), "invalid scan")
-            if session:
-                session.observe(phase, counts, start)
-                counts = counts[:5]
+            seen, pool, counts = validate_scan(phase, size, observed, extra, exchanges, session, start)
             metrics[phase] = counts
             metrics[phase + "_bytes"] = seen
             return seen, pool, counts
 
-        size, _, initial = scan("T0")
-        require(size == SIZE and not any(initial), "T0 failed")
+        scan("T0")
         record.append("T0=absent")
         packet = struct.pack(">4sBBH32s24s", b"AR04" if job.newer else b"AR03", 1, 0, peer.port, token, canary)
         labels = bytes((PRIVATE, PRIVATE, PUBLIC, SEALED, *outputs))
@@ -210,7 +219,7 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         record_elapsed(metrics, "operation", started)
         metrics.update(calls=spent, denials=denials, exchanges=calls)
         record.append(f"calls={spent} denials={denials}")
-        before, pool, active = scan("T1")
+        _, pool, active = scan("T1", exchanges=calls)
         metrics["aligned"] = pool
         record.append(f"T1=frame:{pool},reply:{active[2]}")
         if session:
@@ -229,8 +238,6 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         record.append("T3=exit:0")
     require(not peer.failed and peer.connections == peer.accepted == calls, "peer evidence")
     record.append(f"peer={calls}")
-    require(before == SIZE and pool == 1 and active[0] and bool(active[2]) == bool(calls), "missing positive control")
-    require(not any(residual), "residue")
     if actual == b"CANCELLED":
         reason = cancelled or (session and session.stopped)
         require(reason, "unexpected cancellation")

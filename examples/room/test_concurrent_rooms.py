@@ -51,6 +51,27 @@ class Concurrent(unittest.TestCase):
                     session.observe(phase, counts, 0)
         self.assertEqual(session.foreign, {})
 
+    def test_interruption_requires_the_full_live_control_first(self):
+        session = rooms.Session(rooms.Rendezvous(), 0, "lose-observer")
+        session.probes, session.started = 2, 1
+        for aligned, canary, reply in ((0, 1, 1), (2, 2, 1), (1, 0, 1), (1, 1, 0)):
+            row = (gate.SIZE, aligned, [canary, 1, reply, 0, 0])
+            with self.assertRaisesRegex(RuntimeError, "positive control"):
+                gate.validate_scan("T1", gate.SIZE, row, (), 1, session, 2)
+            self.assertIsNone(session.stopped)
+            self.assertEqual(session.foreign, {})
+
+    def test_broken_attachment_cannot_proceed_to_foreign_probes(self):
+        group = rooms.Rendezvous()
+        group.barriers["attached"].abort()
+        self.assertFalse(group.meet(0, "attached"))
+        self.assertTrue(all(b.broken for b in group.barriers.values()))
+        session = rooms.Session(group, 1, "run")
+        session.proc = Mock()
+        with patch.object(rooms, "request", return_value=b"INSPECT"):
+            self.assertEqual(session.activate(None), 0)
+        self.assertEqual(session.probes, 0)
+
     def test_cancel_must_intercept_a_live_exact_request(self):
         session = rooms.Session(rooms.Rendezvous(), 0, "cancel")
         session.proc, session.peer = Mock(), Mock(connections=0)

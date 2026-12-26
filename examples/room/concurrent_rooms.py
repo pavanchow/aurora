@@ -42,6 +42,7 @@ class Rendezvous:
             self.barriers[phase].wait()
         except threading.BrokenBarrierError:
             # A failed sibling cannot veto an independently observed result.
+            self.abort()
             return False
         self.intervals[index][phase] = start, time.monotonic_ns()
         return True
@@ -83,7 +84,7 @@ class Session:
     def activate(self, uart):
         self.first = request(self.proc)
         require(self.first == b"INSPECT", "missing confined actor")
-        if not self.meet("sealed"):
+        if not self.sibling or not self.meet("sealed"):
             return 0
         ids = self.sibling.ids
         for line in (b"READ " + ids[0].hex().encode(),

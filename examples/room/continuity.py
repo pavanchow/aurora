@@ -35,6 +35,9 @@ class Plan:
                 or self.consumer.outputs != (PUBLIC, PUBLIC)
                 or self.consumer.versions != bytes((0, 1))):
             raise ValueError("unapproved continuity policy")
+        for job in (self.producer, self.consumer):
+            if any(n < cost for n, cost in zip(job.limits, (22, 4, 4096), strict=True)):
+                raise ValueError("insufficient continuity budget")
 
     @classmethod
     def load(cls, path):
