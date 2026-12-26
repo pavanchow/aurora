@@ -438,6 +438,10 @@ fn reset_device(base: usize) -> bool {
 }
 
 pub fn on_wipe() -> bool {
+    #[cfg(feature = "raspi4-genet-loopback")]
+    if !genet::loopback::on_wipe() {
+        return false;
+    }
     let base = unsafe { NET.base };
     let stopped = base == 0 || reset_device(base);
     unsafe {

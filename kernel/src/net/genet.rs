@@ -1,4 +1,4 @@
-//! Physical Pi 4B selftest. Only the MDIO command register is writable here.
+//! Pi 4B PHY reads. Only the dedicated loopback image programs packet DMA.
 const MDIO: usize = 0xe14;
 const RDMA: usize = 0x3044;
 const TDMA: usize = 0x5044;
@@ -59,7 +59,7 @@ fn dma_off(bus: &mut impl Bus) -> Result<(), Failure> {
     }
 }
 
-fn probe(bus: &mut impl Bus, rev: u32) -> Result<u32, Failure> {
+fn sample(bus: &mut impl Bus, rev: u32) -> Result<(u32, [u16; 2]), Failure> {
     if !matches!((rev >> 24) & 15, 6 | 7) {
         return Err(Failure::Revision);
     }
@@ -72,15 +72,20 @@ fn probe(bus: &mut impl Bus, rev: u32) -> Result<u32, Failure> {
     if phy(bus, 0)? & 0xde00 != 0x1000 {
         return Err(Failure::InvalidControl);
     }
-    // Link is latched low. Discard the first sample's link bit, retain fault checks.
-    let mut status = 0;
-    for _ in 0..2 {
-        status = phy(bus, 1)?;
-        if status & 0x1a != 8 {
+    let mut samples = [0; 2];
+    for value in &mut samples {
+        *value = phy(bus, 1)?;
+        if *value & 0x1a != 8 {
             return Err(Failure::InvalidStatus);
         }
     }
     dma_off(bus)?;
+    Ok((id, samples))
+}
+
+fn probe(bus: &mut impl Bus, rev: u32) -> Result<u32, Failure> {
+    // Link loss is latched low on the first read.
+    let (id, [_, status]) = sample(bus, rev)?;
     if status & 4 == 0 {
         Err(Failure::NoCarrier)
     } else if status & 0x20 == 0 {
@@ -91,21 +96,27 @@ fn probe(bus: &mut impl Bus, rev: u32) -> Result<u32, Failure> {
 }
 
 #[cfg(not(test))]
-pub(crate) fn check_link(rev: u32) {
-    use core::arch::asm;
-    const GENET: usize = 0xfd58_0000;
-    struct Mmio;
-    impl Bus for Mmio {
-        fn read(&mut self, offset: usize) -> u32 {
-            unsafe { ((GENET + offset) as *const u32).read_volatile() }
-        }
-        fn command(&mut self, value: u32) {
-            unsafe {
-                ((GENET + MDIO) as *mut u32).write_volatile(value);
-                asm!("dsb sy", options(nostack));
-            }
+const GENET: usize = 0xfd58_0000;
+
+#[cfg(not(test))]
+struct Mmio;
+
+#[cfg(not(test))]
+impl Bus for Mmio {
+    fn read(&mut self, offset: usize) -> u32 {
+        assert!(offset.is_multiple_of(4) && offset <= 0x504c);
+        unsafe { ((GENET + offset) as *const u32).read_volatile() }
+    }
+    fn command(&mut self, value: u32) {
+        unsafe {
+            ((GENET + MDIO) as *mut u32).write_volatile(value);
+            core::arch::asm!("dsb sy", options(nostack));
         }
     }
+}
+
+#[cfg(not(test))]
+pub(crate) fn check_link(rev: u32) {
     assert_eq!(crate::smp::cpu_id(), 0);
     crate::println!("[pi] GENET SYS_REV_CTRL={:#010x} (MDIO probe)", rev);
     let id = match probe(&mut Mmio, rev) {
@@ -124,3 +135,12 @@ pub(crate) fn check_link(rev: u32) {
 #[cfg(test)]
 #[path = "genet_tests.rs"]
 mod tests;
+
+#[cfg(not(test))]
+#[cfg(feature = "raspi4-genet-loopback")]
+#[path = "genet_loop.rs"]
+pub(crate) mod loopback;
+
+#[cfg(test)]
+#[path = "genet_loop.rs"]
+mod loopback;

@@ -147,6 +147,10 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Scheduler: register the boot context as task 0, then spawn workers.
     sched::init_boot_task();
+    #[cfg(feature = "raspi4-genet-loopback")]
+    if cfg!(feature = "raspi4-genet-loopback") {
+        net::genet::loopback::run();
+    }
     #[cfg(feature = "health-experiment")]
     if cfg!(feature = "health-experiment") {
         exceptions::enable_irqs();

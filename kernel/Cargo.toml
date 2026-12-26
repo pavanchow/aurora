@@ -39,6 +39,8 @@ raspi4-early-watchdog = ["raspi4"]
 raspi4-hw-selftest = ["raspi4-rng200", "raspi4-bootlog", "raspi4-selftest", "raspi4-reboot", "raspi4-early-watchdog"]
 # Physical-board PHY link check only. No packet DMA.
 raspi4-genet = ["raspi4-hw-selftest"]
+# Lab image only. Cable disconnected, one MAC loopback, no session.
+raspi4-genet-loopback = ["raspi4-genet"]
 
 [profile.dev]
 panic = "abort"
