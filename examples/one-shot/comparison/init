@@ -1,0 +1,27 @@
+#!/bin/busybox sh
+set -eu
+b=/bin/busybox
+$b mount -t devtmpfs devtmpfs /dev
+$b mount -t proc proc /proc
+$b mount -t sysfs sysfs /sys
+$b stty raw -echo </dev/ttyAMA0
+$b dmesg | $b grep -q 'heap free:on'
+for mod in virtio_mmio failover net_failover virtio_net; do
+    $b insmod /$mod.ko
+done
+$b ip link set eth0 up
+$b ip addr add 10.0.2.15/24 dev eth0
+ulimit -c 0
+/usr/bin/python3 -I -S -B /broker.py
+for driver in virtio_net virtio_console; do
+    for dev in /sys/bus/virtio/drivers/$driver/virtio*; do
+        [ -L "$dev" ] || exit 1
+        echo "${dev##*/}" > /sys/bus/virtio/drivers/$driver/unbind
+    done
+done
+echo 3 > /proc/sys/vm/drop_caches
+echo '[health] SCRUBBED'
+read -r -n 1 command
+[ "$command" = X ] || exit 1
+echo '[health] TERMINATED'
+exec $b poweroff -f

@@ -1,6 +1,7 @@
 """Trusted one-shot supervisor and acceptance gate. No planner-supplied configuration."""
 from contextlib import ExitStack
 from pathlib import Path
+import os
 import secrets
 import select
 import socket
@@ -58,7 +59,7 @@ def abort(guest, record):
         record.append(f"exit={guest.returncode} wipe=unverified")
 
 
-def launch(kernel, stack, record):
+def launch(kernel, stack, record, initrd):
     control, setup = [stack.enter_context(s) for s in socket.socketpair()]
     monitor, qmp = [stack.enter_context(s) for s in socket.socketpair()]
     args = ["qemu-system-aarch64", "-M", "virt", "-cpu", "max", "-smp", "1", "-m", "512",
@@ -69,6 +70,10 @@ def launch(kernel, stack, record):
             "-device", "virtio-serial-device", "-device", "virtconsole,chardev=provision",
             "-chardev", f"socket,id=observer,fd={qmp.fileno()}", "-mon", "chardev=observer,mode=control",
             "-kernel", kernel]
+    if initrd:
+        args[args.index("virtconsole,chardev=provision")] = "virtserialport,chardev=provision,name=setup"
+        args.extend(["-initrd", initrd, "-append",
+                     "console=ttyAMA0 quiet loglevel=0 init_on_free=1 panic=-1"])
     guest = subprocess.Popen(args, pass_fds=(setup.fileno(), qmp.fileno()), stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
     stack.callback(abort, guest, record)
@@ -114,42 +119,72 @@ class Uart:
         return value[7:]
 
 
-def exercise(kernel, directory, frames, case, record, fail_observation):
+def wait_exit(guest, metrics):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        pid, status, usage = os.wait4(guest.pid, os.WNOHANG)
+        if pid:
+            guest.returncode = os.waitstatus_to_exitcode(status)
+            metrics["peak_rss_bytes"] = usage.ru_maxrss  # Darwin
+            metrics["exit"] = guest.returncode
+            require(guest.returncode == 0, "T3 failed")
+            return
+        time.sleep(0.001)
+    raise RuntimeError("T3 timeout")
+
+
+def exercise(kernel, directory, frames, case, record, fail_observation, initrd, metrics):
     token = secrets.token_hex(16).encode()
     canary = secrets.token_bytes(24)
     with ExitStack() as stack:
         peer = Peer(directory, token, case)
         stack.callback(peer.close)
-        guest, control, monitor = launch(kernel, stack, record)
+        started = time.monotonic()
+        guest, control, monitor = launch(kernel, stack, record, initrd)
         observer = Observer(monitor, directory, frames)
         stack.callback(observer.reader.close)
+        def scan(phase, size=SIZE):
+            start = time.monotonic()
+            seen, pool, counts = observer.scan(canary, token, peer.marker, size)
+            metrics[phase] = counts
+            metrics[phase + "_ms"] = round(1000 * (time.monotonic() - start), 2)
+            metrics[phase + "_bytes"] = seen
+            return seen, pool, counts
+
         forbidden = (token, canary, peer.marker, b"deployment:", b"private-extra",
                      b"Authorization: Bearer ", b"AH01", token.hex().encode(), canary.hex().encode())
         uart = Uart(guest, forbidden)
         require(uart.event() == b"UNPROVISIONED", "guest not ready")
-        size, _, initial = observer.scan(canary, token, peer.marker)
+        metrics["startup_ms"] = round(1000 * (time.monotonic() - started), 2)
+        size, _, initial = scan("T0")
         require(size == SIZE and not any(initial), "T0 failed")
         record.append("T0=absent")
         packet = struct.pack(">4sBBH32s24s", b"AH01", 1, case != "unauthorized", peer.port, token, canary)
         control.sendall(packet)
         require(uart.event() == b"SEALED", "seal failed")
         control.close()
+        started = time.monotonic()
         if case == "repeated":
             require(uart.perform() == b"HEALTHY", "initial use failed")
         result = uart.perform()
-        before, pool, active = observer.scan(canary, token, peer.marker)
+        metrics["operation_ms"] = round(1000 * (time.monotonic() - started), 2)
+        metrics["decision"] = result.decode()
+        before, pool, active = scan("T1")
+        metrics["aligned"] = pool
         record.append(f"T1=frame:{pool},reply:{active[2]}")
+        started = time.monotonic()
         guest.stdin.write(b"W")
         require(uart.event() == b"SCRUBBED", "no scrub report")
-        after, _, residual = observer.scan(canary, token, peer.marker,
-                                           SIZE - 4096 if fail_observation else SIZE)
+        metrics["cleanup_ms"] = round(1000 * (time.monotonic() - started), 2)
+        after, _, residual = scan("T2", SIZE - 4096 if fail_observation else SIZE)
         record.append(f"T2=bytes:{after},matches:{sum(residual)}")
         guest.stdin.write(b"X")
         require(uart.event() == b"TERMINATED", "no shutdown request")
-        require(guest.wait(timeout=10) == 0, "T3 failed")
+        wait_exit(guest, metrics)
         uart.audit(guest.stdout.read(65537))
         require(uart.offset == len(uart.data), "trailing output")
         record.append("T3=exit:0")
+    metrics.update(connections=peer.connections, accepted=peer.accepted)
     expected_calls = int(case not in ("unauthorized", "unavailable"))
     require(not peer.failed and peer.connections == peer.accepted == expected_calls, "peer evidence")
     record.append(f"peer={peer.accepted}")
@@ -161,7 +196,9 @@ def exercise(kernel, directory, frames, case, record, fail_observation):
     return result
 
 
-def run(kernel, directory, frames, case, fail_observation=False):
+def run(kernel, directory, frames, case, fail_observation=False, *, initrd=None, metrics=None):
+    metrics = {} if metrics is None else metrics
+    start = time.monotonic()
     record = []
     proc = planner()
     try:
@@ -171,21 +208,31 @@ def run(kernel, directory, frames, case, fail_observation=False):
                 d = Path(tmp)
                 for name in ("chain.crt", "leaf.key"):
                     (d / name).symlink_to(directory / name)
-                answer = exercise(kernel, d, frames, case, record, fail_observation)
+                answer = exercise(kernel, d, frames, case, record, fail_observation, initrd, metrics)
         except Exception as error:
             proc.stdin.close()
             reason = str(error) if type(error) is RuntimeError else type(error).__name__
             print(case, *record, "WITHHELD", reason, flush=True)
             require(proc.wait(timeout=5) == 10, "planner did not observe EOF")
+            metrics.update(withheld=reason, eof=True)
             require(fail_observation and reason == "incomplete T2", "experiment failed")
             return
         require(not fail_observation, "missing failure")
         proc.stdin.write(answer + b"\n")
         proc.stdin.close()
         require(proc.wait(timeout=5) == 0, "planner receipt")
+        metrics["released"] = answer.decode()
         print(case, *record, "released=" + answer.decode(), flush=True)
     finally:
+        metrics["total_ms"] = round(1000 * (time.monotonic() - start), 2)
         terminate(proc)
+
+
+def certificates(directory):
+    subprocess.run(["bash", ROOT / "scripts/gen-testchain.sh", directory], check=True,
+                   stdout=subprocess.DEVNULL)
+    (directory / "chain.crt").write_bytes((directory / "leaf.crt").read_bytes()
+                                           + (directory / "int.crt").read_bytes())
 
 
 def main():
@@ -193,10 +240,7 @@ def main():
     frames = frame_range(kernel)
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
-        subprocess.run(["bash", ROOT / "scripts/gen-testchain.sh", directory], check=True,
-                       stdout=subprocess.DEVNULL)
-        (directory / "chain.crt").write_bytes((directory / "leaf.crt").read_bytes()
-                                               + (directory / "int.crt").read_bytes())
+        certificates(directory)
         for case in EXPECTED:
             run(kernel, directory, frames, case)
         run(kernel, directory, frames, "healthy", fail_observation=True)

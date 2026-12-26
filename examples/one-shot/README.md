@@ -66,8 +66,9 @@ specific contiguous byte strings, excluding other encodings, fragments,
 registers, device buffers and host copies. On disruption the supervisor
 attempts wipe and shutdown, then kills a stalled VM. An incomplete
 observation cannot establish erasure. No claim covers host crashes or
-physical hardware. A native Python process lacks this same QMP RAM
-observation boundary, so no comparative result is claimed.
+physical hardware. A native Python process lacks this QMP RAM
+observation boundary. The [paired pilot](comparison/README.md) runs
+Python in a disposable Linux VM under the same external observer.
 
 ## Review follow-up
 
