@@ -3,7 +3,9 @@ from contextlib import nullcontext
 from dataclasses import replace
 import hashlib
 import json
+import os
 from pathlib import Path
+import select
 import subprocess
 import sys
 import tempfile
@@ -136,9 +138,9 @@ class InferenceTests(unittest.TestCase):
 
     def test_rejects_redirect_and_oversize_and_closes_connection(self):
         proc = Mock()
-        proc.poll.return_value = None
         for status, body in ((302, b"{}"), (200, b" " * 16385)):
             with patch.object(runtime.http.client, "HTTPConnection") as connect, \
+                 patch.object(runtime, "live", return_value=True), \
                  self.assertRaises(RuntimeError):
                 response = connect.return_value.getresponse.return_value
                 response.status = status
@@ -146,6 +148,22 @@ class InferenceTests(unittest.TestCase):
                 runtime.request(proc, 4321, "/api/version")
             connect.assert_called_once_with(runtime.HOST, 4321, timeout=25)
             connect.return_value.close.assert_called_once()
+
+    def test_retires_worker_after_leader_exits(self):
+        worker = ("import signal,sys; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                  "print('ready', flush=True); sys.stdin.read()")
+        launcher = f"import subprocess,sys; subprocess.Popen([sys.executable,'-c',{worker!r}])"
+        with subprocess.Popen([sys.executable, "-c", launcher], start_new_session=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            try:
+                self.assertTrue(select.select([proc.stdout], [], [], 5)[0])
+                self.assertEqual(proc.stdout.readline(), b"ready\n")
+                os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT)
+                self.assertFalse(runtime.live(proc))
+            finally:
+                runtime.stop(proc)
+            self.assertTrue(select.select([proc.stdout], [], [], 5)[0])
+            self.assertEqual(proc.stdout.read(1), b"")
 
 
 @unittest.skipUnless(sys.platform in ("darwin", "linux"), "requires host sandbox")

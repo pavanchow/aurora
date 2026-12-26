@@ -88,16 +88,27 @@ def listeners(port):
     return [line for line in result.stdout.splitlines() if not line.startswith(b"f")]
 
 
+def live(proc):
+    # Keep the session leader unreaped so its group ID cannot be recycled.
+    return proc.returncode is None and os.waitid(
+        os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None
+
+
 def stop(proc):
-    if proc.poll() is None:
+    check(proc.returncode is None)
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        deadline = time.monotonic() + 3
+        while live(proc) and time.monotonic() < deadline:
+            time.sleep(0.05)
+    except ProcessLookupError:
+        pass
+    finally:
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-    proc.wait(timeout=5)
+        proc.wait(timeout=5)
 
 
 @contextmanager
@@ -118,9 +129,9 @@ def daemon(models):
             owner = [f"p{proc.pid}".encode(), f"n{HOST}:{port}".encode()]
             deadline = time.monotonic() + 10
             while not listeners(port):
-                check(proc.poll() is None and time.monotonic() < deadline)
+                check(live(proc) and time.monotonic() < deadline)
                 time.sleep(0.05)
-            check(listeners(port) == owner and proc.poll() is None)
+            check(listeners(port) == owner and live(proc))
             yield proc, port
         finally:
             stop(proc)
@@ -128,14 +139,14 @@ def daemon(models):
 
 
 def request(proc, port, path, body=None):
-    check(proc.poll() is None)
+    check(live(proc))
     connection = http.client.HTTPConnection(HOST, port, timeout=25)
     try:
         connection.request("POST" if body else "GET", path, body,
                            {"Content-Type": "application/json"})
         response = connection.getresponse()
         data = response.read(16385)
-        check(response.status == 200 and len(data) <= 16384 and proc.poll() is None)
+        check(response.status == 200 and len(data) <= 16384 and live(proc))
         return json.loads(data, object_pairs_hook=unique)
     finally:
         connection.close()

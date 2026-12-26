@@ -55,8 +55,10 @@ a clean environment, cloud features disabled and a fresh IPv4 loopback
 port. It checks the listening process and address with `lsof`. One local
 `/api/generate` request uses temperature zero, seed 42, 512 context tokens,
 at most 24 generated tokens, one CPU thread and zero keep-alive. There
-are no tools, history, follow-up calls or inference retries. The daemon
-is stopped and its port checked before returning an action. The weights,
+are no tools, history, follow-up calls or inference retries. The adapter
+signals its private process group before reaping the launcher, including
+when the launcher exits first, and checks the port before returning an
+action. This assumes workers stay in that group. The weights,
 runtime, OS, adapter, supervisor, peer, QEMU and guest EL1 are trusted.
 The daemon itself runs host code with host privileges. Its loopback
 listener does not authenticate other local users. Run on a trusted host.
