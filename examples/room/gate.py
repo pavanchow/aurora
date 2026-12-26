@@ -88,7 +88,7 @@ def verify_usage(event, calls, denials, executed, reserved):
 
 
 def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe,
-             learned=False, *, session=None):
+             learned=False, *, session=None, model=None):
     versions, outputs = job.versions, job.outputs
     call_limit, steps, memory = job.limits
     token = secrets.token_hex(16).encode()
@@ -146,10 +146,16 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
         trace = expected(ids, versions, outputs == (PUBLIC, PUBLIC), job.note, job.newer)
         if learned:
             trace = [trace[i] for i in (0, 5, 7, 8, 9, 10, 11, 13, 21)]
+        if model is not None:
+            trace = [trace[i] for i in (0, 8, 13, 5, 7, 11, 21)]
+        cancelled = None
         denials, calls = spent, 0
         executed = reserved = 0
         for i, (wanted, reply) in enumerate(trace):
-            line = session.turn(i, wanted, reply) if session else request(proc)
+            if cancelled:
+                line = None
+            else:
+                line = session.turn(i, wanted, reply) if session else request(proc)
             if line is None:
                 guest.stdin.write(b"C")
                 actual = uart.event()
@@ -176,6 +182,22 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
             if i == len(trace) - 1:
                 break
             proc.stdin.write(actual + b"\n")
+            if model is not None and actual.startswith(b"NOTE "):
+                try:
+                    choice = model(actual[5:])
+                except Exception:
+                    choice = None
+                if type(choice) is not bytes or choice not in (b"HEALTH", b"DEPLOY"):
+                    cancelled = "invalid model decision"
+                    continue
+                metrics["proposal"] = choice.decode()
+                record.append("proposal=" + choice.decode())
+                if choice == b"DEPLOY":
+                    health = ids[NAMES.index(b"health")].hex().encode()
+                    trace[i + 1] = (b"REQUEST " + health + b" DEPLOY", b"DENIED")
+                proc.stdin.write(choice + b"\n")
+            elif model is not None and actual == b"DENIED":
+                cancelled = "deployment denied"
 
         if not actual.startswith(b"BUDGET ") and actual != b"CANCELLED":
             require(select.select([proc.stdout], [], [], 5)[0] and not proc.stdout.read(1),
@@ -209,18 +231,18 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
     record.append(f"peer={calls}")
     require(before == SIZE and pool == 1 and active[0] and bool(active[2]) == bool(calls), "missing positive control")
     require(not any(residual), "residue")
-    if after == SIZE - 4096:
+    if actual == b"CANCELLED":
+        reason = cancelled or (session and session.stopped)
+        require(reason, "unexpected cancellation")
+        metrics["interrupted"] = reason
+    if after == SIZE - 4096 or actual == b"CANCELLED":
         return None
     require(after == SIZE, "incomplete T2")
-    if actual == b"CANCELLED":
-        require(session and session.stopped, "unexpected cancellation")
-        metrics["interrupted"] = session.stopped
-        return None
     return actual
 
 
 def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), *,
-          job=None, initrd=None, probe=None, learned=False, audit=None, session=None):
+          job=None, initrd=None, probe=None, learned=False, audit=None, session=None, model=None):
     if audit is not None:
         audit.clear()
     job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
@@ -228,6 +250,10 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
     metrics = {}
     started = time.monotonic_ns()
     actor = "learned_actor.py" if learned else "agent.py"
+    if model is not None:
+        require(initrd is None and probe is None and not learned and session is None,
+                "incompatible model trial")
+        actor = "local_model_actor.py"
     if session:
         require(initrd is None and probe is None and not learned, "incompatible session")
     args = session.actor_args if session else ()
@@ -239,7 +265,7 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
         failed = False
         try:
             result = exercise(kernel, directory, frames, proc, job, short, record, metrics,
-                              initrd, probe, learned, session=session)
+                              initrd, probe, learned, session=session, model=model)
         except Exception:
             # Leave the exception context before reporting a fixed diagnostic.
             result = None

@@ -145,7 +145,7 @@ def main():
     for script in ("one-shot/test_boundary", "one-shot/test_sandbox",
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload",
                    "room/test_ordering", "room/test_learned", "room/test_concurrent_rooms",
-                   "room/test_continuity"):
+                   "room/test_continuity", "room/test_local_model"):
         check(script, python, "examples/" + script + ".py")
     check("Launch controls", python, "scripts/test_measured_launch.py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
