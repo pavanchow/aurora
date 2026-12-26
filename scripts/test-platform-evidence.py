@@ -90,6 +90,33 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest"):
             ev.pi_log(raw, IMAGE, SESSION, ev.digest(raw))
 
+    def test_restart_requires_exact_membership_work_and_second_wipe(self):
+        lines = (Path(__file__).resolve().parents[1] / "docs" /
+                 "raspi4-v0.5.0-packaged.log").read_bytes().splitlines()[2:]
+        ready = b"[smp] session peers ready (mask 0xf)"
+        lines.insert(lines.index(b"[session] started id=1 key=32B (RAM-only) caps=0b1111"), ready)
+        lines[-3:-3] = [
+            ready,
+            b"[session] started id=2 key=32B (RAM-only) caps=0b1111",
+            b"[entropy] source: RNG200 (BCM2711 hardware RNG)",
+            b"[pi-restart] session=2 mask=0xf n=100 sum=5050",
+            b"[pi-restart] stop=0xe zero-pages=36 bound=0 inactive denied",
+        ]
+        data = b"\r\n".join(lines).replace(b"0xa87000", b"0xa8a000")
+
+        def check(sample):
+            raw = sample.ljust(1 << 20, b"\0")
+            return ev.pi_log(raw, IMAGE, IMAGE, ev.digest(raw), restart_vault=0xa8a000)
+
+        self.assertIn("sum=5050", check(data))
+        for old, new in [(ready, b""), (ready, ready + b"\r\n" + ready),
+                         (b"0xa8a000", b"0xa87000"), (b"mask=0xf", b"mask=0x7"),
+                         (b"sum=5050", b"sum=5051"), (b"stop=0xe", b"stop=0xc"),
+                         (b"zero-pages=36", b"zero-pages=35"), (b"bound=0", b"bound=1"),
+                         (b"inactive denied", b"inactive granted"), (b"id=2", b"id=1")]:
+            with self.subTest(missing=old), self.assertRaises(ValueError):
+                check(data.replace(old, new))
+
     def run_capture(self, phase, retained, change=None):
         data = bytearray((1 << 20) + 4096)
         marker = bytes.fromhex(CHALLENGE)

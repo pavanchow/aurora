@@ -5,7 +5,9 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -73,22 +75,64 @@ PI_MARKERS = (
 )
 
 
-def pi_log(raw, image_hash, deployed_hash, window_hash):
+PEERS_READY = "[smp] session peers ready (mask 0xf)"
+RESTART_MARKERS = (
+    PEERS_READY,
+    "[session] started id=2 key=32B (RAM-only) caps=0b1111",
+    "[entropy] source: RNG200 (BCM2711 hardware RNG)",
+    "[pi-restart] session=2 mask=0xf n=100 sum=5050",
+    "[pi-restart] stop=0xe zero-pages=36 bound=0 inactive denied",
+)
+
+
+def restart_markers(vault):
+    require(vault > 0 and vault % 4096 == 0, "invalid vault symbol")
+    for marker in PI_MARKERS:
+        if isinstance(marker, str):
+            marker = marker.replace("ptr=0xa87000", f"ptr={vault:#x}")
+            if marker.startswith("[session]"):
+                yield PEERS_READY
+        yield marker
+        if isinstance(marker, str) and marker.startswith("[pi-el2]"):
+            yield from RESTART_MARKERS
+
+
+def vault_from_elf(elf, image):
+    converter = Path(__file__).with_name("make-raspi4-raw-image.py")
+    with tempfile.TemporaryDirectory() as tmp:
+        rebuilt = Path(tmp) / "image"
+        subprocess.run([sys.executable, converter, elf, rebuilt], check=True,
+                       stdout=subprocess.DEVNULL)
+        require(rebuilt.read_bytes() == image, "ELF and deployed image differ")
+    nm = shutil.which("llvm-nm") or shutil.which("aarch64-linux-gnu-nm")
+    require(nm, "install llvm-nm or aarch64-linux-gnu-nm")
+    symbols = subprocess.check_output([nm, elf], text=True)
+    matches = re.findall(r"^([0-9a-fA-F]+) B __vault_start$", symbols, re.M)
+    require(len(matches) == 1, "missing or ambiguous vault symbol")
+    return int(matches[0], 16)
+
+
+def pi_log(raw, image_hash, deployed_hash, window_hash, *, restart_vault=None):
     require(valid_hash(image_hash) and image_hash == deployed_hash and digest(raw) == window_hash, "digest mismatch")
     require(len(raw) == 1 << 20 and raw.endswith(b"\0"), "incomplete window")
     lines = raw.rstrip(b"\0").decode("ascii").splitlines()
     require(lines and lines[0] == PI_MARKERS[0] and lines.count(lines[0]) == 1,
             "missing or repeated header")
-    require(not re.search(rb"FAIL|BAD|\x00|\[panic\]|CPU exception|unhandled panic",
+    require(not re.search(rb"FAIL|BAD|\x00|\[panic\]|CPU exception|unhandled panic|\*\*\* EXCEPTION",
                           raw.rstrip(b"\0")), "failure marker or gap")
+    markers = PI_MARKERS
+    if restart_vault is not None:
+        markers = tuple(restart_markers(restart_vault))
+        events = [line for line in lines if line.startswith(("[pi-restart]", "[smp] session"))]
+        require(events == [PEERS_READY, PEERS_READY, *RESTART_MARKERS[-2:]], "restart events")
     selected = []
     for line in lines:
-        if len(selected) == len(PI_MARKERS):
+        if len(selected) == len(markers):
             break
-        marker = PI_MARKERS[len(selected)]
+        marker = markers[len(selected)]
         if (line == marker if isinstance(marker, str) else marker.fullmatch(line)):
             selected.append(line)
-    require(len(selected) == len(PI_MARKERS) and selected[-1] == lines[-1],
+    require(len(selected) == len(markers) and selected[-1] == lines[-1],
             "missing, out-of-order or incomplete selftest")
     return "\n".join([f"image-sha256 {image_hash}", f"window-sha256 {window_hash}", *selected])
 
@@ -196,6 +240,7 @@ def main():
     commands = cli.add_subparsers(dest="mode", required=True)
     for mode, fields in {
         "pi": "image window deployed_hash window_hash",
+        "pi-restart": "image elf window deployed_hash window_hash",
         "quote": "image policy quote signature public_key challenge",
         "capture": "image record before after start end canary",
     }.items():
@@ -207,8 +252,13 @@ def main():
         image = Path(args.image).read_bytes()
         require(image, "empty image")
         sha = digest(image)
-        if args.mode == "pi":
-            print(pi_log(Path(args.window).read_bytes(), sha, args.deployed_hash, args.window_hash))
+        if args.mode in ("pi", "pi-restart"):
+            vault = vault_from_elf(args.elf, image) if args.mode == "pi-restart" else None
+            report = pi_log(Path(args.window).read_bytes(), sha, args.deployed_hash,
+                            args.window_hash, restart_vault=vault)
+            if vault is not None:
+                print(f"elf-sha256 {digest(Path(args.elf).read_bytes())}")
+            print(report)
         elif args.mode == "quote":
             verify_quote(decode(Path(args.policy).read_bytes()), Path(args.quote).read_bytes(),
                          Path(args.signature).read_bytes(), Path(args.public_key).read_bytes(),
