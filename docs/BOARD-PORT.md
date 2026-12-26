@@ -1,10 +1,51 @@
 # Board bring-up notes
 
-Status: **experimental QEMU raspi4b target plus the first physical Raspberry
-Pi 4B boot** (headless selftest and RNG200, 2026-12-24). The hardware-rooted
-rows in [`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md) stay unchanged: this is a
-boot/selftest result, not secure boot, SMMU confinement or attestation.
+Status: **experimental QEMU raspi4b and physical Raspberry Pi 4B selftest**.
+See the [platform evidence contracts](PLATFORM-EVIDENCE.md) for the lab
+procedure, verifier and external power-interruption requirements.
 
+## v0.5.0 candidate on silicon
+
+On 2026-12-26 a Pi 4 Model B Rev 1.5 ran the
+[headless candidate](raspi4-v0.5.0-candidate.log) from a one-shot tryboot.
+The raw image SHA-256 was
+`b546916cb4e4647306d8c9bf6f2bd8168581e94454449a6821a386b590fff2b1`.
+The full 1 MiB reserved window SHA-256 was
+`e01264bae3c33e9f99a35c5e1484db1e11254b5fd349196f55b6a5f82728cafe`.
+The boot volume image matched the local file before and after boot. Linux
+returned with a changed boot ID. The original tryboot image was restored and
+verified. The normal configuration, overlay, Linux command line and tryboot
+configuration hashes were unchanged. The new log differs from the historical
+stage 2 window archived before staging. This comparison establishes operator
+provenance only. The image did not sign the log.
+
+- Four CPUs ran pinned EL0 checks with mask `0xf` for time, denial, guard
+  faults and timer preemption. The live peer mask was `0xe`. The first wipe
+  parked those peers and the kernel reported 36 zeroed peer pages. The
+  transcript also covers timer IRQ, RNG200, cache pressure, user-pointer
+  rejection, address-space separation, a vault round trip and exit code 0.
+- The [selftest observer](../kernel/src/pi_observer.rs) ran twice on CPU 0
+  after the peers parked. EL1 checked that all frames were free, seeded each
+  64-bit word with eight `0xa5` bytes and cleaned and invalidated the lines.
+  With IRQs masked it called a stackless EL2 vector before and immediately
+  after the returning ordinary wipe. The vector requires translation off at
+  EL2 and reads physical addresses directly between linker symbols. It counted
+  **4,194,304 nonzero words before and zero after** in the 32 MiB frame pool
+  (`0xb87000..0x2b87000` for this image). It does not use the EL1 residue
+  scanner. Both levels share one image and CPU. The measurement excludes
+  other RAM, registers, device buffers and physical power loss.
+- Linux exposed GENET v5 at `0xfd580000` and reported no Ethernet carrier.
+  Aurora read `SYS_REV_CTRL=0x06000000` on silicon. The [register layout](https://github.com/torvalds/linux/blob/master/drivers/net/ethernet/broadcom/genet/bcmgenet.h)
+  and [version mapping](https://github.com/torvalds/linux/blob/master/drivers/net/ethernet/broadcom/genet/bcmgenet.c)
+  identify v5. This read-only check does not configure the PHY, DMA or packet
+  transfer. A live test needs a connected Ethernet peer and a GENET driver
+  with bounded queues, cache maintenance and teardown. The Wi-Fi interface
+  used by Linux has no Aurora driver.
+- The board exposes no RTC. The 54 MHz counter measures elapsed time only.
+  The Pi build skips the QEMU virt PL031 and virtio-net windows, which are RAM
+  on this board. The selftest requires unavailable wall time and network.
+  Date validation needs a trusted external RTC or authenticated time source
+  with rollback handling, then valid and expired certificate tests on silicon.
 
 ## Physical Raspberry Pi 4B reconnaissance
 
@@ -155,7 +196,7 @@ The tryboot configuration is a copy of `config.txt` with:
 auto_initramfs=0
 enable_uart=1
 dtoverlay=disable-bt
-kernel=aurora-hw-selftest.img
+kernel=aurora-current-selftest.img
 cmdline=cmdline.txt
 kernel_address=0x80000
 ```
@@ -238,10 +279,9 @@ PM block. It runs in the boot-test CI job.
   are not part of the raspi4 smoke test.
 - There is no verified Boot ROM, fuse anchor, secure boot, SMMU or attestation
   chain; those remain hardware-rooted security work.
-- The physical selftest exercises a cache-pressure wipe but not networking, RTC
-  dates, SMP, SMMU, secure boot or attestation; there is no independent full-RAM
-  canary scan or power-cut test on the board yet. QEMU remains the default CI
-  target.
+- The physical selftest covers pinned SMP and 32 MiB frame readback.
+  External full-RAM observation, power cuts, fatal-path recovery, packet I/O
+  and date validation remain open. QEMU remains the default CI target.
 
 The first named-board boot now passes the headless selftest on silicon. "Real
 ARM64 hardware support" remains experimental until the omitted subsystems and a

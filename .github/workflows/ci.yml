@@ -29,6 +29,8 @@ jobs:
         run: python3 scripts/test-gen-public-roots.py
       - name: Release workflow policy tests
         run: python3 scripts/test-release-workflow.py
+      - name: Platform evidence contracts
+        run: python3 scripts/test-platform-evidence.py
 
   reproducible-release:
     name: Release artifacts reproduce

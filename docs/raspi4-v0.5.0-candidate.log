@@ -1,0 +1,34 @@
+image-sha256 b546916cb4e4647306d8c9bf6f2bd8168581e94454449a6821a386b590fff2b1
+window-sha256 e01264bae3c33e9f99a35c5e1484db1e11254b5fd349196f55b6a5f82728cafe
+AURORA-BOOTLOG-v1
+  Aurora aarch64 kernel  (v0.5.0)
+[rtc] PL031 absent: secure HTTPS will reject (no wall-clock date checks)
+[timer] first IRQ received at tick 1
+[smp] 4 CPUs online (mask 0xf)
+[smp] IPI acknowledged by all secondary cores
+[smp] TLB shootdown acknowledged by all secondary cores
+[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf
+[entropy] source: RNG200 (BCM2711 hardware RNG)
+[smp-el0] ready=0xf time=0xf denied=0xf guard=0xf timer=0xf live=0xe
+[smp] secondary cores parked (stop mask 0xe)
+[smp-el0] peer pages checked zero=36 cohort closed
+[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times across 38797312 bytes
+[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times across 38797312 bytes (after cleanless discard)
+[amnesia] cache-pressure PASS: 3 MiB thrash, wipe, cleanless cache discard, sentinel absent
+[amnesia] PASS: session RAM, kernel stack, and in-use heap are clean, sentinel fully scrubbed, zero durable writes
+[uaccess] DENIED EL0 syscall 0 ptr=0xa87000 len=16: range outside user region, returning EFAULT
+[isolation] DENIED: EL0 cannot read kernel/vault RAM, kernel continues
+[isolation] per-task AS separation PASS: same VA 0x800001000, A=0x41414141, B=0x42424242
+[isolation] page-walk permission check PASS
+[runtime] PASS: EL0 busy loop was preempted by the timer and resumed
+[raspi4-selftest] running built-in command sequence
+[pi] no wall clock, virtio-net disabled
+[pi] GENET SYS_REV_CTRL=0x06000000 (no DMA enabled)
+[session] started id=1 key=32B (RAM-only) caps=0b1111
+[entropy] source: RNG200 (BCM2711 hardware RNG)
+  -> 42
+[vault] get 'r4-key' -> "raspi4-smoke-secret" (decrypted)
+[pi-el2] frame bytes=33554432 nonzero words before=4194304 after=0
+  up 770 ms  (77 timer ticks at 100 Hz)
+[shutdown] powering off (exit code 0)
+[wipe] scrubbed 45743344 bytes (key+vault+frames+net+heap+stack) in 1099593 cycles (20362 us at 54000000 Hz), caches flushed

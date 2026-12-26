@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Check Pi logs, signed platform evidence or independent memory acquisitions offline."""
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def valid_hash(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) and int(value, 16)
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), "duplicate JSON key")
+    return obj
+
+
+def decode(raw):
+    require(len(raw) <= 65536, "oversized record")
+    obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    require(isinstance(obj, dict), "record must be an object")
+    return obj
+
+
+PI_MARKERS = (
+    "AURORA-BOOTLOG-v1",
+    "  Aurora aarch64 kernel  (v0.5.0)",
+    "[rtc] PL031 absent",
+    "[timer] first IRQ received",
+    "[smp] 4 CPUs online (mask 0xf)",
+    "[smp] IPI acknowledged by all secondary cores",
+    "[smp] TLB shootdown acknowledged by all secondary cores",
+    "[smp] scheduler entered=0xf preempted=0xf finished=0xf drained=0xf",
+    "[entropy] source: RNG200 (BCM2711 hardware RNG)",
+    "[smp-el0] ready=0xf time=0xf denied=0xf guard=0xf timer=0xf live=0xe",
+    "[smp] secondary cores parked (stop mask 0xe)",
+    "[smp-el0] peer pages checked zero=36 cohort closed",
+    "[amnesia] cache-pressure pre-scan: sentinel plaintext appears 551 times",
+    "[amnesia] cache-pressure post-scan: sentinel plaintext appears 0 times",
+    "[amnesia] cache-pressure PASS:",
+    "[amnesia] PASS:",
+    "[uaccess] DENIED EL0 syscall 0",
+    "[isolation] DENIED: EL0 cannot read kernel/vault RAM",
+    "[isolation] per-task AS separation PASS:",
+    "[isolation] page-walk permission check PASS",
+    "[runtime] PASS: EL0 busy loop was preempted by the timer and resumed",
+    "[raspi4-selftest] running built-in command sequence",
+    "[pi] no wall clock, virtio-net disabled",
+    "[pi] GENET SYS_REV_CTRL=0x06000000 (no DMA enabled)",
+    "[session] started",
+    "[entropy] source: RNG200 (BCM2711 hardware RNG)",
+    "  -> 42",
+    """[vault] get 'r4-key' -> "raspi4-smoke-secret" (decrypted)""",
+    "[pi-el2] frame bytes=33554432 nonzero words before=4194304 after=0",
+    "  up ",
+    "[shutdown] powering off (exit code 0)",
+    "[wipe] scrubbed ",
+)
+
+
+def pi_log(raw, image_hash, deployed_hash, window_hash):
+    require(image_hash == deployed_hash and digest(raw) == window_hash, "digest mismatch")
+    require(len(raw) == 1 << 20 and raw.endswith(b"\0"), "incomplete window")
+    lines = raw.rstrip(b"\0").decode("ascii").splitlines()
+    require(lines and lines[0] == PI_MARKERS[0] and lines.count(lines[0]) == 1,
+            "missing or repeated header")
+    require(not re.search(rb"FAIL|BAD|\x00|\[panic\]|CPU exception|unhandled panic",
+                          raw.rstrip(b"\0")), "failure marker or gap")
+    selected = []
+    for line in lines:
+        if len(selected) < len(PI_MARKERS) and line.startswith(PI_MARKERS[len(selected)]):
+            selected.append(line)
+    require(len(selected) == len(PI_MARKERS) and selected[-1] == lines[-1],
+            "missing, out-of-order or incomplete selftest")
+    require(selected[-4] == PI_MARKERS[-4], "unexpected frame count")
+    return "\n".join([f"image-sha256 {image_hash}", f"window-sha256 {window_hash}", *selected])
+
+
+def uint(n):
+    return type(n) is int and 0 <= n < 2**64
+
+
+def interval(pair):
+    require(isinstance(pair, list) and len(pair) == 2 and all(map(uint, pair)),
+            "invalid physical interval")
+    lo, end = pair
+    require(lo < end and lo % 4096 == end % 4096 == 0, "unaligned or empty interval")
+    return lo, end
+
+
+def check_dma(policy, dma):
+    require(set(dma) == {"default", "stream", "mapped", "events", "remaining"},
+            "DMA fields")
+    require(dma["default"] == "deny" and uint(dma["stream"]) and uint(policy["stream"])
+            and dma["stream"] == policy["stream"], "DMA default or stream")
+    aperture = interval(policy["bounce"])
+    private = interval(policy["session"])
+    require(aperture[1] <= private[0] or private[1] <= aperture[0], "session overlap")
+    require(interval(dma["mapped"]) == aperture, "unexpected DMA aperture")
+    require(dma["events"] == ["map", "enable", "quiesce", "unmap", "sync", "scrub"]
+            and dma["remaining"] == [], "DMA revocation")
+
+
+def check_claims(policy, claims, image_hash, challenge):
+    require(set(claims) == {"format", "nonce", "session_key_sha256", "counter", "events", "dma"}
+            and claims["format"] == "aurora-quote-v1", "quote format")
+    require(valid_hash(challenge) and claims["nonce"] == challenge, "nonce")
+    key = claims["session_key_sha256"]
+    require(valid_hash(key) and key == policy["session_key_sha256"], "session binding")
+    require(uint(policy["minimum_counter"]) and uint(claims["counter"])
+            and claims["counter"] >= policy["minimum_counter"], "rollback")
+    expected = [[name, policy[name]] for name in ("firmware", "config", "keys")]
+    expected += [["kernel", image_hash], ["workload", policy["workload"]]]
+    require(all(valid_hash(value) for _, value in expected) and claims["events"] == expected,
+            "boot measurement mismatch")
+    check_dma(policy, claims["dma"])
+
+
+def verify_quote(policy, raw, signature, public_key, image_hash, challenge):
+    require(len(raw) <= 65536 and len(signature) == 64
+            and digest(public_key) == policy["verifier_key_sha256"], "untrusted signer or size")
+    with tempfile.TemporaryDirectory() as tmp:
+        msg, sig, key = (Path(tmp) / name for name in ("quote", "signature", "verifier.pub"))
+        msg.write_bytes(raw)
+        sig.write_bytes(signature)
+        key.write_bytes(public_key)
+        subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", key,
+                        "-in", msg, "-sigfile", sig], check=True, capture_output=True, timeout=10)
+    check_claims(policy, decode(raw), image_hash, challenge)
+
+
+def scan(path, size, needle):
+    require(path.stat().st_size == size, "capture length mismatch")
+    h = hashlib.sha256()
+    tail = b""
+    hits = total = 0
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            total += len(chunk)
+            h.update(chunk)
+            block = tail + chunk
+            hits += block.count(needle)
+            tail = block[1 - len(needle):]
+    require(total == size, "capture changed")
+    return h.hexdigest(), hits
+
+
+def capture(record, image_hash, bounds, canary, before, after):
+    require(valid_hash(canary) and record["canary"] == canary, "wrong challenge canary")
+    require(record["image"] == image_hash and interval(record["range"]) == interval(bounds),
+            "wrong image or range")
+    phase = record["phase"]
+    order = {
+        "immediate": ["seed", "pre", "start", "complete", "read"],
+        "cut-before": ["seed", "pre", "power-low", "read"],
+        "cut-during": ["seed", "pre", "start", "power-low", "read"],
+        "cut-after": ["seed", "pre", "start", "complete", "power-low", "read"],
+    }
+    events = record["events"]
+    require(phase in order and [name for name, _ in events] == order[phase], "event order")
+    stamps = [stamp for _, stamp in events]
+    require(all(map(uint, stamps)) and all(a < b for a, b in zip(stamps, stamps[1:])),
+            "nonmonotonic evidence")
+    length = bounds[1] - bounds[0]
+    pre, post = (scan(path, length, bytes.fromhex(canary)) for path in (before, after))
+    require([pre[0], post[0]] == record["digests"] and pre[1] > 0, "capture digest or control")
+    result = f"{phase} bytes={length} before={pre[1]} after={post[1]}"
+    if phase == "cut-before":
+        require(post[1] > 0, result + " no retention control")
+    elif phase == "cut-during":
+        return result + " interrupted, no completion verdict"
+    else:
+        require(post[1] == 0, result + " residual canary")
+    return result
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(dest="mode", required=True)
+    for mode, fields in {
+        "pi": "image window deployed_hash window_hash",
+        "quote": "image policy quote signature public_key challenge",
+        "capture": "image record before after start end canary",
+    }.items():
+        sub = commands.add_parser(mode)
+        for field in fields.split():
+            sub.add_argument(field)
+    args = cli.parse_args()
+    try:
+        image = Path(args.image).read_bytes()
+        require(image, "empty image")
+        sha = digest(image)
+        if args.mode == "pi":
+            print(pi_log(Path(args.window).read_bytes(), sha, args.deployed_hash, args.window_hash))
+        elif args.mode == "quote":
+            verify_quote(decode(Path(args.policy).read_bytes()), Path(args.quote).read_bytes(),
+                         Path(args.signature).read_bytes(), Path(args.public_key).read_bytes(),
+                         sha, args.challenge)
+            print("Signed evidence matches policy. Hardware provenance requires separate verification.")
+        else:
+            print(capture(decode(Path(args.record).read_bytes()), sha,
+                          [int(args.start, 0), int(args.end, 0)], args.canary,
+                          Path(args.before), Path(args.after)))
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
+        cli.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
