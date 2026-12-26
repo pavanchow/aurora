@@ -94,4 +94,34 @@ pub fn measure_wipe() {
     );
     assert_eq!(before, (end - start) / 8);
     assert_eq!(after, 0);
+    #[cfg(feature = "raspi4-hw-selftest")]
+    check_restart();
+}
+
+#[cfg(feature = "raspi4-hw-selftest")]
+fn check_restart() {
+    use crate::{aspace, session, smp};
+
+    assert_eq!(smp::parked_mask(), 0xe);
+    assert_eq!(smp::users::sum(100), None);
+    let id = session::start();
+    let mask = smp::running_mask();
+    assert_eq!(mask, 0xf);
+    assert_eq!(smp::parked_mask(), 0);
+    let sum = smp::users::sum(100).expect("parallel sum");
+    assert_eq!(sum, 5050);
+    println!(
+        "[pi-restart] session={} mask={:#x} n=100 sum={}",
+        id, mask, sum
+    );
+    wipe::wipe();
+    let parked = smp::parked_mask();
+    let (pages, bound) = aspace::peer_wipe_evidence();
+    assert_eq!((parked, pages, bound), (0xe, 36, 0));
+    assert_eq!(mem::frames_free(), mem::frames_total());
+    assert_eq!(smp::users::sum(100), None);
+    println!(
+        "[pi-restart] stop={:#x} zero-pages={} bound={} inactive denied",
+        parked, pages, bound
+    );
 }
