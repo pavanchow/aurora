@@ -85,6 +85,9 @@ remain blocked.
 
 ## Independent observation and power interruption
 
+For the unchanged published image, see the [one-page bench specification](PI-PRE-RESET.md).
+It has no physical result and is separate from the fresh-marker campaign below.
+
 The [Pi EL2 measurement](BOARD-PORT.md#v050-candidate-on-silicon) runs inside
 the diagnostic image. The external experiment below remains blocked. The lab
 has no independently powered memory acquisition fixture, rail monitor or

@@ -119,7 +119,8 @@ has working components and an unmet acceptance test. The
   overwrite evidence. The [Pi EL2 check](raspi4-v0.5.0-candidate.log)
   counted 4,194,304 nonzero words before wipe and zero immediately after
   in the 32 MiB frame pool. The [release transcript](2026-12-26-pi-console.log)
-  repeats the result. EL2 shares the guest image. Obtain independent,
+  repeats the result. EL2 shares the guest image. The [one-page bench](PI-PRE-RESET.md)
+  lacks a qualified external reader and reset witness. Obtain independent,
   pre-reset coverage of the physical ranges and captures from a power-cut
   rig before, during and after wipe. The [campaign checker](CAPTURE-CAMPAIGN.md)
   requires all four trials with a timed retention control. An interrupted wipe has no completion verdict.
