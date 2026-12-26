@@ -13,7 +13,8 @@ URL = "https://dl-cdn.alpinelinux.org/alpine/v3.22/main/aarch64/"
 MODULES = ("virtio_mmio", "failover", "net_failover", "virtio_net")
 
 
-def build(root):
+def build(root, broker=None):
+    output = root.parent
     CACHE.mkdir(parents=True, exist_ok=True)
     entries = {}
 
@@ -38,7 +39,7 @@ def build(root):
                     continue
                 if package.startswith("linux-"):
                     if name == "boot/vmlinuz-virt":
-                        (CACHE / "Image").write_bytes(archive.extractfile(item).read())
+                        (output / "Image").write_bytes(archive.extractfile(item).read())
                     elif Path(name).name in {m + ".ko.gz" for m in MODULES}:
                         add(Path(name).stem, gzip.decompress(archive.extractfile(item).read()), 0o100644)
                 elif name.startswith(("lib/", "usr/lib/", "usr/bin/python", "bin/busybox")):
@@ -51,7 +52,13 @@ def build(root):
         add(directory)
     add("dev/console", mode=stat.S_IFCHR | 0o600)
     add("init", (HERE / "init").read_bytes(), 0o100755)
-    add("broker.py", (HERE / "broker.py").read_bytes(), 0o100644)
+    source = (HERE / "broker.py").read_bytes()
+    if broker is not None:
+        prefix, delim, _ = source.partition(b"def main():")
+        if not delim:
+            raise ValueError("missing broker boundary")
+        source = prefix + Path(broker).read_bytes()
+    add("broker.py", source, 0o100644)
     add("root.crt", root.read_bytes(), 0o100644)
     add("TRAILER!!!", mode=0)
     image = bytearray()
@@ -62,5 +69,5 @@ def build(root):
         image.extend(bytes(-len(image) % 4))
         image.extend(data)
         image.extend(bytes(-len(image) % 4))
-    (CACHE / "root.gz").write_bytes(gzip.compress(image, compresslevel=1, mtime=0))
-    return CACHE / "Image", CACHE / "root.gz"
+    (output / "root.gz").write_bytes(gzip.compress(image, compresslevel=1, mtime=0))
+    return output / "Image", output / "root.gz"

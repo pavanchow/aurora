@@ -1,11 +1,11 @@
 """Check the complete paired schedule and summarize operator-side observations."""
 import json
-from math import isfinite
 from pathlib import Path
 from statistics import median
 import sys
 
 from pilot import EXPECTED, SIZE, schedule
+from timing import valid_timings
 
 
 def conforms(row):
@@ -17,6 +17,8 @@ def conforms(row):
               "peak_rss_bytes", "decision"}
     fields.update(t + suffix for t in ("T0", "T1", "T2") for suffix in ("", "_ms", "_bytes"))
     fields.update(("eof", "withheld") if control else ("released",))
+    if "raw_ns" in row:
+        fields.update(("raw_ns", "observe_ms"))
     if set(row) != fields or row["decision"] != expected or type(row["block"]) is not int:
         return False
     if control:
@@ -29,10 +31,8 @@ def conforms(row):
             return False
     if row["peak_rss_bytes"] <= 0 or row["boot_bytes"] <= 0:
         return False
-    for key in ("startup_ms", "operation_ms", "cleanup_ms", "total_ms", "T0_ms", "T1_ms", "T2_ms"):
-        value = row.get(key)
-        if type(value) not in (int, float) or not isfinite(value) or value < 0:
-            return False
+    if not valid_timings(row):
+        return False
     for phase in ("T0", "T1", "T2"):
         counts = row.get(phase)
         if (not isinstance(counts, list) or len(counts) != 5
@@ -64,7 +64,7 @@ def report(rows):
             print("inspect raw rows before interpreting timings")
             continue
         for r in normal:
-            r["observe_ms"] = sum(r[t + "_ms"] for t in ("T0", "T1", "T2"))
+            r.setdefault("observe_ms", sum(r[t + "_ms"] for t in ("T0", "T1", "T2")))
             r["rss_MiB"] = r["peak_rss_bytes"] / 2**20
         for key in ("startup_ms", "operation_ms", "cleanup_ms", "observe_ms", "total_ms", "rss_MiB"):
             print(key, spread([r[key] for r in normal]))

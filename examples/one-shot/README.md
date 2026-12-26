@@ -1,6 +1,6 @@
 # One disposable health query
 
-This macOS/QEMU experiment uses synthetic credentials, one vCPU, a fresh VM
+This QEMU experiment uses synthetic credentials, one vCPU, a fresh VM
 per case and a local TLS fixture. The opt-in feature includes the public test
 PKI. Never ship this build or use a real credential. The normal boot and SMP
 paths are separate.
@@ -11,9 +11,15 @@ Trust the host, including the supervisor, Python launcher, QEMU, observer
 and peer. The host can read everything. Trust guest EL1 as a unit. Only
 the deterministic caller runs as the planner. Its trusted launcher uses
 isolated Python, an empty environment, closed extra descriptors, discarded
-stderr and a deny-default macOS sandbox before entering the caller. It
-checks that file open and loopback bind are denied. Replacing launcher code
-or controlling the host is outside the model.
+stderr and a deny-default sandbox before entering the caller. Darwin uses
+the macOS sandbox. Linux loads a thread-synchronized
+[libseccomp](https://github.com/seccomp/libseccomp/blob/main/include/seccomp.h.in)
+filter with no new privileges, permitting only read, write, close, exit,
+exit_group, rt_sigreturn, brk, mmap, munmap, mremap and futex. Both launchers
+require denial of file open and socket creation or loopback bind. A missing
+filter, unsupported host or failed check stops the caller before its first
+request. The interpreter and imports before confinement are trusted.
+Replacing launcher code or controlling the host is outside the model.
 
 The supervisor accepts exactly `PERFORM\n` followed by EOF on a pipe, before
 creating the per-session secret, peer or VM. The only return pipe carries
@@ -91,17 +97,22 @@ healthy T0=absent exit=0 wipe=unverified WITHHELD T1 interrupted
 
 ## Reproduce from the repository root
 
-Use macOS with Python 3.11+, QEMU, llvm-nm, OpenSSL and the normal kernel
-build prerequisites. The sandbox check fails closed on unsupported hosts.
+Use macOS or 64-bit x86_64/aarch64 Linux with Python 3.11+, QEMU, llvm-nm
+or aarch64-linux-gnu-nm, OpenSSL and the normal kernel build prerequisites.
+Linux requires libseccomp.so.2 and a kernel supporting unprivileged seccomp
+filters with TSYNC. Boundary tests are portable. The sandbox tests select
+the native implementation on each supported platform.
 
 ```sh
 (cd kernel && CARGO_TARGET_DIR=../target/session/build cargo build --release --features health-experiment)
 cp target/session/build/aarch64-unknown-none-softfloat/release/aurora-kernel target/session/guest
 python3 examples/one-shot/test_boundary.py
+python3 examples/one-shot/test_sandbox.py
 python3 examples/one-shot/run.py target/session/guest
 ```
 
-Observed lines (reply counts are marker occurrences, not request counts).
+Historical output before the fixed diagnostic regression was added.
+Reply counts are marker occurrences.
 
 ```text
 ....

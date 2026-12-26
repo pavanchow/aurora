@@ -2,6 +2,7 @@
 import json
 import os
 import select
+import shutil
 import subprocess
 import time
 
@@ -16,7 +17,9 @@ def require(condition, reason):
 
 def frame_range(kernel):
     symbols = {}
-    for line in subprocess.check_output(["llvm-nm", kernel], text=True).splitlines():
+    nm = shutil.which("llvm-nm") or shutil.which("aarch64-linux-gnu-nm")
+    require(nm, "install llvm-nm or aarch64-linux-gnu-nm")
+    for line in subprocess.check_output([nm, kernel], text=True).splitlines():
         words = line.split()
         if len(words) == 3 and words[-1] in ("__frames_start", "__frames_end"):
             symbols[words[-1]] = int(words[0], 16)

@@ -58,7 +58,7 @@ the implementation regardless of speed.
 
 ## Reproduction
 
-Run from the repository root on macOS with the [one-shot prerequisites](../README.md).
+Run from the repository root on macOS or Linux with the [one-shot prerequisites](../README.md).
 Use Python 3.12 or later and curl. The pilot builds its Linux initramfs
 from Alpine 3.22 aarch64 packages listed in [packages.sha256](packages.sha256).
 Fetches use the distribution CDN over HTTPS. The hashes pin the inputs
@@ -82,6 +82,34 @@ python3 examples/one-shot/test_boundary.py
 Choose a new output name for a subsequent run. The collector preserves every
 attempt. The report checks the complete schedule and returns nonzero on a
 failed trial. The evidence tests mutate copies of the checked-in pilot rows.
+
+### Evidence format for new runs
+
+The collector writes a sibling `.provenance.json` file before the first VM.
+It records the collector's source commit and tracked changes flag, SHA-256
+for the supplied Aurora ELF, Linux kernel and generated initramfs, host
+OS, architecture, hardware model when available, Python, QEMU, rustc,
+declared features and measurement protocol. The collector checks artifact
+digests again at the end. Build the ELF from the same checkout as above.
+The feature declaration and local compiler version cannot prove how an
+arbitrary input ELF was built. AH01-v2 names the measurement format.
+The wire record still uses AH01 policy 1.
+
+New rows retain raw monotonic nanoseconds and the displayed millisecond
+fields. The report recomputes every displayed field, including the sum
+of T0, T1 and T2 for observation. Raw total must cover startup, operation,
+cleanup and all three scans. Independent rounding to 0.01 ms permits
+0.035 ms across seven displayed fields for total coverage and 0.020 ms
+across four for the observation sum. Raw coverage has no tolerance.
+Linux [wait4 resource usage](https://man7.org/linux/man-pages/man2/getrusage.2.html)
+reports peak RSS in KiB. The collector converts it to bytes.
+
+The original 42 records contain neither a provenance sidecar nor raw
+nanosecond fields. The report derives observation from their displayed
+scan times in memory and checks rounded total coverage. The historical
+85bc924 Aurora revision, protocol commit, ELF digest and tool versions
+come from this write-up. No historical image hashes or machine metadata
+were reconstructed from a later build.
 
 ## What is shared and what differs
 

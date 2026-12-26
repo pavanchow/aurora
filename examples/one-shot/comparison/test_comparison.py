@@ -2,9 +2,13 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+from provenance import capture
 from report import conforms, report
+from timing import record_elapsed
 
 
 class Evidence(unittest.TestCase):
@@ -22,6 +26,53 @@ class Evidence(unittest.TestCase):
         for rows in (self.rows[:-1], self.rows[:-1] + self.rows[:1]):
             with self.assertRaises(ValueError):
                 report(rows)
+
+    def test_legacy_total_covers_all_six_intervals(self):
+        for row in self.rows:
+            self.assertFalse(conforms(dict(row, total_ms=row["startup_ms"])))
+        row = dict(self.rows[0], startup_ms=1, operation_ms=1, cleanup_ms=1,
+                   T0_ms=1, T1_ms=1, T2_ms=1)
+        self.assertTrue(conforms(dict(row, total_ms=5.97)))
+        self.assertFalse(conforms(dict(row, total_ms=5.96)))
+        self.assertFalse(conforms(dict(row, total_ms=6.001)))
+
+    def test_new_timings_bound_to_raw_samples(self):
+        row = self.rows[0].copy()
+        with patch("timing.time.monotonic_ns", return_value=10_000_000):
+            for key in ("startup", "operation", "cleanup", "T0", "T1", "T2"):
+                record_elapsed(row, key, 8_996_000)
+            record_elapsed(row, "total", 3_976_000)
+            with self.assertRaises(ValueError):
+                record_elapsed(row, "total", 0)
+        self.assertEqual(row["observe_ms"], 3.01)
+        self.assertEqual(row["total_ms"], 6.02)
+        self.assertTrue(conforms(row))
+        for key in ("startup", "operation", "cleanup", "T0", "T1", "T2", "total", "observe"):
+            self.assertFalse(conforms(dict(row, **{key + "_ms": 7})))
+        for value in (3, 3.04, False, float("inf")):
+            self.assertFalse(conforms(dict(row, observe_ms=value)))
+        for changes in ({"T1": True}, {"T0": -1}, {"total": 6_023_999}, {"extra": 1}):
+            self.assertFalse(conforms(dict(row, raw_ns=dict(row["raw_ns"], **changes))))
+        for missing in ("raw_ns", "observe_ms"):
+            self.assertFalse(conforms({k: v for k, v in row.items() if k != missing}))
+
+    def test_provenance_binds_distinct_artifacts_without_paths(self):
+        with TemporaryDirectory() as tmp, patch("provenance.command", side_effect=[
+                "a" * 40, "QEMU sample", "rustc sample"]), patch("provenance.hardware_model",
+                return_value="sample"), patch("provenance.subprocess.check_output", return_value=b""):
+            files = [Path(tmp) / name for name in ("ELF", "Image", "root.gz")]
+            for path, data in zip(files, (b"", b"abc", b"hello")):
+                path.write_bytes(data)
+            meta = capture(*files)
+            self.assertNotIn(tmp, json.dumps(meta))
+            self.assertFalse(meta["tracked_changes"])
+            self.assertEqual(meta["source_commit"], "a" * 40)
+            self.assertEqual(meta["aurora_elf_sha256"],
+                             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+            self.assertEqual(meta["linux_image_sha256"],
+                             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            self.assertEqual(meta["linux_initrd_sha256"],
+                             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
 
     def test_false_release(self):
         for guest in ("linux", "aurora"):
