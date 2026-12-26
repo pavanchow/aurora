@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Observe stop ACKs, physical frame data and boot stacks around forced stops and failed restart."""
+import runpy
+import struct
 import subprocess
 
 from smp_observer import ROOT, guest, regions, require, snapshot, until
@@ -56,9 +58,52 @@ def failed_restart():
         print("R ready=0x6 peer fatal=1 stop=0xe session withheld frames+vault+stacks zero")
 
 
+def cancel_team():
+    areas = regions(ELF)
+    fixture = runpy.run_path(str(ROOT / "scripts/check-smp-team.py"))
+    tasks = []
+    for i in range(4):
+        to = (i + 1) % 4
+        code = (fixture["BASE"], fixture["peer"](to), 0xd2800001 | ((0x5a11 + i) << 5),
+                fixture["SEND"], fixture["SVC"], 0x14000000)
+        tasks.append((code, b"", 1 << to, 1 << ((i - 1) % 4)))
+    command = fixture["signed"](tasks).encode()
+    with guest(ELF, 4, fixture_time=True) as (proc, observer):
+        def send(value, marker=b"aurora> "):
+            proc.stdin.write(value)
+            proc.stdin.flush()
+            result = until(proc, marker)
+            require(b"[parallel] team" not in result, "published cancelled team")
+            return result
+
+        until(proc, b"timer=0xf live=0xe")
+        send(b"T")
+        send(b"session start\n")
+        send(command + b"\n", b"[team] queued on all four CPUs")
+        live = snapshot(observer, areas, ("SHUTDOWN_MASK", "frames"))
+        require(live["SHUTDOWN_MASK"] == bytes(4), "stale ACK")
+        for i in range(4):
+            word = struct.pack("<Q", (1 << 32) | (0x5a11 + i))
+            require(live["frames"].count(word) == 1, "missing or duplicate queued word")
+        send(b"W")
+        names = ("frames", "vault", "SMP_STACKS", "TASK_STACKS", "estack", "main_stack")
+        stopped = snapshot(observer, areas, ("SHUTDOWN_MASK", *names), parked=4)
+        require(int.from_bytes(stopped["SHUTDOWN_MASK"], "little") == 14, "missing team stop")
+        for name in names:
+            require(not stopped[name].strip(b"\0"), "team residue in " + name)
+        require(b"session peers ready (mask 0xf)" in send(b"session start\n"), "missing restart")
+        ring = fixture["signed"]([fixture["ring"](i, 4, after_wipe=True) for i in range(4)])
+        proc.stdin.write(ring.encode() + b"\n")
+        proc.stdin.flush()
+        require(b"[parallel] team ok=0xf failed=0x0 fault=0x0 timeout=0x0" in until(proc, b"aurora> "),
+                "post-cancellation team failed")
+        print("T queued=4 stop=0xe frames+vault+stacks zero restart=0xf stale endpoints denied")
+
+
 if __name__ == "__main__":
     subprocess.run(["cargo", "build", "--locked", "--release", "--features", "smp-stop-test",
                     "--target-dir", str(TARGET)], cwd=ROOT / "kernel", check=True)
     check(b"P")
     check(b"F")
     failed_restart()
+    cancel_team()

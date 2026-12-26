@@ -7,6 +7,13 @@ use core::sync::atomic::{AtomicPtr, Ordering};
 mod handoff;
 pub use handoff::{checkpoint, relay};
 
+#[path = "routes.rs"]
+mod routes;
+#[path = "team.rs"]
+mod team;
+#[cfg(feature = "smp-stop-test")]
+pub(super) use team::arm_cancel;
+pub use team::exchange;
 #[path = "work.rs"]
 mod work;
 #[path = "workload.rs"]
@@ -35,6 +42,7 @@ pub(super) fn close() {
     CURRENT.store(core::ptr::null_mut(), Ordering::Release);
     DISPATCH.publish(0);
     workload::forget();
+    team::forget();
     handoff::forget();
 }
 

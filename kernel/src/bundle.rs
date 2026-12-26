@@ -123,27 +123,32 @@ pub fn on_wipe() {
 /// Shell entry: verify, load into a fresh EL0 space, run, and let exit/wipe
 /// destroy the pages. `bundle` is only enabled with a compiled trust key.
 pub fn shell_run(args: &str) {
-    submit(args, None)
+    submit(args, None, false)
 }
 
 // The verified input is consumed once by the pinned worker loader.
 pub struct VerifiedParallel<'a> {
     mask: u32,
+    team: bool,
     code: &'a [u8],
     data: &'a [u8],
 }
 
 impl<'a> VerifiedParallel<'a> {
-    pub fn into_parts(self) -> (u32, &'a [u8], &'a [u8]) {
-        (self.mask, self.code, self.data)
+    pub fn is_team(&self) -> bool {
+        self.team
+    }
+
+    pub fn into_parts(self) -> (u32, &'a [u8], &'a [u8], bool) {
+        (self.mask, self.code, self.data, self.team)
     }
 }
 
-pub fn shell_parallel(args: &str) {
-    submit(args, Some(crate::smp::running_mask()))
+pub fn shell_parallel(args: &str, team: bool) {
+    submit(args, Some(crate::smp::running_mask()), team)
 }
 
-fn submit(args: &str, parallel: Option<u32>) {
+fn submit(args: &str, parallel: Option<u32>, team: bool) {
     let Some(pubkey) = bundle_key() else {
         println!("[bundle] denied: this build has no bundle trust key");
         return;
@@ -240,7 +245,9 @@ fn submit(args: &str, parallel: Option<u32>) {
     };
 
     let mut signed = zeroize::Zeroizing::new([0u8; RECORD_HEADER + MAX_CODE + MAX_DATA]);
-    let magic = if parallel.is_some() {
+    let magic = if team {
+        b"AURTEAM1"
+    } else if parallel.is_some() {
         PARALLEL_MAGIC
     } else {
         MAGIC
@@ -292,6 +299,7 @@ fn submit(args: &str, parallel: Option<u32>) {
     if let Some(mask) = parallel {
         let input = VerifiedParallel {
             mask,
+            team,
             code: &code[..code_len],
             data: &data[..data_len],
         };
@@ -301,7 +309,8 @@ fn submit(args: &str, parallel: Option<u32>) {
             return;
         };
         println!(
-            "[parallel] bundle ok={:#x} failed={:#x} fault={:#x} timeout={:#x}",
+            "[parallel] {} ok={:#x} failed={:#x} fault={:#x} timeout={:#x}",
+            if team { "team" } else { "bundle" },
             report.ok, report.failed, report.fault, report.timeout
         );
         return;

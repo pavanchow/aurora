@@ -140,7 +140,7 @@ def snapshot(observer, areas, names, *, parked=0, shutdown=False, seeded=0):
 
 
 @contextmanager
-def guest(elf, cpus):
+def guest(elf, cpus, *, fixture_time=False):
     host, monitor = socket.socketpair()
     with host, monitor, tempfile.TemporaryDirectory() as tmp:
         args = [os.getenv("QEMU", "qemu-system-aarch64"), "-M", "virt", "-cpu", "max",
@@ -148,6 +148,8 @@ def guest(elf, cpus):
                 "-serial", "stdio", "-no-shutdown", "-nic", "none",
                 "-chardev", f"socket,id=observer,fd={monitor.fileno()}",
                 "-mon", "chardev=observer,mode=control", "-kernel", elf]
+        if fixture_time:
+            args.extend(["-rtc", "base=2026-01-01T00:00:00,clock=vm"])
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               pass_fds=(monitor.fileno(),)) as proc:
             monitor.close()

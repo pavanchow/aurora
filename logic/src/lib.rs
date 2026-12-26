@@ -163,3 +163,7 @@ pub fn eval_reference(src: &str) -> Result<(Outcome, String), String> {
     let value = interp.run(&ast)?;
     Ok((kref::interp::to_outcome(&value), interp.take_output()))
 }
+
+#[cfg(test)]
+#[path = "../../kernel/src/smp/routes.rs"]
+mod routes;

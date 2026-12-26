@@ -107,6 +107,7 @@ pub fn exec(line: &str) -> bool {
             println!("  mem                  heap and physical frame usage");
             println!("  echo <text>          print text back");
             println!("  parallel bundle ...  run a signed, CPU-mask-bound EL0 payload");
+            println!("  parallel team ...    run signed private EL0 tasks with directed channels");
             println!("  parallel relay N     hand off a suspended EL0 job between CPUs");
             println!("  parallel sum N       sum 1..N across pinned user tasks (1..65535)");
             println!("  session start        start an ephemeral agent session");
@@ -196,8 +197,8 @@ pub fn exec(line: &str) -> bool {
             println!("{}", rest);
         }
         "parallel" => match (parts.next(), parts.next(), parts.next()) {
-            (Some("bundle"), _, _) => {
-                crate::bundle::shell_parallel(line[cmd.len()..].trim_start()["bundle".len()..].trim());
+            (Some(mode @ ("bundle" | "team")), _, _) => {
+                crate::bundle::shell_parallel(line[cmd.len()..].trim_start()[mode.len()..].trim(), mode == "team");
             }
             (Some("relay"), Some(arg), None) => {
                 let n = arg.parse::<u32>().unwrap_or(0);

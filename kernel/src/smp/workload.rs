@@ -235,6 +235,9 @@ pub fn sum(n: u32) -> Option<u64> {
 }
 
 pub fn bundle(input: crate::bundle::VerifiedParallel<'_>) -> Option<Report> {
-    let (mask, code, data) = input.into_parts();
+    if input.is_team() {
+        return super::team::run(input);
+    }
+    let (mask, code, data, _) = input.into_parts();
     run(mask, 0, code, data)
 }

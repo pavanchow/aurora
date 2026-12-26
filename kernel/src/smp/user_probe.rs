@@ -181,6 +181,7 @@ pub fn prove() {
     );
     #[cfg(feature = "smp-stop-test")]
     match crate::uart::getc() {
+        b'T' if mask == 15 => super::users::arm_cancel(),
         b'R' if mask == 15 => super::INJECT_RESTART_FAULT.store(1, Ordering::Release),
         b'P' => panic!("cohort stop test"),
         b'F' => unsafe { core::arch::asm!("brk #0", options(noreturn)) },
