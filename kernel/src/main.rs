@@ -15,6 +15,8 @@ extern crate alloc;
 mod aes_gcm;
 mod amnesia;
 mod aspace;
+#[cfg(feature = "attested-session")]
+mod attested_session;
 mod bigint;
 mod boot;
 mod broker;
@@ -147,6 +149,11 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Scheduler: register the boot context as task 0, then spawn workers.
     sched::init_boot_task();
+    #[cfg(feature = "attested-session")]
+    if cfg!(feature = "attested-session") {
+        exceptions::enable_irqs();
+        attested_session::run();
+    }
     #[cfg(feature = "raspi4-genet-loopback")]
     if cfg!(feature = "raspi4-genet-loopback") {
         net::genet::loopback::run();

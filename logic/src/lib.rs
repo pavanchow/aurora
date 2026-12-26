@@ -11,6 +11,10 @@
 mod health;
 
 #[cfg(test)]
+#[path = "../../kernel/src/attested_session/receiver.rs"]
+mod attested_receiver;
+
+#[cfg(test)]
 #[path = "../../kernel/src/room.rs"]
 mod room;
 

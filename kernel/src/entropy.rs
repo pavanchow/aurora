@@ -143,7 +143,7 @@ pub fn source_name() -> &'static str {
 
 /// True when the most recent session key came from the hardware RNG, not the
 /// timer-jitter fallback. TLS refuses to use fallback entropy for ephemeral keys.
-#[cfg(feature = "health-experiment")]
+#[cfg(any(feature = "health-experiment", feature = "attested-session"))]
 pub fn last_key_was_hardware() -> bool {
     matches!(LAST_SOURCE.load(Ordering::Relaxed), SRC_RNDR | SRC_RNG200)
 }
