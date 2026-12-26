@@ -2523,36 +2523,34 @@ pub fn shell_netamnesia(args: &str) {
         );
         return;
     }
-    // Fingerprint the REAL fetched bytes: a contiguous slice of the actual
-    // response body, taken from the netbuf `body` region where it now lives.
-    // Copy it into this (live, above-SP) stack frame so the marker itself
-    // survives the wipe, which only scrubs the stack below the current SP.
-    let fp_len = core::cmp::min(body_len, 32);
-    let mut fp = [0u8; 32];
-    unsafe {
-        let src = (*nb()).body.as_ptr().add(body_off);
-        core::ptr::copy_nonoverlapping(src, fp.as_mut_ptr(), fp_len);
-    }
-    let fp = &fp[..fp_len];
+    let body = unsafe { &(&(*nb()).body)[body_off..total] };
+    let Some(first) = body.iter().position(|&b| b != 0) else {
+        println!("[netamnesia] no nonzero body sample, wiping without a proof");
+        crate::wipe::handoff(crate::wipe::Next::Shell);
+    };
+    let fp = &body[first..body_len.min(first + 32)];
     let pre = scan_netbuf(fp);
     println!(
         "[netamnesia] fetched {} body bytes (status {}); {}-byte real-body fingerprint present {} time(s) in the network buffers before wipe",
-        body_len, status, fp_len, pre
+        body_len, status, fp.len(), pre
     );
     if pre == 0 {
         println!("[netamnesia] FAIL: real fetched bytes not found in the netbuf region (route/buffer wrong)");
-        return;
+        crate::wipe::handoff(crate::wipe::Next::Shell);
     }
-    crate::wipe::wipe_and_report();
-    let post = scan_netbuf(fp);
-    println!(
-        "[netamnesia] post-wipe scan: real-body fingerprint present {} time(s) in the network buffers",
-        post
-    );
-    if post == 0 {
+    crate::wipe::handoff(crate::wipe::Next::NetworkProof);
+}
+
+pub fn finish_netamnesia() {
+    let (start, end) = mem::netbuf_region_range();
+    let nonzero = (start..end)
+        .filter(|&p| unsafe { core::ptr::read_volatile(p as *const u8) != 0 })
+        .count();
+    println!("[netamnesia] post-wipe scan: {} nonzero bytes in {} network buffer bytes", nonzero, end - start);
+    if nonzero == 0 && end > start {
         println!("[netamnesia] PASS: real fetched network bytes scrubbed, fingerprint fully gone");
     } else {
-        println!("[netamnesia] FAIL: fetched bytes survived the wipe");
+        println!("[netamnesia] FAIL: network region not cleared");
     }
 }
 

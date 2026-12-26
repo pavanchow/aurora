@@ -216,6 +216,7 @@ pub fn current_sp() -> usize {
 #[repr(u64)]
 pub enum Next {
     Shell,
+    NetworkProof,
     Replace,
     Shutdown,
     #[cfg(feature = "health-experiment")]
@@ -243,7 +244,7 @@ extern "C" fn shell_wipe_entry(daif: u64, next: Next) -> ! {
         Next::Scrubbed | Next::Abort => {
             wipe();
         }
-        Next::Shell | Next::Shutdown => {
+        Next::Shell | Next::NetworkProof | Next::Shutdown => {
             wipe_and_report();
         }
     }
@@ -261,6 +262,7 @@ extern "C" fn shell_wipe_finish(daif: u64, next: Next) -> ! {
         Next::Replace => {
             crate::syscall::sys_session_start();
         }
+        Next::NetworkProof => net::finish_netamnesia(),
         Next::Shutdown => crate::syscall::shutdown(),
         #[cfg(feature = "health-experiment")]
         Next::Scrubbed => crate::one_shot::finish(),
@@ -419,7 +421,7 @@ fn wipe_inner() -> WipeReport {
     let sp = sp_now();
     // Scrub the free part below the current live stack. The other two stacks are
     // inactive and are scrubbed in full. After a shell wipe moves the shell to
-    // the dedicated stack, a later `session start` or `netamnesia` wipe runs
+    // the dedicated stack, a later returning selftest wipe can run
     // there, so the dedicated stack must get the same below-SP treatment.
     let on_main = sp > sb && sp <= st;
     let on_wipe = sp > ws && sp <= wt;
