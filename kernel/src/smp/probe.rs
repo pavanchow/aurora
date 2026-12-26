@@ -41,7 +41,10 @@ fn participate() {
 
 pub(super) fn idle() -> ! {
     while START.load(Ordering::Acquire) == 0 {
-        unsafe { core::arch::asm!("wfi", options(nostack)) };
+        if super::ADMISSION.stopping() {
+            super::halt_forever();
+        }
+        unsafe { core::arch::asm!("wfe", options(nostack)) };
     }
     participate();
     loop {
@@ -51,6 +54,7 @@ pub(super) fn idle() -> ! {
 
 pub(super) fn run(mask: u32) {
     START.store(mask, Ordering::Release);
+    unsafe { core::arch::asm!("dsb sy", "sev", options(nostack)) };
     participate();
     assert!(wait_mask(&DRAINED, mask));
     println!(

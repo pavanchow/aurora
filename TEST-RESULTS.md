@@ -2,10 +2,21 @@
 
 ## Development checks for 29.16
 
-The host suite now has 283 tests (35 sim-library, 7 sim gates, 215 logic,
+The host suite now has 284 tests (35 sim-library, 7 sim gates, 216 logic,
 5 Kindling differential, 18 network protocol and 3 X.509 mutation). The
-new policy test checks foreign IDs and independent slot reuse. The QEMU
-suite has 191 gates including two optional live checks.
+policy tests check foreign IDs, slot reuse and all eight secondary CPU
+subsets, including late arrivals after stop. The QEMU suite has 191 gates
+including two optional live checks.
+
+Temporary QEMU builds also exercised startup failures outside the gate count.
+Simulating CPU_ON success without starting CPU 3 and withholding its Pi
+spin-table word on emulated raspi4b both produced online mask `0x7`, stop
+mask `0x6` and shutdown code 0. A peer delayed until admission closed was
+rejected. Losing the IPI or TLB probe on one peer with stop SGIs suppressed
+still produced stop mask `0xe` via the event fallback. A forced wipe during
+partial startup returned with mask `0x6`. With a confirmed CPU deprived of
+its stop SGI after the probe, the barrier was still waiting at the external
+six-second cutoff.
 
 In the four-CPU boot, each worker checks its affinity and global ID on
 entry and after yield. Atomic masks reject duplicate entries, finishes

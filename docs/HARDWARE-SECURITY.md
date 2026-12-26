@@ -146,14 +146,30 @@ isb` before acknowledging. No shared mapping changes after release. The
 test covers delivery and invalidation, not eviction of a deliberately stale
 translation or concurrent page-table mutation.
 
-Normal and forced wipes run on CPU 0 with IRQs masked. SGI 2 stops every
-released peer. After EOI, the peer masks exceptions, drains outstanding
-accesses and publishes its bit with a release-exclusive store in assembly.
-Only a stackless WFE loop follows, even after wakeup. CPU 0 waits with
-acquire loads before zeroing stacks or shared state. The acknowledgement
-survives later wipes. Only reset can bring peers back. No lock held by
-a peer is needed. A missing CPU or permanently masked IRQ can stall the
-wipe indefinitely. There is no timeout that permits an unsafe scrub.
+CPU 0 prepares idle slots before releasing peers. PSCI acceptance and Pi
+spin-table writes only determine which CPUs to expect during the bounded
+startup wait. A peer sets its online bit after enabling translation and
+configuring its GIC and timer, with IRQs still masked. Until then it uses
+a private 4 KiB setup stack outside the session scrub ranges. This stack
+never carries task, session or IRQ frames.
+
+PSCI can run the probe with fewer than four CPUs if every accepted peer
+comes online. The Pi hardware selftest expects all three peers. With no
+accepted peer, an online timeout, or an IPI or TLB acknowledgement timeout,
+CPU 0 closes admission and stops all confirmed peers before continuing
+alone. Peers waiting for the probe also check the stop request on an Arm
+event, so this fallback does not depend solely on working SGI delivery.
+
+Normal and forced wipes use the same barrier with IRQs masked. Closing
+admission and reading the online bits is one atomic operation. A racing
+peer either joins the stop set or parks with IRQs masked before switching
+to its 64 KiB idle stack. With no online peers the barrier returns at once.
+CPU 0 sends SGI 2 to confirmed peers and waits for every stop bit before
+scrubbing. After EOI or a cooperative stop, a peer masks exceptions, drains
+outstanding accesses and publishes its bit with a release-exclusive store.
+Only a stackless WFE loop follows. The bits survive repeated wipes. Only
+reset can bring peers back. A confirmed peer that cannot acknowledge still
+blocks the wipe indefinitely. No timeout permits scrubbing a running CPU.
 
 A secondary panic or fatal vector signals CPU 0 with SGI 3 and takes
 the same permanent park path without borrowing a shared exception stack.

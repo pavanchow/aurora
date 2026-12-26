@@ -31,7 +31,9 @@ fn write_ctl(v: u64) {
 pub fn init() {
     let freq = read_cntfrq();
     let interval = freq / TICK_HZ;
-    INTERVAL.store(interval, Ordering::Relaxed);
+    if crate::smp::cpu_id() == 0 {
+        INTERVAL.store(interval, Ordering::Relaxed);
+    }
     write_tval(interval);
     write_ctl(1); // enable, IMASK=0
     gic::enable(TIMER_INTID);

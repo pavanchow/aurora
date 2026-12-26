@@ -6,6 +6,10 @@
 //! or MMIO so the exact code that runs on the aarch64 kernel is what the tests
 //! exercise. The single source of truth lives under `kernel/src/`.
 
+#[cfg(test)]
+#[path = "../../kernel/src/smp/admission.rs"]
+mod admission;
+
 #[path = "../../kernel/src/bigint.rs"]
 pub mod bigint;
 

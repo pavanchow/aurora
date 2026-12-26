@@ -65,16 +65,15 @@ fn local() -> &'static SpinLock<Scheduler> {
 /// preempted by the timer).
 const TASK_SPSR: u64 = 0x0000_0005;
 
-/// Register the boot/idle context as task 0. Its stack pointer is filled in on
-/// the first context switch away from it.
+/// Prepare all idle slots on CPU 0 before any peer can race wipe reset.
 pub fn init_boot_task() {
-    let mut s = local().lock();
-    let id = s.rq.add().expect("task 0");
-    debug_assert_eq!(id, 0);
-    s.rq.set_running(id);
-    s.tcb[id].sp = 0;
-    s.tcb[id].aspace = KERNEL_ASPACE;
-    s.tcb[id].caps = u32::MAX;
+    for scheduler in &SCHED {
+        let mut s = scheduler.lock();
+        let id = s.rq.add().expect("task 0");
+        debug_assert_eq!(id, 0);
+        s.rq.set_running(id);
+        s.tcb[id].caps = u32::MAX;
+    }
 }
 
 /// Create a new kernel task that begins executing `entry(arg)`.

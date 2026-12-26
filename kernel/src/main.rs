@@ -162,7 +162,10 @@ pub extern "C" fn kernel_main() -> ! {
     );
 
     #[cfg(any(not(feature = "raspi4"), feature = "raspi4-hw-selftest"))]
-    crate::smp::start_and_test();
+    if !smp::start_and_test() {
+        smp::stop_others();
+        println!("[smp] continuing on CPU 0 (stop mask {:#x})", smp::parked_mask());
+    }
 
     // Demonstrate a syscall round-trip from the running task.
     let t = syscall::sys_gettime();
