@@ -4,7 +4,11 @@ This index points to the unpublished v0.5.0 candidate architecture, design, secu
 
 | Document | Read it for |
 | --- | --- |
-| [Session restart review](SESSION-RESTART-REVIEW.md) | Current candidate evidence, review findings and remaining scope |
+| [Candidate follow-up](V0.5.0-CLOSURE.md) | Three-phase evidence, work split, review corrections and open limits |
+| [Pi clock](PI-RTC.md) | Optional external clock and host controls |
+| [Pi Ethernet](PI-GENET.md) | Optional PHY link probe and packet transport prerequisites |
+| [Pi recovery evidence](PI-TELEMETRY.md) | Independent reset and serial observation requirements |
+| [Session restart review](SESSION-RESTART-REVIEW.md) | Earlier session evidence, review findings and remaining scope |
 | [Pi restart attempt](PI-RESTART.md) | Rejected physical observation and restored setup |
 | [Session jobs](SMP-WORK.md) | Per-CPU execution, grants and restart tests |
 | [EL0 relay](SMP-RELAY.md) | Cooperative checkpoints between private roots |

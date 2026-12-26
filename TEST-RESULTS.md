@@ -21,7 +21,8 @@ communications and checkpoint migration with sparse retirement. Additional gates
 [signed workers](docs/SMP-WORK.md), [cooperative handoff](docs/SMP-RELAY.md),
 [concurrent HTTP](docs/TCP-STREAMS.md) and [CCM8](docs/CCM8-INTEROP.md).
 These results are separate from the 191 checks.
-The [review record](docs/SESSION-RESTART-REVIEW.md) lists exact commands
+The [candidate follow-up](docs/V0.5.0-CLOSURE.md) and
+[session review](docs/SESSION-RESTART-REVIEW.md) list exact commands
 and dispositions, including the inconclusive physical restart trial.
 
 The [agent room](examples/room/README.md) adds fourteen host tests within
