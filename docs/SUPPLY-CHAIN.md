@@ -181,7 +181,7 @@ for component in sbom["components"]:
             actual = hashlib.sha256(path.read_bytes()).hexdigest()
             assert actual == digest["content"], component["name"]
             checked += 1
-assert checked == 2, checked
+assert checked == 3, checked
 print(f"CycloneDX {sbom['specVersion']}: {checked} release files match the SBOM")
 PY
 ```
