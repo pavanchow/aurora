@@ -1,0 +1,110 @@
+Local x64 UEFI experiment, source and harness 241f089. Selected command output.
+Signed hashes and PCR composites belong to this one disposable lab.
+
+$ ./scripts/efi/build.sh "$IMAGES"
+test efi::tests::missing_service_is_refused ... ok
+test efi::tests::secure_requires_exact_firmware_flags ... ok
+test efi::tests::x64_service_offsets ... ok
+test tcg::tests::efi_errors_override_valid_buffers ... ok
+test tcg::tests::invalid_capabilities_stop_before_submit ... ok
+test tcg::tests::missing_protocol_or_methods_stop_before_call ... ok
+test work::tests::comparison_requires_four_steps ... ok
+test tcg::tests::fixed_read_through_raw_efi_table ... ok
+test tcg::tests::rejects_short_long_and_malformed_replies ... ok
+test work::tests::marker_alignment_exhaustion_and_terminal_scrub ... ok
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+AURORA.EFI 105984 b08acfc3a682974bdd800a2cfd12c51f5da4fc0aa59313692d91bb787b8fa1c2
+fixtures/parent.efi 7168 33af8a3752265b768208c0f487dda71196fb3ec5ac3b16d8d435d3e9b0d49c0c
+fixtures/panic.efi 105984 b6223a1cb56fe9e426a625fcb50453908995618ef5cffe03e2e6de5da72f897a
+
+$ ./scripts/efi/check.sh --prebuilt "$IMAGES" "$SCREEN"
+Ran 8 tests in 0.002s
+OK
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+TPM emulator version 0.7.1, Copyright (c) 2014-2021 IBM Corp.
+OVMF sha256=1a46295574430cfb7f825ee3e4dc64b052acbef08e310377ed7c64cb757a9dc1
+app unsigned=b08acfc3a682974bdd800a2cfd12c51f5da4fc0aa59313692d91bb787b8fa1c2 signed=23f0a0c4538f24a14177173ead48c05e187485db37f032f6132a1cf12f6f59d7
+parent unsigned=33af8a3752265b768208c0f487dda71196fb3ec5ac3b16d8d435d3e9b0d49c0c signed=a3cc7d230ecdc28e70f6ca7d0ed434658e2cb264d89bf8d69ba04ff5ea752e03
+panic unsigned=b6223a1cb56fe9e426a625fcb50453908995618ef5cffe03e2e6de5da72f897a signed=40b91a63d7f9f4da2ec9bbc7b62580ce676a0e59fc794109c46b73528e29a82f
+other unsigned=b08acfc3a682974bdd800a2cfd12c51f5da4fc0aa59313692d91bb787b8fa1c2 signed=7c68c0cdb0b91762899d5857a425e0496a9d7a663051d1c9b74dccbc0313b308
+success
+PCR 0/2/4/7 replay and EFI digest match, live workspace found
+composite=c84c931673ef46b15f2b6c1acaee6f9d049d115f659072018b51f53933a785df EFI digest=6bf084a196f9c01fe1c42f0408366cc6fbbe797320a713c4ab2a14e27dbcef54
+same 262144 bytes zero
+PARENT RETURN EFI_SUCCESS
+complete post-measurement TPM trace: two capability queries and two PCR reads
+direct
+PCR 0/2/4/7 replay and EFI digest match, live workspace found
+composite=8eebe33a2cbb9b012f7891fa82c57c355cf084a251a8539b4b5ad48baf0b7ff0 EFI digest=6bf084a196f9c01fe1c42f0408366cc6fbbe797320a713c4ab2a14e27dbcef54
+VGA result, scrub text and composite matched with serial disabled
+same 262144 bytes zero
+direct observation ended by monitor
+complete post-measurement TPM trace: two capability queries and two PCR reads
+panic
+PCR 0/2/4/7 replay and EFI digest match, live workspace found
+composite=1267fd57c2033617096fff69bdf453dd7a11503af7b3cf36713231e7b3997cbf EFI digest=cb99d92750aab2d0fbda20bd2a31a9e7b758a82c32818cf11b24d1cdaca48657
+same 262144 bytes zero
+PARENT RETURN 0x8000000000000015
+complete post-measurement TPM trace: two capability queries and two PCR reads
+absent
+PARENT RETURN 0x8000000000000007
+unknown
+PARENT LOAD EFI_ACCESS_DENIED 0x800000000000000f
+unsigned
+PARENT LOAD EFI_ACCESS_DENIED 0x800000000000000f
+revoked
+PARENT LOAD EFI_ACCESS_DENIED 0x800000000000000f
+EFI GATE PASSED: 7 Secure Boot trials, 3 workspace checks, emulation only
+
+Independent build and repeat, git archive 241f089, same commands, fresh keys.
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+AURORA.EFI 105984 b08acfc3a682974bdd800a2cfd12c51f5da4fc0aa59313692d91bb787b8fa1c2
+Ran 8 tests in 0.002s
+OK
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+TPM emulator version 0.7.1, Copyright (c) 2014-2021 IBM Corp.
+OVMF sha256=1a46295574430cfb7f825ee3e4dc64b052acbef08e310377ed7c64cb757a9dc1
+app unsigned=b08acfc3a682974bdd800a2cfd12c51f5da4fc0aa59313692d91bb787b8fa1c2 signed=bb0c4f5c245059cec7178330676ee2db2d54bc64718c755bd75ee6df6468c97c
+parent unsigned=33af8a3752265b768208c0f487dda71196fb3ec5ac3b16d8d435d3e9b0d49c0c signed=ec222e164c2b1b9c865b0db3af87858a533a1bb90faa77b7ff6c277feb4c74ed
+panic unsigned=b6223a1cb56fe9e426a625fcb50453908995618ef5cffe03e2e6de5da72f897a signed=22e3646af1d5154ab0b1a2d341e489b38a6f3282244137d73251b0d974c7312b
+other unsigned=b08acfc3a682974bdd800a2cfd12c51f5da4fc0aa59313692d91bb787b8fa1c2 signed=fc6b9122c862922c547bfa6426dabbd400f7082018b84bf7c706a7acca938226
+success
+PCR 0/2/4/7 replay and EFI digest match, live workspace found
+composite=bb86c54d659e9405c0609237c32729b5c4ebea69b7359c954142f0bffb20dcf7 EFI digest=6bf084a196f9c01fe1c42f0408366cc6fbbe797320a713c4ab2a14e27dbcef54
+same 262144 bytes zero
+PARENT RETURN EFI_SUCCESS
+complete post-measurement TPM trace: two capability queries and two PCR reads
+direct
+PCR 0/2/4/7 replay and EFI digest match, live workspace found
+composite=135cefb766d0a4c7779444eea373b8d9b44b6ccc07ee1c0eba41247d47f831a1 EFI digest=6bf084a196f9c01fe1c42f0408366cc6fbbe797320a713c4ab2a14e27dbcef54
+VGA result, scrub text and composite matched with serial disabled
+same 262144 bytes zero
+direct observation ended by monitor
+complete post-measurement TPM trace: two capability queries and two PCR reads
+panic
+PCR 0/2/4/7 replay and EFI digest match, live workspace found
+composite=77aaaa56fb75d847116eab10b78d84c80d5f51e423d7b637ba65a5445f8a6050 EFI digest=cb99d92750aab2d0fbda20bd2a31a9e7b758a82c32818cf11b24d1cdaca48657
+same 262144 bytes zero
+PARENT RETURN 0x8000000000000015
+complete post-measurement TPM trace: two capability queries and two PCR reads
+absent
+PARENT RETURN 0x8000000000000007
+unknown
+PARENT LOAD EFI_ACCESS_DENIED 0x800000000000000f
+unsigned
+PARENT LOAD EFI_ACCESS_DENIED 0x800000000000000f
+revoked
+PARENT LOAD EFI_ACCESS_DENIED 0x800000000000000f
+EFI GATE PASSED: 7 Secure Boot trials, 3 workspace checks, emulation only
+
+Independent trace and display checks, synthetic PCR exchange and repeat screenshot.
+all 632 strict prefixes of the multiline PCR request/reply rejected
+complete 20-byte request + 164-byte response accepted
+framed 10-byte reply rejected
+framed 163-byte reply rejected
+framed 165-byte reply rejected
+screen SHA-256 2fb690e2a69b2eba0816d0f4fc2c3e1fc57351af0230e803bba8d47b1dc3a3a1
+captured return frame live=False terminal=True
+blanked two terminal rows live=True terminal=False
+one terminal row at 133 live=False terminal=False
+one terminal row at 152 live=False terminal=False

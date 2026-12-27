@@ -220,6 +220,7 @@ experiments are separate.
 - The [one-shot gate](examples/one-shot/README.md) uses six cases and a deliberately incomplete scan. [Seven concurrent pairs](docs/ROOM-CONCURRENCY.md) exercise independent room teardown. In a separate seven-VM gate, a supervisor can pass one approved public equality bit to the next room once.
 - [Terminal teardown](docs/WIPE-BOUNDARY.md), [signed prelaunch checks](docs/SUPERVISED-LAUNCH.md) and an isolated [SMMUv3 DMA fixture](docs/SMMU.md) use QEMU. Their evidence does not establish board-level protections.
 - [Native x86-64 lab](docs/X86-LAB.md) boots a minimal Aurora session under emulated UEFI with a software TPM. It checks rollback, quoted session keys and stack scrubbing. The host controls the experiment.
+- [x64 firmware application](docs/EFI-SESSION.md) runs Kindling through UEFI boot services. Seven Secure Boot trials check the console, PCR reads, workspace clearing, refusal and return in emulation. The build is unsigned.
 - [Windows TPM and Mac verifier](docs/WINDOWS-ATTESTATION.md) check measured host boot and an Aurora guest’s possession of a synthetic token. The host still controls the guest and its memory.
 - [Ten Nitro Sandbox sessions](docs/nitro-sandbox.log) returned authenticated exits. A [separate EC2 boot](docs/nitro-boot.log) matched predicted registers for a signed Linux supervisor. Both [experiments](docs/NITRO-LAUNCH.md) trust Linux and QEMU. The [local controls](docs/nitro-local.log) run without a cloud account.
 

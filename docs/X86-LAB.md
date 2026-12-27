@@ -6,6 +6,9 @@ Debian host. No OS or collector runs between the firmware and Aurora
 inside the test VM. The host controls the entire experiment. Roadmap
 items [29.11 and 29.14](ROADMAP-29.md) remain partial.
 
+The separate [firmware application](EFI-SESSION.md) stays in boot
+services, uses TCG2 for PCR reads and returns to the caller.
+
 ## Reproduce
 
 Use an isolated Debian 13 environment. The recorded run used QEMU

@@ -5,6 +5,22 @@ the changes as the existing author. Separate detached checkouts kept
 implementation and review work isolated. Only the lead committed. The
 release candidate is unpublished.
 
+## Boot-services application
+
+Separate assignments covered the TCG2 client, the firmware ABI and test
+parent, and the bounded Kindling workspace. Integration covered the
+application, removable media, Secure Boot fixtures, TPM replay, display
+and QMP measurements. The [local protocol](EFI-SESSION.md) and
+[selected transcript](efi-session.log) cover virtual hardware only.
+
+| Check | Finding and resolution |
+| --- | --- |
+| Refusal | Initial tests expected EFI_SECURITY_VIOLATION. This OVMF returned EFI_ACCESS_DENIED with a null handle. The gate requires that precise outcome before StartImage. |
+| Service and build review | A missing GetVariable entry now fails closed. The build leaves the regular application last and compares it with the exported image. |
+| Observer review | The checker now matches loaded code relative to the arena and checks the whole TPM command sequence after the final image measurement through shutdown. |
+| Timing review | The terminal display could match the live rows. The observer now requires blank terminal rows at the live checkpoint and a fully framed PCR response before replay. An independent check rejected all 632 incomplete prefixes of a sample exchange and confirmed that the terminal screen fails the live check. |
+| Independent reproduction and scope review | A new build from a Git archive matched byte for byte and repeated all seven trials. The direct boot stops under QMP control. Only the parent trials establish child return. |
+
 ## Local x86-64 follow-up
 
 Separate assignments covered the TPM wire format and FIFO driver, the
