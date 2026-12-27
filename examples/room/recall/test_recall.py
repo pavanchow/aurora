@@ -159,7 +159,8 @@ class Evidence(unittest.TestCase):
         here = Path(__file__).resolve().parent
         self.assertEqual(digest(here / "PROTOCOL.md"), PROTOCOL)
         self.assertEqual(digest(here / "PORT.md"), EXTENSION)
-        validate(json.loads((here / "uart.json").read_text()))
+        for record in ("uart.json", "port.json"):
+            validate(json.loads((here / record).read_text()))
 
     def test_observer_counts_split_and_overlapping_patterns_once(self):
         observer = object.__new__(experiment.Observer)
