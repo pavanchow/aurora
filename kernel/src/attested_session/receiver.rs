@@ -31,7 +31,7 @@ fn expand<const N: usize>(
         info.get_mut(n..n + part.len())?.copy_from_slice(part);
         n += part.len();
     }
-    let mut out = Zeroizing::new([0; N]);
+    let mut out = Zeroizing::new([0; N]); // CodeQL reviewed false positive: output buffer overwritten by hkdf_expand; the returned shared secret (not this initializer) is the HPKE KDF salt
     tls::hkdf_expand(prk, &info[..n], &mut out[..]).then_some(out)
 }
 

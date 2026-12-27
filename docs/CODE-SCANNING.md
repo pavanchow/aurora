@@ -21,6 +21,10 @@ The 17 alerts are not production `let key = b"secret"` values.
   overwrite them with HKDF output before use.
 - `vault::nonce_for` combines a unique 64-bit write counter with zero padding.
   The key is new for each session and the counter changes for every write.
+- The 2026-12-26 HPKE receiver scan flagged `Zeroizing::new([0; N])`
+  in `attested_session::receiver::expand`. That is an output buffer that
+  `hkdf_expand` fills; the returned shared secret, not the zero initializer,
+  is the HPKE HKDF salt. This is the same reviewed false-positive class.
 - The entropy fallback diffuses its timer state with a nonce built from the
   timer counter. It is not a production session nonce.
 
