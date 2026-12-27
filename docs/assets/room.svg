@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-300 -270 600 540" fill="none">
+<defs>
+  <linearGradient id="edge"><stop stop-color="#3ae6ea"/><stop offset=".52" stop-color="#abfff5"/><stop offset="1" stop-color="#6994ff"/></linearGradient>
+  <linearGradient id="roof" x2="1" y2="1"><stop stop-color="#12fff0" stop-opacity=".27"/><stop offset=".5" stop-color="#69eacd" stop-opacity=".07"/><stop offset="1" stop-color="#60abff" stop-opacity=".29"/></linearGradient>
+  <linearGradient id="left" x2=".7" y2="1"><stop stop-color="#22f9ea" stop-opacity=".3"/><stop offset=".6" stop-color="#028891" stop-opacity=".1"/><stop offset="1" stop-color="#0afeff" stop-opacity=".22"/></linearGradient>
+  <linearGradient id="right" x2=".25" y2="1"><stop stop-color="#242477" stop-opacity=".29"/><stop offset=".5" stop-color="#536dff" stop-opacity=".21"/><stop offset="1" stop-color="#6898ff" stop-opacity=".38"/></linearGradient>
+  <radialGradient id="light"><stop stop-color="#ddfffa"/><stop stop-color="#40ffda" offset=".2" stop-opacity=".86"/><stop stop-color="#04edd1" offset=".6" stop-opacity=".26"/><stop offset="1" stop-color="#09eaff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="spark"><stop stop-color="white"/><stop offset=".16" stop-color="#bcfffd"/><stop offset="1" stop-color="#15e4ff" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 24V0H24" stroke="#8bfff7" stroke-opacity=".46" stroke-width=".85"/><circle r="1.2" fill="#ceffff" opacity=".65"/></pattern>
+  <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+  <path id="slab" d="m-160 0 160-84 160 84-160 84z"/>
+  <g id="outline" stroke-linejoin="round">
+    <use href="#slab" y="-97"/><path d="M-160-97V88L0 172 160 88V-97M0-13v185"/>
+  </g>
+  <g id="point"><circle r="14" fill="url(#spark)" opacity=".64"/><circle r="3.1" fill="#e5ffff"/></g>
+  <g id="plus" stroke="#a6fcff"><path d="M-5 0H5M0-5V5"/></g>
+</defs>
+<g stroke="url(#edge)" stroke-width=".9">
+  <use href="#slab" transform="translate(0 103) scale(1.64)" opacity=".23"/>
+  <use href="#slab" transform="translate(0 103) scale(1.34)" opacity=".45" stroke-dasharray="4 6"/>
+  <path d="M-160-152V151M160-150V154M0-226V221M-245-143 234 109M245-143-234 109" stroke="#b2fff5" opacity=".38" stroke-dasharray="2 6"/>
+  <use href="#plus" x="-225" y="-133"/><use href="#plus" x="220" y="-130"/><use href="#plus" x="0" y="-217"/>
+  <use href="#slab" y="121" fill="#071629" stroke-width="1.4"/>
+  <use href="#slab" y="113" fill="#091936"/>
+  <use href="#slab" y="105" fill="#0b2844"/>
+  <use href="#slab" y="98" fill="#042337" stroke-width="1.8"/>
+  <use href="#slab" y="90" fill="url(#roof)"/>
+</g>
+<g stroke="url(#edge)" stroke-dasharray="3 4" opacity=".67"><path d="M-160 88 0 4 160 88M0 4V-181" stroke="#67caff"/><use href="#slab" y="-7"/></g>
+<use href="#slab" y="80" fill="url(#light)" opacity=".87"/>
+<g fill="url(#grid)" opacity=".77">
+  <rect width="192" height="192" transform="matrix(.83333 .4375 -.83333 .4375 0 4)"/>
+  <rect width="192" height="192" transform="matrix(.83333 .4375 0 .964 -160 -97)"/>
+  <rect width="192" height="192" transform="matrix(.83333 -.4375 0 .964 0 -13)"/>
+  <rect width="192" height="192" transform="matrix(.83333 .4375 -.83333 .4375 0 -181)"/>
+</g>
+<g fill="url(#roof)" stroke="#78fff6" stroke-width=".8">
+  <use href="#slab" transform="translate(0 57) scale(.59)" opacity=".52"/>
+  <use href="#slab" transform="translate(0 44) scale(.52)" opacity=".88"/>
+  <use href="#slab" transform="translate(0 31) scale(.44)"/>
+</g>
+<circle cy="-12" r="115" fill="url(#light)" opacity=".78"/>
+<g transform="translate(0 -13)" stroke-linejoin="round" stroke="#d3fffc">
+  <path d="M-41-23 0-45 41-23 0 0Z" fill="#d8fff8"/>
+  <path d="M-41-23 0 0V47L-41 24Z" fill="#50fdd7"/>
+  <path d="M41-23 0 0V47L41 24Z" fill="#13cacf"/>
+</g>
+<use href="#slab" y="-97" fill="url(#roof)"/>
+<path d="M-160-97 0-13v185L-160 88Z" fill="url(#left)"/>
+<path d="M160-97 0-13v185L160 88Z" fill="url(#right)"/>
+<use href="#outline" stroke="url(#edge)" stroke-width="4" filter="url(#blur)" opacity=".95"/>
+<use href="#outline" stroke="url(#edge)" stroke-width="1.7"/>
+<use href="#outline" stroke="url(#edge)" stroke-width=".65" transform="scale(.967)"/>
+<g><use href="#point" x="-160" y="-97"/><use href="#point" x="160" y="-97"/><use href="#point" y="-181"/><use href="#point" y="-13"/><use href="#point" x="-160" y="88"/><use href="#point" x="160" y="88"/><use href="#point" y="172"/></g>
+<g transform="translate(0 -186)" stroke="#aefff4"><path d="M0-9V9" opacity=".6"/></g>
+</svg>
