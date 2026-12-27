@@ -117,10 +117,10 @@ class Concurrent(unittest.TestCase):
         audit = {"result": "stale"}
         output = io.StringIO()
         with (patch.object(gate.subprocess, "Popen") as launch,
-              patch.object(gate, "exercise", side_effect=RuntimeError("private")),
+              patch.object(gate, "_exercise", side_effect=RuntimeError("private")),
               redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "room failed")):
             launch.return_value.wait.return_value = 10
-            gate.trial(None, None, None, bytes((7, 8)), False, audit=audit)
+            gate.trial(None, None, None, bytes((7, 8)), False, privacy_mode="external", audit=audit)
         self.assertEqual(audit, {})
         self.assertNotIn("private", output.getvalue())
         launch.return_value.stdin.write.assert_not_called()
@@ -134,7 +134,7 @@ class Concurrent(unittest.TestCase):
         session = rooms.Session(rooms.Rendezvous(), 0, "run")
         for settings in (dict(learned=True), dict(initrd="linux"), dict(probe=[])):
             with self.assertRaises(RuntimeError):
-                gate.trial(None, None, None, job.versions, False, session=session, **settings)
+                gate.trial(None, None, None, job.versions, False, privacy_mode="external", session=session, **settings)
 
 
 if __name__ == "__main__":

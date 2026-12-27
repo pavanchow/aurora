@@ -26,7 +26,8 @@ def batch(kernel, jobs, isolation_test=False, *, short_index=None):
             with tempfile.TemporaryDirectory() as tmp:
                 directory = Path(tmp)
                 certificates(directory)
-                row = trial(kernel, directory, frames, job.versions, short, job=job, probe=probe, audit=audit)
+                row = trial(kernel, directory, frames, job.versions, short,
+                            privacy_mode="external", job=job, probe=probe, audit=audit)
             require(valid_timings(audit) and audit["T2_bytes"] == SIZE - 4096 * short, "room accounting")
             require((row is None) == short and ("result" in audit) != short, "unexpected release")
             require(audit["exit"] == 0 and not any(audit["T2"]), "teardown")

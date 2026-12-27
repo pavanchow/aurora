@@ -11,6 +11,8 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "one-shot"))
+import observer
+from privacy import admit, verify_observation
 from observer import SIZE, Observer, frame_range, require
 from peer import Peer
 from timing import record_elapsed
@@ -102,7 +104,7 @@ def validate_scan(phase, size, observed, extra, calls, session, start):
     return seen, pool, counts[:5]
 
 
-def exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe,
+def _exercise(kernel, directory, frames, proc, job, short, record, metrics, initrd, probe,
              learned=False, *, session=None, model=None):
     versions, outputs = job.versions, job.outputs
     call_limit, steps, memory = job.limits
@@ -249,12 +251,15 @@ def exercise(kernel, directory, frames, proc, job, short, record, metrics, initr
 
 
 def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), *,
-          job=None, initrd=None, probe=None, learned=False, audit=None, session=None, model=None):
+          privacy_mode=None, job=None, initrd=None, probe=None, learned=False, audit=None,
+          session=None, model=None):
     if audit is not None:
         audit.clear()
+    boundary = admit(privacy_mode, observer.BASE, observer.SIZE)
+    require(SIZE == boundary.size, "room size mismatch")
     job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
     outputs = job.outputs
-    metrics = {}
+    metrics = {"boundary": boundary.declaration()}
     started = time.monotonic_ns()
     actor = "learned_actor.py" if learned else "agent.py"
     if model is not None:
@@ -267,12 +272,18 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
     proc = subprocess.Popen([sys.executable, "-I", "-S", HERE / actor, *args], env={},
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, close_fds=True, bufsize=0)
-    record = ["outputs=" + "/".join("PUBLIC" if x == PUBLIC else "PRIVATE" for x in outputs)]
+    record = [metrics["boundary"],
+              "outputs=" + "/".join("PUBLIC" if x == PUBLIC else "PRIVATE" for x in outputs)]
     try:
         failed = False
         try:
-            result = exercise(kernel, directory, frames, proc, job, short, record, metrics,
+            result = _exercise(kernel, directory, frames, proc, job, short, record, metrics,
                               initrd, probe, learned, session=session, model=model)
+            if result is not None:
+                require(not short and "interrupted" not in metrics, "unexpected release")
+                require(admit(boundary.mode, observer.BASE, observer.SIZE) == boundary
+                        and metrics.get("boundary") == boundary.declaration(), "boundary changed")
+                verify_observation(metrics, boundary.size)
         except Exception:
             # Leave the exception context before reporting a fixed diagnostic.
             result = None
@@ -288,7 +299,6 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
                 record_elapsed(metrics, "total", started)
                 audit.update(metrics)
             return
-        require(not short, "missed incomplete scan")
         proc.stdin.write(result + b"\n")
         proc.stdin.close()
         code = 11 if result == b"DENIED" else 12 if result.startswith(b"BUDGET ") else 0
@@ -306,6 +316,7 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
 
 
 if __name__ == "__main__":
+    require(len(sys.argv) == 2, "expected guest only")
     kernel = Path(sys.argv[1]).resolve()
     frames = frame_range(kernel)
     for versions in (bytes((17, 19)), bytes((17, 17))):
@@ -313,10 +324,11 @@ if __name__ == "__main__":
             with tempfile.TemporaryDirectory() as tmp:
                 directory = Path(tmp)
                 certificates(directory)
-                trial(kernel, directory, frames, versions, short)
+                trial(kernel, directory, frames, versions, short, privacy_mode="external")
     for outputs in ((PRIVATE, PUBLIC), (PUBLIC, PRIVATE)):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             certificates(directory)
-            trial(kernel, directory, frames, bytes((17, 19)), False, outputs)
+            trial(kernel, directory, frames, bytes((17, 19)), False, outputs,
+                  privacy_mode="external")
     print("DISCLOSURE GATE PASSED")

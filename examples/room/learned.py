@@ -21,8 +21,8 @@ def main(kernel):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             certificates(directory)
-            result = trial(kernel, directory, frames, job.versions, short, job=job,
-                           learned=True, audit=usage)
+            result = trial(kernel, directory, frames, job.versions, short,
+                           privacy_mode="external", job=job, learned=True, audit=usage)
         require(usage["calls"] == 9 and usage["exchanges"] == 1, "learned actions")
         require(usage["denials"] == (2 if expected == "DENIED" else 1), "denial count")
         require(usage["kindling_steps"] == 4 and usage["vm_reserved"] == 4096, "compute costs")
@@ -35,4 +35,5 @@ def main(kernel):
 
 
 if __name__ == "__main__":
+    require(len(sys.argv) == 2, "expected guest only")
     main(Path(sys.argv[1]).resolve())

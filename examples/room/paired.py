@@ -8,6 +8,7 @@ import tempfile
 
 from gate import HERE, SIZE, Workload, certificates, frame_range, require, trial
 from observer import BASE
+from privacy import EXTERNAL
 from timing import PHASES, SCANS, valid_timings
 from workload import unique
 
@@ -93,7 +94,10 @@ def measure(elf, output, ordering=False):
                 kernel, frames, disk = ((elf, frame_range(elf), None) if guest == "aurora"
                                         else (linux, (BASE, BASE + SIZE), initrd))
                 try:
-                    row = trial(kernel, directory, frames, job.versions, False, job=job, initrd=disk)
+                    row = trial(kernel, directory, frames, job.versions, False,
+                                privacy_mode="external", job=job, initrd=disk)
+                    # Keep the predeclared AR03 and AR04 comparison columns unchanged.
+                    require(row.pop("boundary") == EXTERNAL.declaration(), "comparison scope")
                 except Exception:
                     row = {"failed": True}
                 row.update(case=case, guest=guest)

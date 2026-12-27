@@ -63,7 +63,8 @@ def observed(kernel, job, expected, short):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         certificates(directory)
-        row = trial(kernel, directory, frame_range(kernel), job.versions, short, job=job, audit=audit)
+        row = trial(kernel, directory, frame_range(kernel), job.versions, short,
+                    privacy_mode="external", job=job, audit=audit)
     verify_room(audit, job, None if short else expected, (22, 4, 4096, 13, 1), short=short)
     require((row is None) == short and (short or row["result"] == audit["result"]),
             "inconsistent completion")
