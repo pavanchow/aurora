@@ -1,0 +1,36 @@
+29.14   2026-12-26 UTC   EC2 m6g.large   Confidential Nitro Sandbox
+Verifier and image profile at fd157b5. See nitro-local.log for build digests and pins.
+Selected output. Parent identity, policy files and signed documents retained privately.
+start_sha256 covers the nonce, guest public key and first COSE document.
+exit_sha256 covers the second COSE document. Each line is one fresh sandbox.
+The last issue line is a separate run. Proof and receipt controls modify copies after issuance.
+
+6.18.65-135.196.amzn2023.aarch64
+[    0.000000] nitro_enclaves: CMA pool: 3072 MiB reserved in 12 region(s), 3072 MiB requested
+pcie_slots=4
+pcie_slots_in_use=0
+mem_pool/free=3217031168
+cpu_pool/free=1
+
+Device PCR5 enrolled in the first launch
+271079fe9b527e0846d5fdc9463ba152410e5cc57448071a62a04f7c21b16abafbedba76a70b5f2a461513f2d10e6359
+
+sandbox case=enroll envelope=false proof=false authentic_exit=true control_refusal="none" start_sha256=b519d4210ce9e7b65d906a1b117ab76d37b1b2442639599b03ac7f67ef3e61e2 exit_sha256=5dd30ef0d6c72614411d5dae85bf567f704a919298d50b1c9826c5d20c0a5e18
+sandbox case=issue envelope=true proof=true authentic_exit=true control_refusal="none" start_sha256=d6bd7d4aa94017ce8614439e145e4bfb366f3538b10bcb70965631a81ac3cff4 exit_sha256=e1fb92cc963591c04265fd923b5c9a3e1f029a9348d7bd7aab6624e603fc6a0a
+sandbox case=replay envelope=false proof=false authentic_exit=true control_refusal="attestation binding mismatch" start_sha256=b8dcc4c3b61f441dea7a8c8580c64d2c667d0760fbec445f2dcf39e94aa6a1df exit_sha256=a145d710e427cf8bd80c36ad359026ee15b6b4fa349b480abc734c119973768c
+sandbox case=key envelope=false proof=false authentic_exit=true control_refusal="attestation binding mismatch" start_sha256=ca39e8f6fe76943d936c939caa869ff35bde0506b5767871565ac301a55698a9 exit_sha256=6ec2d5476bc0f8128d1c04afea888e45a81dbd0a23fe2c55d3dda07ff684b23b
+sandbox case=nonce envelope=false proof=false authentic_exit=true control_refusal="attestation binding mismatch" start_sha256=f1e2c265bedf182e48978da3bcd8d28f638934ff4c8e1048a96eda2b475e6537 exit_sha256=1c986bc69da7e4066040e6a096f4466b269dd5dcf32535b79765f636c2e6e4c2
+sandbox case=signature envelope=false proof=false authentic_exit=true control_refusal="invalid Nitro signature" start_sha256=e47af3a7ce254a327aa3e6d32c1f79559992cc1966dd0cdbbffe734c41ada2de exit_sha256=e1aa2997aeedeab307e87feb2be79a84dd08a63bfad472f83151347ed8b6f903
+sandbox case=image envelope=false proof=false authentic_exit=true control_refusal="PCR mismatch" start_sha256=a0decb4450f567794cfedc2c271768216a051a7f852296ff66faeef8eba8aa56 exit_sha256=5dd0c1ea8222982668f6495bcbea5be951f25d5a76d7c49997f4e60a8a8141a7
+sandbox case=proof envelope=true proof=true authentic_exit=true control_refusal="attestation binding mismatch" start_sha256=e41a90e59d6eb128aca2e309b2b00e7e020f5f7b767f25807bc2cbadf7578e97 exit_sha256=390e4ee5af109ccd2476b52ad2ed9e45db65454f2b4f1cb14dfb8ac75da46d30
+sandbox case=receipt envelope=true proof=true authentic_exit=true control_refusal="invalid Nitro signature" start_sha256=909a1f2fc71458fe8c5af0017bfbf3e60237e2af6cbf5107ac320bf99556fa1b exit_sha256=6f0cbcdc0701c12df77388b3da7ab4c7e1bb421e1dd9136545606e3fa12f5dc9
+sandbox case=issue envelope=true proof=true authentic_exit=true control_refusal="none" start_sha256=7ac513482248c7ea075a7ccf55092bea5f70be49bc5f3374ffafba51d91b0e30 exit_sha256=a83f064afead8044e848860a9629cf99248c880488ff9d27f1e5f6851ea85250
+
+Independent offline reader on the retained captures
+COSE signatures 20 unique nonces 10 unique guest keys 10 module identifiers 10 token envelopes 4
+
+Selected operator output, UTC
+23:53:08 VMM slots released
+23:53:09 trial success
+23:53:49 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 1
+23:53:57 cleanup confirmed in two inventories

@@ -1,5 +1,9 @@
 # Pi 4B session restart
 
+The [published-image run](PI-RELEASE.md) subsequently captured normal
+restart in guest text. The attempt below used a different image and
+remains inconclusive.
+
 This headless test targets the normal path of [e127b0a](https://github.com/pavanchow/aurora/commit/e127b0a3db8804fe484635574a8721f46e78729a).
 It uses the diagnostic `raspi4-hw-selftest` feature, including RNG200, the
 reserved window and early PM watchdog. The first EL0 probe leaves three

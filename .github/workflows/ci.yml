@@ -34,6 +34,8 @@ jobs:
           python3 scripts/test-platform-evidence.py
           python3 scripts/test-capture-campaign.py
           python3 scripts/test-pi-telemetry.py
+          python3 scripts/test-pi-release.py
+          python3 scripts/test-experiment-archive.py
       - name: Live network report boundaries
         run: python3 scripts/live-results.py --test
 
@@ -82,6 +84,9 @@ jobs:
       - name: Clippy (optional Pi peripherals)
         working-directory: kernel
         run: cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet,raspi4-ds3231 -- -D warnings
+      - name: Check the isolated GENET loopback image
+        working-directory: kernel
+        run: cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet-loopback -- -D warnings
       - name: Boot test (correctness gate)
         run: ./scripts/boot-test.sh
       - name: One-command demo smoke test (default build)

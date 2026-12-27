@@ -1,6 +1,6 @@
 [package]
 name = "aurora-kernel"
-version = "0.5.0"
+version = "0.7.0"
 edition = "2021"
 description = "Aurora: a real bootable aarch64 (ARM64) operating-system kernel"
 license = "MIT"
@@ -21,6 +21,8 @@ smp-stop-test = ["test-anchors"]
 # QEMU-only synthetic health peer. Never part of a release.
 health-experiment = ["test-anchors"]
 room-experiment = ["health-experiment"]
+# QEMU-only possession proof for one synthetic token.
+attested-session = []
 # QEMU raspi4b: BCM2711 UART/GIC addresses, EL3 bootstrap, PM watchdog off.
 raspi4 = []
 # Real BCM2711 RNG200. QEMU raspi4b does not map this device.
@@ -39,6 +41,8 @@ raspi4-early-watchdog = ["raspi4"]
 raspi4-hw-selftest = ["raspi4-rng200", "raspi4-bootlog", "raspi4-selftest", "raspi4-reboot", "raspi4-early-watchdog"]
 # Physical-board PHY link check only. No packet DMA.
 raspi4-genet = ["raspi4-hw-selftest"]
+# Lab image only. Cable disconnected, one MAC loopback, no session.
+raspi4-genet-loopback = ["raspi4-genet"]
 
 [profile.dev]
 panic = "abort"

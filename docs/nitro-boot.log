@@ -1,0 +1,189 @@
+29.11   EC2 signed-boot trials   UTC
+Initial profile fd157b5. See nitro-local.log for the exact disks and firmware variables.
+
+2026-12-26, first transfer. No AMI or instance was created.
+Selected operator output and error from EBS ListSnapshotBlocks.
+23:54:08 approved verified disk and UEFI pins 76 of 2048 blocks
+23:54:10 bounded snapshot started
+stopped ResourceNotFoundException
+The first two tag inventories missed the completed snapshot. A direct query
+by the recorded ID found it with the expected owner and tag. It was deleted.
+The subsequent direct lookup returned InvalidSnapshot.NotFound.
+
+2026-12-26 to 2026-12-27, second transfer and first EC2 boot.
+23:58:28 all ledger IDs and tag inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0
+23:58:28 approved verified disk and UEFI pins 76 of 2048 blocks
+23:58:30 bounded snapshot started
+23:58:43 direct readback pending propagation, recorded snapshot still exists
+23:59:26 direct readback pending propagation, recorded snapshot still exists
+23:59:39 EBS direct readback and block map identical
+23:59:40 private AMI registered, UEFI store verified
+23:59:41 one-instance stack accepted, create timeout 10 min, expiry action DELETE
+23:59:45 instance requested c7g.large auto-delete root no public address
+23:59:45 awaiting independent verifier input
+00:05:09 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 2
+00:05:17 cleanup confirmed in two inventories
+stopped TimeoutError
+The EC2 state reached stopped with Client.InstanceInitiatedShutdown.
+UEFI PK, KEK, db and dbx matched, SecureBootEnable was 1. Neither buffered
+nor latest serial output contained a frame. No evidence of guest execution
+or authenticated PCRs was accepted. The interface briefly remained visible
+after EC2 reported InvalidNetworkInterfaceID.NotFound on deletion.
+
+2026-12-27, new serial profile before any new boot.
+New temporary keys, challenge, firmware databases, explicit serial consoles
+and a 50 second capture window after emission. Same Aurora guest.
+Local SHA256 digests
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  guest.elf
+a9fd982efb77452b5e6384d23bf852f768265783efa63910f953c2b26fbe0063  tpm
+0eb0fd10e8f9b0da398d99a9811128b3e175ef991378eb77c5ecd7c25a054e49  build/initrd
+8ce09e1cbb5aa42e3bcf6eac48651dc532c0d3fb8ed364ec78ee2c4790fe126e  uki/BOOTAA64.EFI
+92eaa8e72ccd9a337121bac2720e6d052a5846447294a26d007714ea86068905  uki/other.efi
+1c00e3f59521d2a9bc265307908c55fdd069e3f10b5d11f80cda2f1399772efc  uki/uefi.aws
+ff36a0e44ce941e4a694c039b702277ccaca1147dd31f09e0c6c510779249c57  uki/trusted.raw
+6d69724b69f3b79b15e3d97175fbdca7d0c45339e3a0a312cca3d0079ead2726  uki/refused.raw
+Local predictions for the enrolled image
+PCR12 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+PCR4 86af5109b58e668b046bb9118c8f67f10b4c62a71cec110cba274b4432f238fa34419e53d386036cb33d476cf578dd9b
+PCR7 721430c07a85eceaaf63d0389764d64ec3e5523de93b977c6694579b72038edd454cabf202749b5d6c5fdd793fa30441
+
+Local QEMU firmware, selected lines. The terminal wait for the other signer hit timeout 124.
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+session stopped: missing instance binding
+BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl BENCH 1" [device path omitted]: Access Denied
+BdsDxe: No bootable option or device was found.
+
+Approved signed profile d08b2d5, EC2 c7g.large, 2026-12-27 UTC
+Run with the locally predicted PCRs above. PK, KEK, db and dbx from
+GetInstanceUefiData matched the four local databases byte for byte.
+00:08:29 approved verified disk and UEFI pins 76 of 2048 blocks
+00:09:39 EBS direct readback and block map identical
+00:09:40 private AMI registered, UEFI store verified
+00:09:48 instance requested c7g.large auto-delete root no public address
+00:09:53 observed running mode uefi tpm v2.0
+
+Selected serial lines, terminal escapes and evidence body omitted.
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+AURORA-BOOT-1 BEGIN 4964 fce31058efaec2109346e7904a28b4b608e71fa2a8b294a859bfd0e3bb96ec57
+AURORA-BOOT-1 END
+
+Verifier and operator output
+00:10:25 wrong-measurement refused PCR mismatch
+00:10:25 wrong-challenge refused attestation binding mismatch
+00:10:25 wrong-instance refused attestation binding mismatch
+00:10:25 NitroTPM PCR4/7/12 matched, challenge consumed, supervised self-test bound, document_sha256=a145683f74945bde2360c3ab08645f23b5842de90ad553322f279d24e2cfce34
+00:10:25 replayed refused challenge already used
+00:10:50 shutdown reached EC2 stopped state
+00:11:17 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 3
+00:11:25 cleanup confirmed in two inventories
+
+Separate reader of retained evidence. The "UKI signature chain" line below
+refers to the NitroTPM document for this boot. The UKI's PE signature was
+checked separately by sbverify during the build.
+Verified UKI signature chain, PCR4/7/12, nonce and launch binding, captured document SHA256 a145683f74945bde2360c3ab08645f23b5842de90ad553322f279d24e2cfce34
+
+Direct other-signer boot on EC2, 2026-12-27 UTC, same firmware databases
+PK, KEK, db and dbx matched the approved UKI trial.
+00:11:53 refused verified disk and UEFI pins 76 of 2048 blocks
+00:13:03 EBS direct readback and block map identical
+00:13:04 private AMI registered, UEFI store verified
+00:13:10 instance requested c7g.large auto-delete root no public address
+00:13:15 observed running mode uefi tpm v2.0
+
+Longest serial capture, excluding firmware banner and terminal escapes
+No bootable device found.
+Rebooting in 1 minute.
+No bootable device found.
+Rebooting in 1 minute.
+No bootable device found.
+Rebooting in 1 minute.
+
+No specific policy reason appeared. Direct refusal remains inconclusive.
+The instance was terminated by the operator, including a targeted
+forced termination request while the instance was shutting down.
+00:18:16 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 4
+00:18:32 cleanup confirmed in two inventories
+stopped TimeoutError
+
+Separate LoadImage diagnostic before its EC2 trial, 2026-12-27 UTC
+The first local probe contained trailing symbol data. Its enrollment
+digest differed after padding. AAVMF refused the probe itself, then
+idled until timeout. No candidate status came from that build.
+The stripped probe passed a second PE digest check and had no RWX section.
+SHA256 values
+4f5fcd0c423da55333805c2f3bd4cb5e46b99c81f293091060b33c5ffbb741e5  load.efi
+4322eff0abc889a8c76b6f8ed1dead298a816924337b7585eaa4e699caad612c  uefi.aws
+c1eb89c27bb3aabc1ec01035399f648a24fa286bb38bcd2b937b35cb68d50d3e  probe.raw
+EFI image digest appended to db
+14016392d032550365666b7e6c780a96ce43b89fdc4463ecfed788acaf49f53a
+
+Local firmware, original UKIs
+AURORA-LOAD SecureBoot=1 SetupMode=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD \EFI\BOOT\OTHER.EFI 800000000000000F handle=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD END
+
+Local firmware, approved UKI in both slots
+AURORA-LOAD SecureBoot=1 SetupMode=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD \EFI\BOOT\OTHER.EFI 0 handle=1
+AURORA-LOAD FAILED
+
+Separate LoadImage diagnostic 7f2664f, EC2 c7g.large, 2026-12-27 UTC
+00:22:45 load verified disk and UEFI pins 147 of 2048 blocks
+00:24:14 EBS direct readback and block map identical
+00:24:15 private AMI registered, UEFI store verified
+00:24:25 instance requested c7g.large auto-delete root no public address
+00:24:30 observed running mode uefi tpm v2.0
+
+EC2 serial lines, terminal escapes and CR removed
+AURORA-LOAD SecureBoot=1 SetupMode=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD \EFI\BOOT\OTHER.EFI 800000000000001A handle=1
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD END
+
+00:25:07 LoadImage success, then EFI_SECURITY_VIOLATION then success
+00:25:29 observed stopped mode uefi tpm v2.0
+00:25:30 confirmed report and EC2 stopped state
+
+Both EC2 variable reads matched the diagnostic PK, KEK, db and dbx
+values. Compared with the direct pair only db gained the 76-byte
+signature list for the probe. Its timestamp also changed.
+SecureBootEnable was absent in the running read and 01 in the stopped read.
+The diagnostic did not call StartImage on either UKI. No signed denial,
+token or Aurora guest execution in this test.
+
+Operator procedure repeated against the retained GetInstanceUefiData values.
+Order was first boot, approved serial, other signer, probe running and stopped.
+PK KEK db dbx values match, SecureBootEnable 01
+PK KEK db dbx values match, SecureBootEnable 01
+PK KEK db dbx values match, SecureBootEnable absent
+PK KEK db dbx values match, SecureBootEnable absent
+PK KEK db dbx values match, SecureBootEnable 01
+With references swapped between the direct and diagnostic images in both
+directions, then the first and second key sets
+unexpected firmware value for db
+unexpected firmware value for db
+unexpected firmware value for PK
+
+Final operator checks for both experiments, 2026-12-27 UTC
+00:26:03 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 5
+00:26:12 cleanup confirmed in two inventories
+00:26:26 all ledger IDs and tag inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0
+00:26:30 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 5
+
+2026-12-27 00:27:45 UTC separate resource ID filter checks
+instances checked 5 remaining 0
+associated static addresses checked 5 remaining 0
+network interfaces checked 5 remaining 0
+volumes checked 5 remaining 0
+private images checked 4 remaining 0
+snapshots checked 5 remaining 0
+key pair checked 1 remaining 0
+security groups checked 6 remaining 0
+stacks checked 5 DELETE_COMPLETE 5
+temporary local instance access keys remaining 0

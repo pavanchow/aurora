@@ -51,14 +51,14 @@ class Observer:
         require("return" in reply, "QMP " + name)
         return reply["return"]
 
-    def scan(self, canary, token, marker, size=SIZE):
+    def scan(self, canary, token, marker, size=SIZE, *, extra=()):
         self.command("stop")
         require(self.command("query-status")["running"] is False, "guest still running")
         fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)
         try:
             args = {"val": BASE, "size": size, "filename": str(self.fifo)}
             self.sock.sendall(json.dumps({"execute": "pmemsave", "arguments": args}).encode() + b"\n")
-            needles = (canary, token, marker, token.hex().encode(), canary.hex().encode())
+            needles = (canary, token, marker, token.hex().encode(), canary.hex().encode(), *extra)
             overlap = max(map(len, needles)) - 1
             tail = b""
             seen = 0

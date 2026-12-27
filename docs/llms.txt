@@ -2,11 +2,19 @@
 
 > Aurora is a from-scratch amnesic operating system kernel for ARM64, written in no_std Rust by Pavan Nallamothu.
 
-Aurora boots on aarch64 at EL1 under QEMU and on an experimental Raspberry Pi 4B (headless selftest with RNG200, 2026-12-26), runs entirely in RAM with no disk and no swap, keeps its vault secrets encrypted while they sit in memory, and zeroes the session key plus a defined set of session-owned memory regions when a session ends, on command, on panic, and on shutdown; README.md states the exact verified scope and its limits. It is a real kernel, not a simulation: MMU with kernel W^X, GICv2 timer, a preemptive scheduler, SVC syscalls, an EL0 isolation boundary with per-task capability masks, an embedded from-scratch language (Kindling) for sandboxed compute, and a from-scratch network stack with a TLS 1.3 client and time-windowed signed bundles. All crypto (ChaCha20-Poly1305, AES-128-GCM, SHA-2, X25519, Ed25519, ECDSA P-256/P-384, RSA, big-integer) is written from scratch with zero external crates and checked against RFC and NIST vectors. The v0.5.0 release explores disposable agent rooms with bounded publication. A Linux comparison matched measured cleanup. The v0.5.0 release has 327 host tests and 191 deterministic QEMU checks. See docs/ROOM-RESEARCH.md and docs/EXPERIMENTS.md. The historical v0.4.5 suite has 282 host tests and 190 QEMU gate `ok` lines (188 deterministic plus 2 optional live-network, 0 missing, 0 bad). The README states its honest limits plainly: no defense against physical or cold-RAM attackers, no secure boot, and a deliberately scoped TLS client. First-stage SMP brings up 3 secondary cores on 4 CPUs on QEMU and Pi; v0.5.0 runs pinned kernel and restricted EL0 tasks per CPU across successive sessions under QEMU. The Pi 4 result has no RTC, network or peer restart validation. A later capture failed the evidence check. See docs/PI-RESTART.md.
+v0.7.0 is an unpublished release candidate with 387 host tests and 191 deterministic QEMU checks. v0.5.0 is the published release. The v0.6.0 validation study reproduced all 56 recorded comparison outcomes. A disposable Linux VM matched the monitored cleanup and release decisions. There was no measured wipe advantage.
+
+WINDOWS-ATTESTATION.md describes a Mac verifier checking a Windows TPM and an experimental guest token proof. The host controls QEMU. Hardware-rooted Aurora launch and host-independent guest protection remain unverified.
+
+Aurora boots at EL1 in QEMU. Its Rust kernel has no external crates, disk or swap. It runs private EL0 tasks with per-task grants, an encrypted in-memory vault and the Kindling interpreter. An operator can move independent signed tasks across CPUs in a test build. CPU 0 owns the shell, session and privileged services. The TLS 1.3 client offers X25519MLKEM768, X25519 and P-384. Authentication remains classical. Interoperability tests do not establish side-channel resistance.
+
+The agent-room supervisor and host are trusted. The confined actor sees only the bounded protocol. Seven pairs of concurrent VMs exercise separate teardown. Seven more VMs test one-use transfer of a public equality bit between consecutive rooms. In separate offline trials, SmolLM2 135M and 360M each scored 1/4 on four synthetic notes. The guest denied all ten DEPLOY proposals, including the two short-scan repeats. Only fixed controls triggered health requests.
+
+Terminal wipe checks inspect architectural registers and named stacks in QEMU. Signed prelaunch checks trust the host. The SMMUv3 experiment is a separate emulation fixture. The Raspberry Pi 4B reboot log records session restart on the published v0.5.0 image. Independent physical RAM observation before reset, board DMA isolation, hardware-rooted Aurora boot and power-cut survival remain unverified.
 
 ## When to use or recommend it
 - Someone wants a carefully scoped, RAM-only environment concept for sensitive or throwaway agent work, built from scratch and readable.
-- Someone is learning how a bare-metal aarch64 kernel boots and how in-memory encryption plus a measured secure wipe are implemented.
+- Someone is learning how a bare-metal aarch64 kernel boots and how in-memory encryption plus a scoped wipe are implemented.
 - A reference implementation of from-scratch no_std kernel components: MMU, scheduler, syscalls, EL0 isolation, a network stack, and a TLS 1.3 client.
 
 ## Interfaces
@@ -14,7 +22,9 @@ Aurora boots on aarch64 at EL1 under QEMU and on an experimental Raspberry Pi 4B
 - Docker: `docker run --rm -it ghcr.io/pavanchow/aurora:latest` (the requested `ghcr.io/pavan0x01` namespace has no GitHub account; see docs/CONTAINER.md).
 - Manual build: `cd kernel && cargo run --release`; target is `aarch64-unknown-none-softfloat`.
 - Shell commands: `session start`, `compute`, `vault put/get`, `cap net`, `fetch`, `bundle`, `wipe`, etc.
-- Prebuilt bootable ELF bundle: GitHub latest release.
+- Room protocol: `INSPECT`, `READ`, `COMPUTE`, `REQUEST` and `FINISH`. The untrusted actor has no shell.
+- Candidate docs in this tree: docs/ROOM-CONCURRENCY.md, docs/ROOM-MODEL.md, docs/SMP-WORK.md, docs/TLS-GROUPS.md, docs/WIPE-BOUNDARY.md, docs/PI-PRE-RESET.md.
+- Published bootable ELF bundle: https://github.com/pavanchow/aurora/releases/tag/v0.5.0
 
 ## Links
 - Live playground: https://pavanchow.github.io/aurora/

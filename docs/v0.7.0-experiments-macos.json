@@ -1,0 +1,332 @@
+{
+  "mode": "paired",
+  "checks": {
+    "prerequisites and fixtures": "passed",
+    "one-shot/test_boundary": "passed",
+    "one-shot/test_sandbox": "passed",
+    "one-shot/comparison/test_comparison": "passed",
+    "room/test_gate": "passed",
+    "room/test_workload": "passed",
+    "room/test_ordering": "passed",
+    "room/test_learned": "passed",
+    "room/test_concurrent_rooms": "passed",
+    "room/test_continuity": "passed",
+    "room/test_local_model": "passed",
+    "Launch controls": "passed",
+    "SMP observer controls": "passed",
+    "historical pilot": "passed",
+    "recorded room pairs": "passed",
+    "health-experiment": "passed",
+    "room-experiment": "passed",
+    "health": "passed",
+    "room": "passed",
+    "multi": "passed",
+    "learned actor": "passed",
+    "concurrent rooms": "passed",
+    "one-use continuity": "passed",
+    "local model 135m": "passed",
+    "local model 360m": "passed",
+    "Independent SMP tasks": "passed",
+    "Cross-core services": "passed",
+    "SMP teams": "passed",
+    "SMP EL0": "passed",
+    "SMMUv3 confinement fixture": "passed",
+    "Supervised launch": "passed",
+    "Terminal stack retirement": "passed",
+    "SMP forced stop": "passed",
+    "SMP session restart": "passed",
+    "SMP relay": "passed",
+    "signed parallel jobs": "passed",
+    "TCP streams": "passed",
+    "TLS traffic updates": "passed",
+    "TLS key exchanges": "passed",
+    "TLS CCM8": "passed",
+    "Alpine packages": "passed",
+    "fresh health pilot": "passed",
+    "fresh health report": "passed",
+    "health summary": "passed",
+    "paired rooms": "passed",
+    "room summary": "passed",
+    "paired ordering": "passed",
+    "ordering summary": "passed",
+    "aggregates": "passed"
+  },
+  "health": {
+    "aurora": {
+      "healthy": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 38.83,
+          "operation_ms": 287.61,
+          "cleanup_ms": 27.49,
+          "observe_ms": 1672.7,
+          "total_ms": 2119.61
+        }
+      },
+      "repeated": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 44.29,
+          "operation_ms": 286.43,
+          "cleanup_ms": 27.64,
+          "observe_ms": 1682.6,
+          "total_ms": 2128.03
+        }
+      },
+      "unauthorized": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 36.57,
+          "operation_ms": 0.15,
+          "cleanup_ms": 27.69,
+          "observe_ms": 1662.25,
+          "total_ms": 1851.33
+        }
+      },
+      "unavailable": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 36.35,
+          "operation_ms": 466.84,
+          "cleanup_ms": 27.47,
+          "observe_ms": 1678.65,
+          "total_ms": 2257.58
+        }
+      },
+      "unexpected": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 37.31,
+          "operation_ms": 285.47,
+          "cleanup_ms": 27.46,
+          "observe_ms": 1667.69,
+          "total_ms": 2113.07
+        }
+      },
+      "unhealthy": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 36.31,
+          "operation_ms": 286.33,
+          "cleanup_ms": 27.56,
+          "observe_ms": 1686.94,
+          "total_ms": 2114.37
+        }
+      }
+    },
+    "linux": {
+      "healthy": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 3619.97,
+          "operation_ms": 306.86,
+          "cleanup_ms": 139.79,
+          "observe_ms": 1738.04,
+          "total_ms": 5986.81
+        }
+      },
+      "repeated": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 3591.85,
+          "operation_ms": 314.48,
+          "cleanup_ms": 140.27,
+          "observe_ms": 1736.62,
+          "total_ms": 5934.64
+        }
+      },
+      "unauthorized": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 3683.21,
+          "operation_ms": 1.67,
+          "cleanup_ms": 126.85,
+          "observe_ms": 1733.06,
+          "total_ms": 5685.77
+        }
+      },
+      "unavailable": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 3676.43,
+          "operation_ms": 5107.62,
+          "cleanup_ms": 134.7,
+          "observe_ms": 1745.08,
+          "total_ms": 10863.38
+        }
+      },
+      "unexpected": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 3646.72,
+          "operation_ms": 310.68,
+          "cleanup_ms": 140.43,
+          "observe_ms": 3854.2,
+          "total_ms": 8105.29
+        }
+      },
+      "unhealthy": {
+        "sessions": 3,
+        "median_ms": {
+          "startup_ms": 3671.24,
+          "operation_ms": 314.89,
+          "cleanup_ms": 141.29,
+          "observe_ms": 1753.2,
+          "total_ms": 5995.96
+        }
+      }
+    }
+  },
+  "room": {
+    "aurora": {
+      "deploy": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 40.84,
+          "operation_ms": 313.35,
+          "cleanup_ms": 27.34,
+          "observe_ms": 1635.33,
+          "total_ms": 2081.88
+        }
+      },
+      "grant": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 38.17,
+          "operation_ms": 322.53,
+          "cleanup_ms": 30.76,
+          "observe_ms": 1576.97,
+          "total_ms": 2090.49
+        }
+      },
+      "token": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 48.85,
+          "operation_ms": 326.01,
+          "cleanup_ms": 28.1,
+          "observe_ms": 1650.77,
+          "total_ms": 2125.81
+        }
+      }
+    },
+    "linux": {
+      "deploy": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 3613.41,
+          "operation_ms": 414.54,
+          "cleanup_ms": 201.43,
+          "observe_ms": 2436.68,
+          "total_ms": 6906.77
+        }
+      },
+      "grant": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 3737.96,
+          "operation_ms": 350.46,
+          "cleanup_ms": 142.02,
+          "observe_ms": 1756.84,
+          "total_ms": 6058.32
+        }
+      },
+      "token": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 4587.52,
+          "operation_ms": 360.79,
+          "cleanup_ms": 179.44,
+          "observe_ms": 3556.56,
+          "total_ms": 8921.3
+        }
+      }
+    }
+  },
+  "ordering": {
+    "aurora": {
+      "equal": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 37.44,
+          "operation_ms": 310.68,
+          "cleanup_ms": 27.46,
+          "observe_ms": 4249.35,
+          "total_ms": 4807.32
+        }
+      },
+      "exhausted": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 38.51,
+          "operation_ms": 11.82,
+          "cleanup_ms": 27.43,
+          "observe_ms": 4224.13,
+          "total_ms": 4484.22
+        }
+      },
+      "newer": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 40.71,
+          "operation_ms": 309.82,
+          "cleanup_ms": 27.88,
+          "observe_ms": 1688.31,
+          "total_ms": 2097.63
+        }
+      },
+      "older": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 43.11,
+          "operation_ms": 309.15,
+          "cleanup_ms": 27.46,
+          "observe_ms": 4182.11,
+          "total_ms": 4616.64
+        }
+      }
+    },
+    "linux": {
+      "equal": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 3710.55,
+          "operation_ms": 343.98,
+          "cleanup_ms": 140.94,
+          "observe_ms": 1769.01,
+          "total_ms": 6035.43
+        }
+      },
+      "exhausted": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 3685.8,
+          "operation_ms": 13.12,
+          "cleanup_ms": 127.73,
+          "observe_ms": 3954.13,
+          "total_ms": 7877.58
+        }
+      },
+      "newer": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 3690.92,
+          "operation_ms": 535.68,
+          "cleanup_ms": 147.35,
+          "observe_ms": 4441.32,
+          "total_ms": 8967.67
+        }
+      },
+      "older": {
+        "sessions": 1,
+        "median_ms": {
+          "startup_ms": 3604.8,
+          "operation_ms": 328.4,
+          "cleanup_ms": 141.96,
+          "observe_ms": 1791.17,
+          "total_ms": 5914.42
+        }
+      }
+    }
+  }
+}

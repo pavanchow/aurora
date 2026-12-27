@@ -35,6 +35,9 @@ def preflight(mode):
         required.extend(SPEC["full"])
         if not any(map(shutil.which, SPEC["nm_any"])):
             raise SystemExit("install " + " or ".join(SPEC["nm_any"]))
+        for choices in SPEC["task_tools"]:
+            if not any(map(shutil.which, choices)):
+                raise SystemExit("install " + " or ".join(choices))
         os.environ["RUSTUP_TOOLCHAIN"] = SPEC["rust"]
         version = subprocess.check_output(["rustc", "--version"], text=True)
         if version.split()[1] != SPEC["rust"]:
@@ -141,8 +144,10 @@ def main():
     check("prerequisites and fixtures", preflight, mode)
     for script in ("one-shot/test_boundary", "one-shot/test_sandbox",
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload",
-                   "room/test_ordering", "room/test_learned"):
+                   "room/test_ordering", "room/test_learned", "room/test_concurrent_rooms",
+                   "room/test_continuity", "room/test_local_model"):
         check(script, python, "examples/" + script + ".py")
+    check("Launch controls", python, "scripts/test_measured_launch.py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
     check("recorded room pairs", python, "examples/room/paired.py", "examples/room/observations/rows.jsonl")
@@ -154,13 +159,30 @@ def main():
     check("room", python, "examples/room/gate.py", room)
     check("multi", python, "examples/room/multi.py", room)
     check("learned actor", python, "examples/room/learned.py", room)
+    check("concurrent rooms", python, "examples/room/concurrent_rooms.py", room)
+    check("one-use continuity", python, "examples/room/continuity.py", room)
+    if os.environ.get("AURORA_ROOM_MODELS") == "1":
+        for size in ("135m", "360m"):
+            check("local model " + size, python, "examples/room/local_model.py", room, "--size", size)
+    check("Independent SMP tasks", python, "scripts/check-smp-tasks.py")
+    check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")
     check("SMP EL0", python, "scripts/boot-test-smp-el0.py")
+    check("SMMUv3 confinement fixture", python, "scripts/check-smmu.py")
+    check("Supervised launch", python, "scripts/check-measured-launch.py")
+    check("Terminal stack retirement", python, "scripts/check-wipe-boundary.py")
     check("SMP forced stop", python, "scripts/check-smp-stop.py")
     check("SMP session restart", python, "scripts/check-smp-restart.py")
     check("SMP relay", python, "scripts/check-smp-relay.py")
     check("signed parallel jobs", python, "scripts/check-parallel-bundle.py")
     check("TCP streams", python, "scripts/check-tcp-streams.py")
+    check("TLS traffic updates", python, "scripts/check-tls-keyupdate.py")
+    groups = subprocess.run(["openssl", "list", "-tls-groups"], capture_output=True, text=True)
+    if "X25519MLKEM768" in groups.stdout or os.environ.get("AURORA_REQUIRE_HYBRID") == "1":
+        check("TLS key exchanges", python, "scripts/check-tls-groups.py")
+    else:
+        print("SKIP TLS groups: need OpenSSL with X25519MLKEM768", flush=True)
+        record("TLS key exchanges", "skipped")
     if os.environ.get("MBEDTLS_SERVER"):
         check("TLS CCM8", python, "scripts/check-ccm8.py")
     if args.paired and check("Alpine packages", packages):

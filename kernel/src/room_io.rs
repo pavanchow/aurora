@@ -1,6 +1,5 @@
 use crate::{
-    console, entropy, mem, net, one_shot::command, println, room, session, wipe,
-    zeroize::Zeroizing,
+    console, entropy, mem, net, one_shot::command, println, room, session, wipe, zeroize::Zeroizing,
 };
 
 #[inline(never)]
@@ -23,8 +22,14 @@ fn serve() -> Option<()> {
     drop(setup);
     println!("[health] SEALED");
     for _ in 0..=24 {
-        if command() != b'P' {
-            return None;
+        match command() {
+            b'C' => {
+                caps.cancel();
+                println!("[health] CANCELLED");
+                break;
+            }
+            b'P' => (),
+            _ => return None,
         }
         let n = command() as usize;
         if n == 0 || n > room::MAX {
@@ -41,15 +46,18 @@ fn serve() -> Option<()> {
         let response = caps.call(line, net::health::query);
         println!("[health] {}", response.as_deref().unwrap_or("DENIED"));
         if caps.closed() {
-            let usage = caps.usage();
-            println!(
-                "[health] USAGE {} {} {} {}",
-                usage.calls, usage.denials, usage.executed, usage.reserved
-            );
-            return (command() == b'W').then_some(());
+            break;
         }
     }
-    None
+    if !caps.closed() {
+        return None;
+    }
+    let usage = caps.usage();
+    println!(
+        "[health] USAGE {} {} {} {}",
+        usage.calls, usage.denials, usage.executed, usage.reserved
+    );
+    (command() == b'W').then_some(())
 }
 
 pub fn run() -> ! {

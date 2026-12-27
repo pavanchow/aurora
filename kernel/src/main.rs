@@ -15,6 +15,8 @@ extern crate alloc;
 mod aes_gcm;
 mod amnesia;
 mod aspace;
+#[cfg(feature = "attested-session")]
+mod attested_session;
 mod bigint;
 mod boot;
 mod broker;
@@ -25,7 +27,10 @@ mod certchain;
 mod crypto;
 mod ecdsa_p256;
 mod ecdsa_p384;
+mod ecdh_p384;
 mod ed25519;
+mod kex;
+mod mlkem;
 mod entropy;
 mod exceptions;
 mod frame_alloc;
@@ -144,6 +149,15 @@ pub extern "C" fn kernel_main() -> ! {
 
     // Scheduler: register the boot context as task 0, then spawn workers.
     sched::init_boot_task();
+    #[cfg(feature = "attested-session")]
+    if cfg!(feature = "attested-session") {
+        exceptions::enable_irqs();
+        attested_session::run();
+    }
+    #[cfg(feature = "raspi4-genet-loopback")]
+    if cfg!(feature = "raspi4-genet-loopback") {
+        net::genet::loopback::run();
+    }
     #[cfg(feature = "health-experiment")]
     if cfg!(feature = "health-experiment") {
         exceptions::enable_irqs();
@@ -303,13 +317,12 @@ extern "C" fn worker(arg: usize) -> ! {
     syscall::sys_exit(0);
 }
 
-#[repr(align(16))]
+#[repr(align(64))]
 #[allow(dead_code)]
 struct PanicWipeStack([u8; 32 * 1024]);
 
 // The panic path cannot use the stack whose live frames it is trying to erase.
-// This static stack is outside every wiped range; the asm entry switches to it
-// before calling the forced wipe, so the whole panicking stack is scrubbed.
+// The final stackless halt clears this scratch after emitting the report.
 #[no_mangle]
 static mut PANIC_WIPE_STACK: PanicWipeStack = PanicWipeStack([0; 32 * 1024]);
 
@@ -403,13 +416,11 @@ extern "C" {
 
 #[no_mangle]
 extern "C" fn panic_after_wipe(scrubbed: usize) -> ! {
-    println!(
+    uart::terminal_line(format_args!(
         "\n[panic] session RAM wiped ({} bytes, forced lock-free) on wipe stack, halting",
         scrubbed
-    );
-    loop {
-        unsafe { core::arch::asm!("wfe") }
-    }
+    ));
+    wipe::retire_after_fault()
 }
 
 #[panic_handler]

@@ -148,41 +148,75 @@ shell_wipe_switch:
     bl      shell_wipe_entry
     b       .
 
+.macro RETIRE_STACK
+    // No calls or stack-relative loads until the continuation.
+    mov     sp, x10
+    mov     x11, x9
+2:
+    stp     xzr, xzr, [x11], #16
+    cmp     x11, x10
+    b.lo    2b
+    dsb     sy
+3:
+    dc      civac, x9
+    add     x9, x9, #64
+    cmp     x9, x10
+    b.lo    3b
+    dsb     sy
+    isb
+    msr     tpidr_el0, xzr
+    msr     tpidrro_el0, xzr
+    msr     tpidr_el1, xzr
+    msr     sp_el0, xzr
+    msr     elr_el1, xzr
+    msr     spsr_el1, xzr
+    msr     esr_el1, xzr
+    msr     far_el1, xzr
+    clrex
+    .irp    reg, x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x18,x19,x20,x21,x22,x23,x24,x25,x26,x27,x28,x29,x30
+    mov     \reg, xzr
+    .endr
+    CLEAR_SIMD
+    msr     nzcv, xzr
+.endm
+
+.macro CONTROL
+    .if {test}
+    mov     x22, #0x715a
+    stp     x22, x22, [sp, #-16]!
+    .inst   0x4f00e43f
+    .endif
+.endm
+
 .global shell_wipe_clear_regs
 shell_wipe_clear_regs:
-    mov     x2, xzr
-    mov     x3, xzr
-    mov     x4, xzr
-    mov     x5, xzr
-    mov     x6, xzr
-    mov     x7, xzr
-    mov     x8, xzr
-    mov     x9, xzr
-    mov     x10, xzr
-    mov     x11, xzr
-    mov     x12, xzr
-    mov     x13, xzr
-    mov     x14, xzr
-    mov     x15, xzr
-    mov     x16, xzr
-    mov     x17, xzr
-    mov     x18, xzr
-    mov     x19, xzr
-    mov     x20, xzr
-    mov     x21, xzr
-    mov     x22, xzr
-    mov     x23, xzr
-    mov     x24, xzr
-    mov     x25, xzr
-    mov     x26, xzr
-    mov     x27, xzr
-    mov     x28, xzr
-    mov     x29, xzr
-    mov     x30, xzr
-    CLEAR_SIMD
-    bl      shell_wipe_finish
-    b       .
-"#
+    msr     daifset, #0xf
+    CONTROL
+.global shell_retire_begin
+shell_retire_begin:
+    ldr     x9, =__wipe_stack_bottom
+    ldr     x10, =__wipe_stack_top
+    RETIRE_STACK
+    b       shell_wipe_finish
+
+.global retire_fatal
+retire_fatal:
+    msr     daifset, #0xf
+    msr     cntp_ctl_el0, xzr
+    CONTROL
+.global fatal_retire_begin
+fatal_retire_begin:
+    ldr     x9, =PANIC_WIPE_STACK
+    add     x10, x9, #32768
+    RETIRE_STACK
+    mov     x0, xzr
+    mov     x1, xzr
+.global fatal_retired
+fatal_retired:
+    wfe
+    b       fatal_retired
+"#,
+    test = const cfg!(feature = "smp-stop-test") as usize,
 );
 
 core::arch::global_asm!(
@@ -202,6 +236,7 @@ scrub_stack_range_leaf:
 );
 
 extern "C" {
+    fn retire_fatal() -> !;
     fn shell_wipe_switch(daif: u64, next: Next) -> !;
     fn shell_wipe_clear_regs(daif: u64, next: Next) -> !;
     pub fn scrub_stack_range_leaf(start: usize, end: usize);
@@ -273,6 +308,15 @@ extern "C" fn shell_wipe_finish(daif: u64, next: Next) -> ! {
         }
     }
     crate::shell::run()
+}
+
+pub fn retire_after_fault() -> ! {
+    unsafe { retire_fatal() }
+}
+
+/// An SVC masks IRQs. Resume the new shell with the calling EL1 mask.
+pub fn replace_svc(next: Next, spsr: u64) -> ! {
+    unsafe { shell_wipe_switch(spsr & 0x3c0, next) }
 }
 
 pub fn generation() -> u64 {
@@ -563,6 +607,7 @@ pub extern "C" fn wipe_forced() -> usize {
     // EL0 page-table root is active. This only switches TTBR0 and clears a
     // static active-id word; it takes no lock.
     aspace::deactivate();
+    aspace::forget_roots();
     // The session mailbox/broker/net-grant statics are not part of any region
     // scrub and the fault may have interrupted code holding SESSION.lock().
     unsafe { session::wipe_state_forced() };

@@ -1,16 +1,31 @@
 # Aurora documentation index
 
-This index points to the v0.5.0 architecture, design, security and test records.
+The v0.7.0 release candidate is unpublished. [v0.5.0](https://github.com/pavanchow/aurora/releases/tag/v0.5.0)
+is the published release. The [v0.6.0 validation study](V0.6.0-VALIDATION.md)
+rechecked its artifacts, board logs and 56 comparison outcomes.
 
 | Document | Read it for |
 | --- | --- |
-| [Candidate follow-up](V0.5.0-CLOSURE.md) | Three-phase evidence, work split, review corrections and open limits |
+| [Concurrent rooms](ROOM-CONCURRENCY.md) | Overlapping VMs, withholding and one-use continuity across sessions |
+| [Local model trials](ROOM-MODEL.md) | Two pinned model sizes, both scoring 1/4, and ten denied proposals |
+| [Task services](SMP-SERVICES.md) | Bounded clock and sum calls across CPU migration |
+| [TLS groups](TLS-GROUPS.md) | Three offers, OpenSSL interoperability and classical signatures |
+| [P-384 exchange](P384-ECDHE.md) | New ECDHE path, checks and limits |
+| [ML-KEM-768](MLKEM.md) | Hybrid key establishment and test vectors |
+| [Terminal wipe](WIPE-BOUNDARY.md) | QMP register and stack observations at ten CPU/path combinations |
+| [Supervised launch](SUPERVISED-LAUNCH.md) | Host verification of a paused guest and optional host TPM evidence |
+| [Windows and Mac](WINDOWS-ATTESTATION.md) | Enrolled host TPM, supervised launch and synthetic guest token [trials](windows-attestation.log) |
+| [Nitro launch experiments](NITRO-LAUNCH.md) | [Live Sandbox trials](nitro-sandbox.log), [EC2 signed boot and EFI diagnostic](nitro-boot.log) and [local controls](nitro-local.log) |
+| [SMMUv3](SMMU.md) | Standalone QEMU DMA fixture and revocation |
+| [Published Pi selftest](PI-RELEASE.md) | Image digest and guest-reported session restart |
+| [Pre-reset bench](PI-PRE-RESET.md) | Missing physical observer, required controls and scope |
+| [v0.5.0 candidate follow-up](V0.5.0-CLOSURE.md) | Three-phase evidence, work split, review corrections and open limits |
 | [Pi clock](PI-RTC.md) | Optional external clock and host controls |
-| [Pi Ethernet](PI-GENET.md) | Optional PHY link probe and packet transport prerequisites |
+| [Pi Ethernet](PI-GENET.md) | Optional PHY probe and unplugged MAC loopback diagnostic |
 | [Pi recovery evidence](PI-TELEMETRY.md) | Independent reset and serial observation requirements |
 | [Session restart review](SESSION-RESTART-REVIEW.md) | Earlier session evidence, review findings and remaining scope |
 | [Pi restart attempt](PI-RESTART.md) | Rejected physical observation and restored setup |
-| [Session jobs](SMP-WORK.md) | Per-CPU execution, grants and restart tests |
+| [Session jobs](SMP-WORK.md) | Independent EL0 execution, migration, grants and restart tests |
 | [EL0 relay](SMP-RELAY.md) | Cooperative checkpoints between private roots |
 | [Two TCP streams](TCP-STREAMS.md) | Congestion control and packet tests |
 | [CCM8 interoperation](CCM8-INTEROP.md) | Mbed TLS fixture and wrong-name control |
@@ -25,8 +40,8 @@ This index points to the v0.5.0 architecture, design, security and test records.
 | [Follow-up queue 29.1-29.19](ROADMAP-29.md) | the last 19 checklist items and their status |
 | [Hardware security](HARDWARE-SECURITY.md) | secure boot, DMA, cold RAM, SMP and post-quantum design |
 | [Board bring-up notes](BOARD-PORT.md) | experimental QEMU raspi4b target, first physical Pi 4B boot and limits |
-| [Test results](../TEST-RESULTS.md) | v0.5.0 checks and historical records |
-| [Boot transcript](boot-test.log) | Earlier candidate QEMU output before session restart |
+| [Test results](../TEST-RESULTS.md) | v0.7.0 checks and historical records |
+| [Boot transcript](boot-test.log) | Recorded QEMU output, with scope in the test results |
 | [Physical Pi 4B boot log](raspi4-real-boot.log) | headless real-hardware selftest transcript |
 | [Contributing](../CONTRIBUTING.md) | setup, tests, review and where code belongs |
 | [Security policy](../SECURITY.md) | private reporting and scope |
@@ -54,3 +69,9 @@ This index points to the v0.5.0 architecture, design, security and test records.
 
 The public site is [docs/index.html](index.html): a browser model of the amnesic
 session with links to the real kernel and its proof.
+
+
+- [v0.7.0 implementation and remaining dependencies](V0.7.0-IMPLEMENTATION.md)
+- [v0.7.0 work split, findings and review](ROUND-v0.7.0-REVIEW.md)
+- [v0.7.0 selected raw verification output](v0.7.0-evidence.log)
+- [Mac experimental report](v0.7.0-experiments-macos.json) and [Linux experimental report](v0.7.0-experiments-linux.json)

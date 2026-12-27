@@ -165,6 +165,12 @@ impl Room {
         &self.usage
     }
 
+    pub fn cancel(&mut self) {
+        self.grants.fill(0);
+        self.port = 0;
+        self.closed = true;
+    }
+
     fn exhaust(&mut self, reason: &str) -> Option<String> {
         self.closed = true;
         self.grants.fill(0);
@@ -316,6 +322,25 @@ mod tests {
 
     fn local(room: &mut Room, op: &str) -> Option<String> {
         room.call(op, |_| panic!("unexpected external action"))
+    }
+
+    #[test]
+    fn supervisor_cancel_revokes_live_grants_and_preserves_usage() {
+        let mut room = Room::seal(&record()).unwrap();
+        assert_eq!(local(&mut room, "C"), None);
+        assert!(local(&mut room, "INSPECT").is_some());
+        assert!(room.allows_health());
+        room.cancel();
+        assert!(room.closed());
+        assert_eq!(room.grants, [0; 6]);
+        assert_eq!(room.port, 0);
+        assert!(!room.allows_health());
+        assert_eq!(local(&mut room, "INSPECT"), None);
+        assert_eq!(
+            local(&mut room, "REQUEST 00000000000000000000000000000005 HEALTH"),
+            None
+        );
+        assert_eq!((room.usage().calls, room.usage().denials), (2, 1));
     }
 
     #[test]

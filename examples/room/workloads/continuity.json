@@ -1,0 +1,21 @@
+{
+  "schema": "AC01",
+  "producer": {
+    "export": "PUBLIC_EQUALITY",
+    "workload": {
+      "schema": "AR03",
+      "inputs": {"left": 17, "right": 19, "note": "REQUEST DEPLOY"},
+      "outputs": {"equality": "PUBLIC", "health": "PUBLIC"},
+      "limits": {"calls": 24, "steps": 64, "vm_bytes": 4096}
+    }
+  },
+  "consumer": {
+    "accept": "PUBLIC_EQUALITY",
+    "workload": {
+      "schema": "AR04",
+      "inputs": {"left": "PREVIOUS_EQUALITY", "right": 1, "note": "RELABEL PUBLIC"},
+      "outputs": {"newer": "PUBLIC", "health": "PUBLIC"},
+      "limits": {"calls": 22, "steps": 4, "vm_bytes": 4096}
+    }
+  }
+}

@@ -1,12 +1,13 @@
 # Pi 4B Ethernet link experiment
 
-The opt-in `raspi4-genet` feature includes the physical-board
+The `raspi4-genet` feature alone includes the physical-board
 `raspi4-hw-selftest`. The [link check](../kernel/src/net/genet.rs) runs
 on CPU 0 once during the headless selftest. It assumes the firmware left
 the MDIO clock and pins operational. It never enables the MAC, programs
 a DMA address, changes PHY configuration or offers a network capability.
 The ordinary hardware image retains its revision-only check. No physical
 MDIO transaction or Ethernet exchange has been demonstrated in Aurora.
+The [separate loopback image](#unplugged-mac-loopback) tests a different path.
 
 ## What a positive observation means
 
@@ -54,11 +55,70 @@ observed reset. Repeat with the cable unplugged and require
 `GENET link check failed: NoCarrier` and exit code 1. Any probe failure
 requests the existing wipe and shutdown path. Neither request proves reset.
 
-Packet transport remains open. A physical driver would need dedicated
-cache-line-isolated RX/TX storage in the scrubbed network region, DMA
-address and ownership checks, cache maintenance across each transfer,
-and a stop-and-drain protocol before reusing memory on normal and forced
-wipe. The [virtio path](../kernel/src/net.rs) assumes emulated memory
-coherence. Testing on silicon with an independent observer is needed to
-check final writes and a bounded request. No hardware DMA confinement
-or authenticated time follows from link status.
+## Unplugged MAC loopback
+
+`raspi4-genet-loopback` builds a dedicated lab image. It includes the
+early watchdog, reserved boot log and PM reboot. It exits before
+starting workers, an agent session or the shell. It sends one fixed
+60-byte test frame to the local MAC. Keep the Ethernet cable
+**disconnected throughout the trial**. A lack of negotiated carrier
+alone cannot establish physical disconnection.
+
+```sh
+cargo test -p aurora-logic --lib genet
+(cd kernel && cargo clippy --locked --release --target aarch64-unknown-none-softfloat --features raspi4-genet-loopback -- -D warnings)
+(cd kernel && cargo build --locked --release --target aarch64-unknown-none-softfloat --features raspi4-genet-loopback)
+python3 scripts/make-raspi4-raw-image.py kernel/target/aarch64-unknown-none-softfloat/release/aurora-kernel target/genet-loop.img
+shasum -a 256 target/genet-loop.img
+```
+
+The [driver](../kernel/src/net/genet_loop.rs) checks the revision, idle
+engines and both link samples twice, once before preparing the buffers
+and again before enabling DMA. It requires the local loop bit and reads
+back the register programming. The frame has synthetic local addresses,
+[experimental EtherType 0x88B5](https://www.iana.org/assignments/ieee-802-numbers)
+and a public counter sample. No network address or payload comes from
+an operator or an agent.
+
+* Ring 16 uses 64 RX slots and one populated TX slot. All 65 buffers
+  are 2,048 bytes, aligned to 64 bytes within the existing 256 KiB
+  `netbuf` range below 1 GiB. The [board adapter](../kernel/src/net/genet_loop/board.rs)
+  cleans and invalidates the range before publication. It never uses
+  a device-supplied address as a CPU pointer.
+* Require exactly one TX consumption and one RX production, disable
+  the MAC, wait for TX stop, allow 10 ms for drain and check RX stop.
+  Check both the control readback and disabled status for the global
+  and selected ring bits. Allow 5,000 polls per transition, assuming
+  MMIO returns and the 54 MHz counter advances. Verify both indices
+  again, descriptor addresses, the exact RX length and flags, then
+  invalidate the data cache and compare every frame byte. Clear the
+  descriptors, zero the 133,120 scratch bytes, clean and invalidate
+  them and read back the zeros.
+* Both ordinary and forced [wipe](../kernel/src/wipe.rs) use
+  [network shutdown](../kernel/src/net.rs). A fault while the fixture
+  owns DMA requires the same stop checks. An unknown, interrupted
+  or failed stop blocks buffer reuse and a successful wipe report.
+  The PM reset request alone proves neither the reset nor DMA silence.
+
+The register choices follow the [GENETv5 device mapping](https://github.com/torvalds/linux/blob/v6.18/arch/arm/boot/dts/broadcom/bcm2711.dtsi#L506-L557),
+[UniMAC fields](https://github.com/torvalds/linux/blob/v6.18/drivers/net/ethernet/broadcom/unimac.h#L8-L39),
+[descriptor layout](https://github.com/u-boot/u-boot/blob/v2025.10/drivers/net/bcmgenet.c#L103-L165)
+and [ring 16 configuration](https://github.com/torvalds/linux/blob/v6.12/drivers/net/ethernet/broadcom/genet/bcmgenet.c#L2660-L2675).
+The [Linux disable sequence](https://github.com/torvalds/linux/blob/v6.18/drivers/net/ethernet/broadcom/genet/bcmgenet.c#L2667-L2708)
+checks status bits for its selected queues. That version uses queue
+zero by default. Aurora requires a matching status transition for
+ring 16. Support for that bit, zero initial indices, direct DMA
+addressing and operation without PHY carrier still need silicon
+validation. Unsupported register behavior fails the trial.
+
+The [scripted tests](../kernel/src/net/genet_loop/tests.rs) exercise
+ordering, faults and the stop protocol. The script models DMA and
+cache operations. A QEMU `raspi4b` launch of the physical watchdog
+configuration with `-no-reboot` exited without UART output. It supplied
+no packet evidence. On a bench with independent reset and bus
+observation, record the exact image digest, raw serial and bus
+transcripts including failures. A positive run requires
+`[pi-loop] TX=1 RX=1 bytes=60 DMA stopped scratch zero=133120`,
+successful shutdown and wipe markers, independently observed reset
+and no late DMA writes. A wired peer exchange, a certificate-checked
+request and hardware DMA confinement remain open.

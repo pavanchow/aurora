@@ -4,6 +4,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::history::History;
+use crate::sync::SpinLock;
 use crate::{print, println, uart};
 
 pub(super) const PROMPT: &str = "aurora> ";
@@ -25,7 +26,7 @@ fn redraw(buf: &[u8], cursor: usize) {
 
 /// Read one edited line from the UART with history support. The prompt is
 /// already printed by the caller.
-pub(super) fn read_line(history: &History) -> String {
+pub(super) fn read_line(history: &SpinLock<History>) -> String {
     let mut buf: Vec<u8> = Vec::new();
     let mut cursor: usize = 0;
     let mut hist_idx: Option<usize> = None;
@@ -47,6 +48,7 @@ pub(super) fn read_line(history: &History) -> String {
                 if uart::getc() == b'[' {
                     match uart::getc() {
                         b'A' => {
+                            let history = history.lock();
                             if !history.is_empty() {
                                 let idx = match hist_idx {
                                     None => history.len() - 1,
@@ -59,21 +61,24 @@ pub(super) fn read_line(history: &History) -> String {
                                 redraw(&buf, cursor);
                             }
                         }
-                        b'B' => match hist_idx {
-                            Some(i) if i + 1 < history.len() => {
-                                hist_idx = Some(i + 1);
-                                buf = history.get(i + 1).unwrap_or("").as_bytes().to_vec();
-                                cursor = buf.len();
-                                redraw(&buf, cursor);
+                        b'B' => {
+                            let history = history.lock();
+                            match hist_idx {
+                                Some(i) if i + 1 < history.len() => {
+                                    hist_idx = Some(i + 1);
+                                    buf = history.get(i + 1).unwrap_or("").as_bytes().to_vec();
+                                    cursor = buf.len();
+                                    redraw(&buf, cursor);
+                                }
+                                Some(_) => {
+                                    hist_idx = None;
+                                    buf.clear();
+                                    cursor = 0;
+                                    redraw(&buf, cursor);
+                                }
+                                None => {}
                             }
-                            Some(_) => {
-                                hist_idx = None;
-                                buf.clear();
-                                cursor = 0;
-                                redraw(&buf, cursor);
-                            }
-                            None => {}
-                        },
+                        }
                         b'C' => {
                             if cursor < buf.len() {
                                 cursor += 1;
@@ -112,7 +117,6 @@ pub(super) fn read_line(history: &History) -> String {
     }
     String::from_utf8_lossy(&buf).into_owned()
 }
-
 
 /// Read a secret value without echoing it. Backspace is honoured, but there is
 /// no history, cursor redraw, or terminal echo of the value. Used by the

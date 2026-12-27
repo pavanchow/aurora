@@ -12,7 +12,7 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 static INTERVAL: AtomicU64 = AtomicU64::new(0);
 
 #[inline]
-fn read_cntfrq() -> u64 {
+pub fn read_cntfrq() -> u64 {
     let v: u64;
     unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) v) };
     v
@@ -52,4 +52,11 @@ pub fn ticks() -> u64 {
 
 pub fn uptime_ms() -> u64 {
     ticks() * (1000 / TICK_HZ)
+}
+
+#[inline]
+pub fn counter() -> u64 {
+    let now: u64;
+    unsafe { core::arch::asm!("mrs {}, cntpct_el0", out(reg) now) };
+    now
 }

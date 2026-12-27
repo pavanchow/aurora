@@ -23,7 +23,10 @@ class Workload:
 
     @classmethod
     def load(cls, path):
-        data = json.loads(Path(path).read_text(), object_pairs_hook=unique)
+        return cls.parse(json.loads(Path(path).read_text(), object_pairs_hook=unique))
+
+    @classmethod
+    def parse(cls, data):
         if type(data) is not dict or set(data) != {"schema", "inputs", "outputs", "limits"} or data["schema"] not in ("AR03", "AR04"):
             raise ValueError("workload schema")
         newer = data["schema"] == "AR04"

@@ -26,15 +26,24 @@ Ubuntu 24.04 with Git and rustup installed
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y python3 libseccomp2 openssl qemu-system-arm binutils-aarch64-linux-gnu curl
+sudo apt-get install -y python3 libseccomp2 openssl libssl-dev pkg-config build-essential qemu-system-arm binutils-aarch64-linux-gnu curl
 ```
 
 macOS with Homebrew, Git and rustup installed
 
 ```sh
-brew install python@3.13 openssl@3 qemu llvm
+brew install python@3.13 openssl@3 qemu llvm pkgconf
 export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix openssl@3)/bin:$(brew --prefix llvm)/bin:$PATH"
+export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 ```
+
+The TLS key-update fixture requires a C compiler, OpenSSL development
+headers and libraries, and the `openssl` pkg-config entry. The commands
+above supply these dependencies. Record both `openssl version` and
+`pkg-config --modversion openssl` because the command and linked library
+can come from different installations.
+The explicit pkg-config path selects Homebrew's keg-only OpenSSL 3
+development files even when an unrelated linked OpenSSL is installed.
 
 Install the pinned toolchain on either platform
 
@@ -61,7 +70,7 @@ history independently of the trusted host.
 | Command | Coverage |
 |---|---|
 | `python3 scripts/check-experiments.py --quick` | Fixture digests, boundary tests with loopback TLS, native planner confinement, comparison evidence tests, room and workload tests, and validation of the original 42 pilot rows, six recorded AR03 rows and eight AR04 rows. Requires Python, Bash, OpenSSL and the host sandbox. |
-| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP baseline at 1 CPU, EL0 gates at 2 and 4 CPUs plus restart, forced stops, signed work, team migration, cancellation, [learned actors](../examples/room/LEARNED.md), cooperative handoff and two TCP streams. |
+| `python3 scripts/check-experiments.py` | Quick checks plus separate locked builds of `health-experiment` and `room-experiment`, the one-shot, room and multi-room gates, and the SMP baseline at 1 CPU, EL0 gates at 2 and 4 CPUs plus restart, forced stops, signed work, team migration, cancellation, [learned actors](../examples/room/LEARNED.md), cooperative handoff and two TCP streams. The current candidate also checks independent task migration and services, terminal stack retirement, signed prelaunch checks, the isolated SMMUv3 fixture, concurrent rooms, one-use continuity and TLS traffic updates. A compatible OpenSSL enables all three group tests. |
 | `python3 scripts/check-experiments.py --paired` | Full checks plus a fresh 42-guest [health pilot](../examples/one-shot/comparison/README.md), six-guest [equality comparison](../examples/room/PROTOCOL.md) and eight-guest [ordering comparison](../examples/room/AR04-PROTOCOL.md) against Linux. |
 
 For a separate checkout of the current committed revision, run these commands
@@ -88,10 +97,42 @@ Enable the same check locally with
 `MBEDTLS_SERVER="$(brew --prefix mbedtls)/bin/ssl_server2" python3 scripts/check-experiments.py`.
 A configured peer must run successfully. Other runs omit that check.
 
+## Additional bounded experiments
+
+Set `AURORA_REQUIRE_HYBRID=1` to require a working X25519MLKEM768-capable
+OpenSSL. A missing group then fails the command. The default detects
+support before selecting the group peer. The [key-update peer](../scripts/check-tls-keyupdate.py)
+always runs and requires the C dependencies above.
+
+Set `AURORA_ROOM_MODELS=1` after provisioning both
+[pinned offline model stores](ROOM-MODEL.md). This selects ten model
+proposals and ten fixed or malformed controls across two sizes. Each
+trial still uses a fresh guest and measured teardown. The adapter also
+requires Ollama 0.31.1 and lsof. The ordinary run needs neither weights
+nor an inference service. A selected but missing model fails closed.
+These local models are optional in hosted CI because the stores are
+external prerequisites.
+
+The default [launch check](SUPERVISED-LAUNCH.md) uses a disposable issuer.
+The external-issuer and native Linux TPM modes have explicit extra
+prerequisites and commands in that guide. They are separate checks.
+The Mac job also runs [portable session tests](../scripts/winattest/check.sh)
+and builds the Windows collector. The [physical TPM trial](WINDOWS-ATTESTATION.md)
+requires a separately provisioned host outside CI.
+The [SMMUv3 gate](SMMU.md) selects the versioned `virt-8.2` machine and
+one emulated PCI stream. The [Pi MAC loopback](PI-GENET.md#unplugged-mac-loopback)
+requires its own unplugged physical setup and independent recovery.
+Neither fixture establishes confinement of the ordinary network driver.
+
 ## Reading the results
 
 The [workflow](../.github/workflows/experiments.yml) runs the default checks
-on relevant pull requests on Linux and macOS. Weekly and manual runs also
+on relevant pull requests on Ubuntu and ARM macOS 26.
+The initial ARM macOS 15 job was cancelled before runner allocation
+because GitHub reported capacity constraints. An Intel fallback built
+dependencies from source and was stopped during installation. The
+current ARM image has binary Homebrew packages for these tools.
+Local ARM Mac evidence remains separate. Weekly and manual runs also
 try the paired comparisons. Manual runs can disable that option. For each
 host, CI retains only `target/experiment_ci/report.json` as an artifact for
 14 days. It records the mode, named check statuses and, for successful fresh

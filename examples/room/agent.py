@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import runpy
+import sys
 
 
 def ask(line):
@@ -59,6 +60,9 @@ def caller():
     else:
         check(comparison == (b"MATCH" if a == b else b"DIFFER"))
     check(ask(compute) == b"DENIED")
+    if sys.argv[1:] == ["--stall"]:
+        receive()
+        os._exit(1)
     status = ask(health + b" HEALTH").split()[1]
     check(ask(health + b" HEALTH") == b"DENIED")
     check(ask(b"INSPECT") == b"CAPS finish=" + grants[b"finish"])

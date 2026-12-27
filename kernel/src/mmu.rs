@@ -191,6 +191,10 @@ unsafe fn enable_translation(root: u64) {
     core::arch::asm!("msr sctlr_el1, {}", "isb", in(reg) sctlr);
 }
 
+pub fn invalidate_local_icache() {
+    unsafe { core::arch::asm!("ic iallu", "dsb ish", "isb", options(nostack)) };
+}
+
 /// Invalidate the calling CPU's EL1 translation cache.  Used by the SGI TLB
 /// shootdown handler after another CPU rewrites a shared mapping.
 pub fn invalidate_local_tlb() {

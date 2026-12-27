@@ -4,16 +4,46 @@ Status: **experimental QEMU raspi4b and physical Raspberry Pi 4B selftest**.
 See the [platform evidence contracts](PLATFORM-EVIDENCE.md) for the lab
 procedure, verifier and external power-interruption requirements.
 
-## Experimental peripherals awaiting silicon tests
+## Published v0.5.0 on silicon
+
+On 2026-12-26 the [release tryboot](PI-RELEASE.md) returned a
+[complete guest log](2026-12-26-pi-console.log) through session 2,
+stop mask `0xe`, 36 cleared pages, shutdown and final wipe. The
+[file checks](2026-12-26-pi-tryboot.log) cover staging and restoration.
+Independent reset, power and DRAM evidence remain outstanding.
+
+## Candidate software awaiting silicon tests
+
+The v0.7.0 candidate adds independent signed EL0 tasks, repeated timer-boundary
+migration, cancellation and CPU 0 clock/sum services. Their
+[QEMU checks](SMP-WORK.md#independent-el0-tasks) do not extend the published
+Pi transcript. The candidate also changes RNG200 continuous testing to
+retain an extra non-output word. No physical candidate rerun is recorded.
 
 The [DS3231 driver](PI-RTC.md) requires an externally provisioned clock.
-The [GENET probe](PI-GENET.md) reads PHY state and leaves DMA disabled.
-Both have simulated register tests. A read-only Linux check found no
-registered RTC and no Ethernet carrier. A provisioned module, connected
-peer, packet DMA ownership and cache maintenance with reset on every
-teardown path are still required. No new tryboot was attempted. The
-[restart observation contract](PI-TELEMETRY.md) requires independent
-watchdog, power, reset and serial instruments before giving recovery credit.
+The [GENET PHY probe](PI-GENET.md) leaves DMA disabled. A separate opt-in
+[unplugged MAC loopback image](PI-GENET.md#unplugged-mac-loopback) programs
+bounded rings, requires acknowledged DMA stop and clears its scratch space.
+It exits before any agent session or worker starts. These paths have
+scripted register tests. A QEMU launch of the watchdog image returned no
+UART output and establishes no packet result.
+
+The read-only bench inventory still has no registered RTC or Ethernet
+carrier. A provisioned clock, wired peer and independently observed DMA
+retirement are needed for certificate-date and request checks on silicon.
+The published selftest includes none of these opt-in peripheral paths.
+The [telemetry contract](PI-TELEMETRY.md) still needs an independent serial
+capture, reset witness and power instruments. The [pre-reset page bench](PI-PRE-RESET.md)
+has no qualified external RAM reader, and no controlled power-cut rig is
+attached. None of these missing observations can be supplied by the reserved
+log window or the guest's own EL2 reader.
+
+A real [Linux host TPM quote](SUPERVISED-LAUNCH.md#optional-tpm-20-check)
+and an emulated [PCI SMMUv3 fixture](SMMU.md) are separate experiments.
+Neither establishes a Pi device identity, Pi secure boot or physical
+DMA confinement. The available Pi has no exposed SMMU/IOMMU, memory
+encryption, CCA or attached TPM. The relevant roadmap items remain partial
+or open until their physical dependencies are met.
 
 ## v0.5.0 candidate on silicon
 
@@ -102,10 +132,11 @@ Observed through the running Linux system:
   which data-aborts on that MMIO address and does not model RNG200. It is built
   and was selected as the entropy source in both session starts of the physical
   selftest run below. Its failure state machine is host-tested with simulated
-  FIFO/fail-bit cases (10 tests); a repeated 32-bit word also latches it
-  unavailable, fail bits are checked before each word and after the final word,
-  and the retained last word is scrubbed by both wipe paths. The physical run
-  with that health check still selected RNG200.
+  FIFO/fail-bit cases (12 tests). The candidate checks a ninth word after
+  each eight-word output and retains only the ninth for continuous
+  duplicate detection. Failed draws clear both output and history and
+  latch the source unavailable. Both wipe paths clear history. The earlier
+  physical result predates the extra sample. This change needs a board rerun.
 - The firmware device tree maps the GICv2 distributor/CPU interface through
   the SoC ranges to `0xff841000` / `0xff842000`, matching the QEMU target's
   addresses; RAM begins at 0. After the low-address relink the raspi4 kernel uses
@@ -310,10 +341,11 @@ PM block. It runs in the boot-test CI job.
   External full-RAM observation, power cuts, fatal-path recovery, packet I/O
   and date validation remain open. QEMU remains the default CI target.
 
-The first named-board boot now passes the headless selftest on silicon. "Real
-ARM64 hardware support" remains experimental until the omitted subsystems and a
-physical power-cut wipe acceptance test are supplied; "hardware-rooted security"
-still requires secure boot, a root of trust and DMA confinement.
+The published named-board image passes its headless selftest on silicon.
+Broader ARM64 hardware support remains experimental until the omitted
+subsystems and physical acceptance apparatus are supplied. Hardware-rooted
+security still requires verified boot, an enrolled root of trust and
+physical DMA confinement.
 
 ## Release image
 

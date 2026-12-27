@@ -14,7 +14,7 @@
 //! source actually used is recorded so the shell and the amnesia proof can report
 //! it.
 
-use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::crypto;
 
@@ -24,10 +24,6 @@ const SRC_TIMER: u8 = 2;
 const SRC_RNG200: u8 = 3;
 
 static LAST_SOURCE: AtomicU8 = AtomicU8::new(SRC_UNKNOWN);
-/// Number of keys that used the timer fallback. A handshake checks that this
-/// counter did not move across all of its ephemeral key draws.
-static FALLBACK_KEYS: AtomicU64 = AtomicU64::new(0);
-
 #[inline]
 fn cntpct() -> u64 {
     let v: u64;
@@ -110,20 +106,28 @@ fn timer_key() -> [u8; 32] {
     key
 }
 
+/// Each draw reports its own success. TLS cannot request a timer fallback.
+pub fn hardware_key(key: &mut [u8; 32]) -> bool {
+    if has_rndr() && fill_from_rndr(key) {
+        LAST_SOURCE.store(SRC_RNDR, Ordering::Relaxed);
+        return true;
+    }
+    #[cfg(feature = "raspi4-rng200")]
+    if crate::rng200::fill(key) {
+        LAST_SOURCE.store(SRC_RNG200, Ordering::Relaxed);
+        return true;
+    }
+    crate::zeroize::bytes(key);
+    false
+}
+
 /// Generate a fresh 32-byte session key. Kept only in RAM by the caller.
 pub fn session_key() -> [u8; 32] {
     let mut key = [0u8; 32];
-    if has_rndr() && fill_from_rndr(&mut key) {
-        LAST_SOURCE.store(SRC_RNDR, Ordering::Relaxed);
-        return key;
-    }
-    #[cfg(feature = "raspi4-rng200")]
-    if crate::rng200::fill(&mut key) {
-        LAST_SOURCE.store(SRC_RNG200, Ordering::Relaxed);
+    if hardware_key(&mut key) {
         return key;
     }
     LAST_SOURCE.store(SRC_TIMER, Ordering::Relaxed);
-    FALLBACK_KEYS.fetch_add(1, Ordering::Relaxed);
     timer_key()
 }
 
@@ -139,12 +143,7 @@ pub fn source_name() -> &'static str {
 
 /// True when the most recent session key came from the hardware RNG, not the
 /// timer-jitter fallback. TLS refuses to use fallback entropy for ephemeral keys.
+#[cfg(any(feature = "health-experiment", feature = "attested-session"))]
 pub fn last_key_was_hardware() -> bool {
     matches!(LAST_SOURCE.load(Ordering::Relaxed), SRC_RNDR | SRC_RNG200)
-}
-
-/// Count of session keys that came from the timer fallback. TLS uses this as
-/// a sticky fail-closed check across every ephemeral draw in one handshake.
-pub fn fallback_count() -> u64 {
-    FALLBACK_KEYS.load(Ordering::Relaxed)
 }

@@ -11,6 +11,10 @@
 mod health;
 
 #[cfg(test)]
+#[path = "../../kernel/src/attested_session/receiver.rs"]
+mod attested_receiver;
+
+#[cfg(test)]
 #[path = "../../kernel/src/room.rs"]
 mod room;
 
@@ -44,11 +48,20 @@ pub mod x25519;
 #[path = "../../kernel/src/ed25519.rs"]
 pub mod ed25519;
 
+#[path = "../../kernel/src/kex.rs"]
+pub mod kex;
+
+#[path = "../../kernel/src/mlkem.rs"]
+pub mod mlkem;
+
 #[path = "../../kernel/src/ecdsa_p256.rs"]
 pub mod ecdsa_p256;
 
 #[path = "../../kernel/src/ecdsa_p384.rs"]
 pub mod ecdsa_p384;
+
+#[path = "../../kernel/src/ecdh_p384.rs"]
+pub mod ecdh_p384;
 
 #[path = "../../kernel/src/rsa.rs"]
 pub mod rsa;
@@ -175,3 +188,11 @@ mod ds3231;
 #[cfg(test)]
 #[path = "../../kernel/src/net/genet.rs"]
 mod genet;
+
+#[cfg(test)]
+#[path = "../../kernel/src/smp/task_state.rs"]
+mod task_state;
+
+#[cfg(test)]
+#[path = "../../kernel/src/smp/service_state.rs"]
+mod service_state;

@@ -769,6 +769,22 @@ pub fn valid_dns_name(name: &str) -> bool {
     })
 }
 
+pub fn parse_ipv4(dotted: &str) -> Option<[u8; 4]> {
+    let mut out = [0u8; 4];
+    let mut parts = dotted.split('.');
+    for o in out.iter_mut() {
+        let p = parts.next()?;
+        if p.is_empty() || p.len() > 3 {
+            return None;
+        }
+        *o = p.parse::<u8>().ok()?;
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(out)
+}
+
 pub fn valid_http_host(host: &str) -> bool {
     if host.is_empty() || host.len() > HTTP_HOST_MAX {
         return false;

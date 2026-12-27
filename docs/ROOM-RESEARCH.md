@@ -2,6 +2,11 @@
 
 *Research note · v0.5.0 candidate · draft*
 
+This is the historical 56-session study. The
+[v0.7.0 implementation note](V0.7.0-IMPLEMENTATION.md) records subsequent
+concurrent rooms, approved continuity and two local model experiments.
+The negative comparison and the measurements in this study remain unchanged.
+
 ## Abstract
 
 A service can return the right answer and still leave the caller without

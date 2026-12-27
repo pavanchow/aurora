@@ -5,7 +5,9 @@ security-defining work comes before feature breadth, and every new boundary gets
 both a positive and a negative test. The [numbered roadmap](ROADMAP-29.md)
 links each of the 19 follow-ups to its tests or remaining work. Partial
 items stay unchecked. The [room study](ROOM-RESEARCH.md) reports the
-independent guest-memory observations and the Linux comparison.
+independent guest-memory observations and the Linux comparison. The
+v0.7.0 candidate has 11 closed, 6 partial and 2 open roadmap items.
+QEMU fixtures and host TPM observations retain their stated boundaries.
 
 ## 1. Make the wipe promise cover the real lifecycle
 
@@ -25,14 +27,14 @@ independent guest-memory observations and the Linux comparison.
       `[captured SP - guard, caller SP)` after return, and gate probes for both
       the body frame and a helper-planted gap probe (`before 1 after 0 in-range
       true`). This does not cover the small wrapper frame or active callers.
-- [ ] 29.2 Extend the residue proof to the remaining live stack (a dedicated wipe stack)
-      and to CPU registers/caches on real hardware (architecture-specific scrub).
-      Shell wipe, active replacement, experiment teardown and shutdown
-      abandon the previous execution stack. Panic and fatal exception wipe
-      from a separate stack. The [restart check](../scripts/check-smp-restart.py)
-      reads the old main stack. [Forced stops](../scripts/check-smp-stop.py)
-      check exception frames and parked registers. Internal returning wipes
-      retain their callers. Complete physical register and cache checks remain.
+- [ ] 29.2 Physical processor-state coverage remains partial. Shell wipe,
+      active replacement, shutdown, panic and fatal exception now finish
+      through a stackless retirement step. The [terminal boundary gate](../scripts/check-wipe-boundary.py)
+      seeds X22, Q31 and the cleanup stack, then reads six cleared stack
+      ranges and the defined CPU 0 register state on one and four CPUs.
+      [Forced stops](../scripts/check-smp-stop.py) inspect peer exception
+      frames and sampled parked registers. Internal returning wipes keep
+      their live callers. Physical register and cache readback remains missing.
 - [x] 29.1 Assert the complete declared RAM range with the external QMP canary
       oracle `scripts/physical-memory-test.py` (512 MiB `pmemsave` dump, fresh
       runtime canary, pre>0 and post=0; CI-gated). This is QEMU-only; the
@@ -65,8 +67,9 @@ independent guest-memory observations and the Linux comparison.
       No online fetch, nonce or delegated responder; see docs/OCSP.md.
 - [x] Widen certificate-signature verifier coverage to P-384/SHA-384 and include
       P-384 anchors in the public bundle; P-384 CertificateVerify support is wired.
-- [x] Add TLS_AES_128_GCM_SHA256 with a QEMU gate. P-384 ECDHE was later withdrawn
-      after the independent crypto review found a variable-time scalar path.
+- [x] Add TLS_AES_128_GCM_SHA256 with a QEMU gate. The earlier P-384
+      ECDHE withdrawal remains documented. The candidate restores the offer
+      through a separate [fixed-operation implementation](P384-ECDHE.md).
 
 ## 3. Secret-use capability broker
 
@@ -112,7 +115,10 @@ independent guest-memory observations and the Linux comparison.
       SYS_SESSION_START is denied from EL0. The [cohort filter](../kernel/src/syscall.rs)
       denies WRITE and ordinary MSG. [Signed teams](SMP-WORK.md#signed-teams)
       may exchange words on mutually granted edges and request one move
-      at a collective checkpoint. They have no TIME grant.
+      at a collective checkpoint. They have no TIME grant. [Independent tasks](SMP-WORK.md#independent-el0-tasks)
+      use a separate filter for generation-bound channels, explicit migration,
+      CPU identification and bounded clock/sum services. Their signed masks
+      intersect current session grants at each operation.
 - [x] Add per-task uaccess page-walk validation (reads and writes separately),
       with a QEMU proof that RX code writes and guard/unmapped reads are denied.
 - [x] Add scheduler-owned per-task roots with preemption, yield, exit cleanup,
@@ -148,40 +154,71 @@ independent guest-memory observations and the Linux comparison.
       The [QEMU peer](../scripts/check-tcp-streams.py) exercises loss,
       reordering, window closure, independent reset and buffer cleanup.
 - [x] TLS_AES_128_GCM_SHA256 and P-384/SHA-384 signatures implemented.
-- [ ] 29.8 P-384 ECDHE remains withdrawn pending a reviewed constant-time
-      implementation. P-384 signature verification remains enabled.
-- [ ] 29.9 The [record tests](../kernel/src/tls.rs) cover AES-128-CCM and
-      CCM8. [Mbed TLS](CCM8-INTEROP.md) verifies the CCM8 client path.
-      A second reviewed exchange group beyond X25519 remains open.
-- [ ] 29.10 Hybrid key exchange requires a reviewed implementation, bounded
-      handshake buffers and interoperation tests.
+- [x] 29.8 [P-384 ECDHE](P384-ECDHE.md) uses a separate fixed-operation
+      secret-scalar path with known-answer, edge and malformed-point tests.
+      Source and linked-build review accompany a [forced P-384 peer](../scripts/check-tls-groups.py).
+      The old variable-time helpers remain outside TLS key agreement.
+      Physical timing measurements and certification are unverified.
+- [x] 29.9 The [four record suites](../kernel/src/tls.rs) include both CCM
+      tag lengths. [Mbed TLS](CCM8-INTEROP.md) checks CCM8. The
+      [group gate](../scripts/check-tls-groups.py) forces all three exact
+      offers and rejects unsupported negotiation and wrong-name peers.
+      The [declared limits](TLS-GROUPS.md) retain no TLS 1.2 fallback,
+      PSK, early data, HRR or SHA-384 key schedule.
+- [x] 29.10 [ML-KEM-768](MLKEM.md) implements FIPS 203 with external
+      reference fixtures, key checks and implicit rejection. Allocation-free
+      X25519MLKEM768 has bounded work and storage, independent key-schedule
+      vectors and an OpenSSL peer gate. Server authentication stays classical.
 
 ## 6. Physical and platform security
 
 QEMU exercises the software paths. Each hardware claim also needs a
 named platform and a reproducible acceptance test.
 
-- [ ] 29.11 Verify the loader, kernel and configuration from a board root
-      of trust and reject rollback.
-- [ ] 29.12 Disable or IOMMU-confine every DMA master before session setup.
-- [ ] 29.13 Establish hardware memory encryption and key destruction for
-      the stated physical access model.
-- [ ] 29.14 Bind a fresh challenge and session to hardware-rooted boot,
-      policy and workload measurements.
-- [ ] 29.15 The [Pi 4B selftest](raspi4-v0.5.0-candidate.log) covers RNG200,
-      cache-pressure wiping and a GENET revision read. A usable wall
-      clock and packet transport on silicon remain open. The [external clock](PI-RTC.md)
-      and [MDIO](PI-GENET.md) paths have host tests only.
-- [ ] 29.16 The [SMP test](../scripts/boot-test-smp-el0.py) boots QEMU virt
-      with one, two and four CPUs. Multi-CPU runs check pinned EL1 and
-      restricted EL0 tasks, guard faults, time grants, preemption and
-      peer-page clearing. CPU 0 owns the shell, session, vault and devices.
-      The [restart test](../scripts/check-smp-restart.py) checks new work
-      after each wipe. [Forced stops](../scripts/check-smp-stop.py) include
-      partial re-entry and cancellation after migration. [Signed teams](SMP-WORK.md#signed-teams)
-      can move user state and channel ownership at one collective barrier.
-      The [relay](SMP-RELAY.md) transfers a fixed EL0 program at YIELD.
-      Arbitrary preemption migration and cancellable device services remain open.
+- [ ] 29.11 [Supervised launch](SUPERVISED-LAUNCH.md) checks a signed
+      image/configuration policy and exact paused PT_LOAD bytes. The
+      [Windows trial](WINDOWS-ATTESTATION.md) adds measured host Secure
+      Boot, a Mac resume grant and a durable software sequence floor.
+      [AAVMF](nitro-local.log) accepted an enrolled EFI signer and
+      rejected a second signer. [EC2](NITRO-LAUNCH.md#2911-signed-boot)
+      matched predicted NitroTPM registers for the approved supervisor.
+      Only the [separate diagnostic](nitro-boot.log) reported an explicit
+      EC2 policy violation. The firmware chain through Aurora,
+      immutable board key and hardware-protected rollback state remain open.
+- [ ] 29.12 The [SMMUv3 fixture](SMMU.md) verifies modeled stage-2
+      permissions, fault records, revocation, scrub and page reuse for one
+      PCI stream. Physical confinement remains partial. The Pi lacks an
+      exposed IOMMU, and the fixture covers neither its devices nor the
+      shipping virtio-mmio NIC. Inventory and fence every target bus master.
+- [ ] 29.13 This bench has no hardware RAM encryption or CCA platform
+      with a verifiable key-destruction lifecycle. Physical confidentiality
+      remains open.
+- [ ] 29.14 Alongside the [Linux host quote](SUPERVISED-LAUNCH.md#optional-tpm-20-check),
+      [Windows and Mac trials](windows-attestation.log) verify a pinned
+      TPM identity, an earlier measured boot profile and guest key
+      possession before accepting a receipt. The Mac verifier is separate.
+      [Ten EC2 Sandbox sessions](nitro-sandbox.log) returned authenticated
+      exits after four issuances and six denials. The [measured supervisor](NITRO-LAUNCH.md)
+      and QEMU report what Aurora did. OEM reference measurements and
+      direct hardware binding to native Aurora remain open. The Pi has
+      no attached TPM.
+- [ ] 29.15 The [published Pi image](PI-RELEASE.md) covers RNG200,
+      isolation, session restart and wipe. The opt-in [external clock](PI-RTC.md),
+      [MDIO and MAC loopback](PI-GENET.md) have scripted register tests.
+      No provisioned clock or wired peer is attached. Packet exchange,
+      hardware DMA retirement and certificate-date tests remain unverified.
+      The new RNG200 health-only sample also needs a board rerun.
+- [x] 29.16 [Independent EL0 tasks](SMP-WORK.md#independent-el0-tasks)
+      run on every admitted CPU and transfer private roots at saved context
+      boundaries. The [task gate](../scripts/check-smp-tasks.py) checks
+      preemption, repeated moves, generation-bound endpoints, signed budgets,
+      faults, cancellation and reuse. [CPU 0 services](SMP-SERVICES.md) add
+      bounded clock and sum requests with cancellation and acknowledged
+      quiescence before scrub. The [restart](../scripts/check-smp-restart.py)
+      and [forced-stop](../scripts/check-smp-stop.py) gates retain the
+      admission and liveness contract. CPU 0 owns signature/replay admission,
+      session creation, shell, frame allocation, vault and device access.
+      No unrestricted EL0 device access or automatic load balancing is claimed.
 - [x] 29.17 Kindling sweep and heap drop clear string bytes and closure
       upvalue storage. The [unit test](../kernel/src/kindling/gc.rs)
       checks the helper on both payload types.
@@ -189,12 +226,16 @@ named platform and a reproducible acceptance test.
       kernel workers, restricted EL0 tasks and parking on the candidate
       image. Obtain independent board evidence including RTC, network,
       SMP and recovery checks. The [restart capture](PI-RESTART.md)
-      lacked guest markers and was rejected. [Reset telemetry](PI-TELEMETRY.md)
-      has only synthetic positive controls.
+      lacked guest markers and was rejected. The published trial later
+      recorded a second session. [Reset telemetry](PI-TELEMETRY.md) still
+      lacks independent serial, watchdog and supply instruments. The
+      candidate's migration, service and GENET paths have no silicon result.
 - [ ] 29.19 Capture pre-reset physical RAM independently and conduct a
       controlled [four-trial power-cut experiment](CAPTURE-CAMPAIGN.md). The [post-reset scan](raspi4-fullram-scan.log)
       and the [frame-pool observer](../kernel/src/pi_observer.rs) have
-      different timing and coverage. Neither closes this item.
+      different timing and coverage. Neither closes this item. The
+      [pre-reset bench](PI-PRE-RESET.md) still needs a qualified external
+      RAM reader and reset witness. No controlled power-cut rig is attached.
 
 The hardware-gated design and acceptance criteria are detailed in
 [`HARDWARE-SECURITY.md`](HARDWARE-SECURITY.md).
@@ -210,6 +251,9 @@ cargo clippy -p aurora-logic -p aurora -- -D warnings
 ./scripts/boot-test.sh
 python3 scripts/physical-memory-test.py
 python3 scripts/boot-test-smp-el0.py
+python3 scripts/check-smp-tasks.py
+python3 scripts/check-smp-services.py
+python3 scripts/check-wipe-boundary.py
 python3 scripts/check-links.py
 ```
 
@@ -323,13 +367,13 @@ platform controls named above. The honest boundary is the measured one.
       (8,442,081,280 bytes) scanned by a lab module after a fresh cache-pressure
       selftest reset to Linux; 0 sentinel matches, positive control 3.
 
-- [x] Add 10 host tests for the RNG200 failure state machine: master/NIST fail
+- [x] Add 12 host tests for the RNG200 failure state machine: master/NIST fail
       bits, fail bits with a non-empty FIFO, FIFO starvation, partial-fill
       zeroing, duplicate output word and duplicate across calls. Fail bits are
-      checked before each word and after the final word; the last word is
-      scrubbed by both wipe paths. Any failure latches the source unavailable
-      and zeroes the destination. The physical Pi run still selected RNG200;
-      no physical fault injection was performed.
+      checked before each word and after the extra health-only sample.
+      Both wipe paths clear history. Failure latches the source unavailable
+      and clears history and the destination. The Pi run predates the
+      extra sample. No physical fault injection was performed.
 
 - [x] Independent three-pass read-only cryptographic review (symmetric,
       asymmetric, TLS integration) recorded in docs/CRYPTO-REVIEW-v0.4.4.md:

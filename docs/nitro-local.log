@@ -1,0 +1,145 @@
+Aurora supervised launch preparation, 2026-12-26 UTC
+Local measurements only. Selected output, timings and artifact digests.
+No EC2 or hardware result is asserted in this record.
+Initial profile fd157b5. See nitro-boot.log for the later serial and probe images.
+
+$ GOTOOLCHAIN=go1.27.3 ./scripts/nitro/check.sh "$D"
+all modules verified
+--- PASS: TestSingleUse (0.00s)
+--- PASS: TestBrokenLedgerIsNotReplay (0.00s)
+ok  	aurora.local/nitro/cmd/checkboot	1.140s
+--- PASS: TestAuthorize (0.00s)
+--- PASS: TestImagePins (0.00s)
+--- PASS: TestSandboxQEMU (4.32s)
+    --- PASS: TestSandboxQEMU/enroll (0.29s)
+    --- PASS: TestSandboxQEMU/issue (0.20s)
+    --- PASS: TestSandboxQEMU/key (0.18s)
+    --- PASS: TestSandboxQEMU/nonce (0.18s)
+    --- PASS: TestSandboxQEMU/signature (0.20s)
+    --- PASS: TestSandboxQEMU/replay (0.18s)
+    --- PASS: TestSandboxQEMU/image (0.17s)
+    --- PASS: TestSandboxQEMU/proof (0.19s)
+    --- PASS: TestSandboxQEMU/receipt (0.20s)
+    --- PASS: TestSandboxQEMU/issue-changed-profile (0.18s)
+    --- PASS: TestSandboxQEMU/issue-changed-image (0.20s)
+    --- PASS: TestSandboxQEMU/image-changed-device (0.17s)
+    --- PASS: TestSandboxQEMU/issue-lost-envelope (0.16s)
+    --- PASS: TestSandboxQEMU/issue-lost-proof (0.23s)
+    --- PASS: TestSandboxQEMU/issue-bad-proof (0.18s)
+    --- PASS: TestSandboxQEMU/issue-lost-receipt (0.18s)
+    --- PASS: TestSandboxQEMU/issue-bad-receipt (0.19s)
+    --- PASS: TestSandboxQEMU/issue-changed-binding (0.22s)
+    --- PASS: TestSandboxQEMU/issue-changed-module (0.20s)
+    --- PASS: TestSandboxQEMU/issue-earlier-exit (0.18s)
+    --- PASS: TestSandboxQEMU/issue-extra-PCR (0.18s)
+    --- PASS: TestSandboxQEMU/enroll-lost-receipt (0.25s)
+--- PASS: TestSpecificRefusal (0.00s)
+ok  	aurora.local/nitro/cmd/verify	5.467s
+--- PASS: TestVerifySignedDocuments (0.14s)
+--- PASS: TestRequiredPolicy (0.06s)
+--- PASS: TestSignedClaims (0.33s)
+--- PASS: TestVerifierBindings (0.24s)
+--- PASS: TestCertificatePath (0.32s)
+--- PASS: TestCOSEAndCBOR (0.08s)
+ok  	aurora.local/nitro/evidence	2.319s
+--- PASS: TestSerial (0.01s)
+--- PASS: TestBinding (0.00s)
+ok  	aurora.local/nitro/internal/boot	1.143s
+--- PASS: TestLocalPins (0.00s)
+--- PASS: TestParentMeasurement (0.00s)
+ok  	aurora.local/nitro/internal/trust	1.143s
+--- PASS: TestFrames (0.00s)
+--- PASS: TestInvalidFrames (0.00s)
+--- PASS: TestEnvelopeBoundary (0.00s)
+ok  	aurora.local/nitro/room	1.134s
+Ran 10 tests in 0.062s
+OK
+Local QEMU controls and ARM64 builds passed. No AWS trial.
+
+SHA256 of local inputs and outputs
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  bins/guest.elf
+ac5ea76a9751955a0c181c0fb4574426ff948c10d332eca6fc8a2e01539aa574  bins/firecracker
+d45027e98395df9bd5feae0ed12b37805787708ea0bb123966457e1431a48de9  bins/sandbox
+a1f322fab1708b474d20a6c218ec1171acf5353600cc94b22f2bdc7e6e6a3169  bins/tpm
+32a1dd184f51c28163e3d52eb0b7a534e5efef0f2106a153383fc750c4335623  local/sandbox/vmlinuz
+50b547f03da73ec4edf6246cdbad4e563de82c766b05a7aba1aae00ecef828fe  local/sandbox/initrd
+0c1587f0c7bab7da0b445dfc69d1289b47d2bbf4dd9d15e43c5d1e6d02c50cbd  local/tpm/initrd
+3736246638fafb83f53ab4ba6ed62ff10929744b3352a5ac534c9a9bb85b8ce3  local/uki/BOOTAA64.EFI
+6f618a4ce60339efc78613129297bdca52155c6291c87b9bb1a4da1736abadb9  local/uki/other.efi
+9cab0f363a2391c882b9e70d8a13b58938fefb503d148a1c75c0f3dcaefee652  local/uki/uefi.aws
+15eba4be9f813d70e7ee31cd01ca690224aaa547b7999c707b913a7390d09f50  local/uki/trusted.raw
+00c88987e120e30216647e64f822f2fb2a1dd832eaeec1a991b57d41a1798a54  local/uki/refused.raw
+
+Predicted Sandbox registers, approved boot arguments
+Firecracker-generated EIF SHA256 265d604f2195cf7c3260b5d1372408cbf4e8adf03a41caf9fddfd6c71dec645a
+PCR0 f5d1dc5c5d82444d237a63e243fd9d47b3f70bf2d7004a6d42da635f5ed8069e516a68c24c2b53aec8cce387405cffa5
+PCR1 affd91ecb5f186a68dbdf2af7d5ae80bb0a6c0f67777d6ca2755de017ccc5dad55d67d293f3a0a18f3c3beaf9389a2f0
+PCR2 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+PCR6 466d94bf96f3d0db5af6d8cc8e6773acf20b2da23de2f8e5eb5d0cd2937bece39a3f882bf1576bd99fac3b7349c9b062
+Predicted Sandbox registers, appended quiet control
+Firecracker-generated EIF SHA256 978c313befd3d876b2fe229b3fdd01dfe3c6831f856640e39c2210b1d77f6197
+PCR0 94ec8dfc736e32f4100e7812ba0566f38507c3d3a5357ac7eddfd5a967ec7b592d9706dc3f2154950c0196800b8e9ba7
+PCR1 99ed9836f342066973be78bd1ae82a1e3b78f3af8ec06b3923315ade3007b1b07aab7894e59c02371ae14a91889bddf7
+PCR2 21b9efbc184807662e966d34f390821309eeac6802309798826296bf3e8bec7c10edb30948c90ba67310f7b964fc500a
+PCR6 1e316335ab16a958b2f01518f2d9f7898d14c249e0d000404bd43f0770668a603779a37d9fa65e66ab024333c5b82ae4
+8/8 matched Firecracker EifImage plus AWS EifReader
+Both PCR0/1/2 sets agreed with AWS eif_build. All four predicted values per profile, including PCR6, matched Firecracker EifImage with AWS EifReader.
+The first independent control run required changing the test harness assertion
+from the default command line to the default plus quiet. Both profiles repeated.
+
+Separate rehearsal executable in an ARM64 Linux VM
+local rehearsal, no AWS evidence: ELF=b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c loads=4735280be5548f6feb82e57c2cbec9b687fd35c3a3cd1dfde1da54f45b3781a4 bytes=5361568 token proof and exit OK
+
+First direct-kernel vsock attempt without UEFI/ACPI, listener timed out
+session stopped: no verifier connection
+$ python3 image/probe.py sandbox
+Local vsock CID 16 received challenge, absent NSM, no evidence, powered off
+
+Predicted NitroTPM values, approved UKI and enrolled firmware databases
+PCR12 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+PCR4 1b8dd88d8cbff263bdad2d5f742040469ee604c5c8aa34ce26f2da0f6899acdfc508fa3b221970d75c34024ec259adfa
+PCR7 9c9a6e7ad129f55e6cc7d3c4c7b9d22cef84202bc711ce56c4353b0df089abd192071a5f5f658bf414f11dc3b910ee1d
+sbsign and sbverify warned of section gaps. Both signed images had the exact
+expected .linux, .initrd, .cmdline and .osrel bytes. AAVMF output follows.
+
+Approved local signer, no EC2 DMI tag
+UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+session stopped: missing instance binding
+[    6.229219] reboot: Power down
+
+Local software TPM with synthetic DMI tag, no AWS document
+UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+session stopped: NitroTPM unavailable: exit status 1
+[    6.101198] reboot: Power down
+
+Other signer, same policy. Firmware then idled until host timeout 124
+UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
+BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl BENCH 1" [device path omitted]: Access Denied
+BdsDxe: No bootable option or device was found.
+
+Rebuild of serial launcher and local checks, 2026-12-27 UTC, 7f2664f
+$ GOTOOLCHAIN=go1.27.3 ./scripts/nitro/check.sh "$D"
+Selected output from 19 top-level Go tests and 12 Python tests.
+The 22 QEMU cases are subtests of TestSandboxQEMU. No skips.
+ok  	aurora.local/nitro/cmd/checkboot	1.163s
+--- PASS: TestSandboxQEMU (14.24s)
+ok  	aurora.local/nitro/cmd/verify	15.414s
+ok  	aurora.local/nitro/evidence	5.798s
+ok  	aurora.local/nitro/internal/boot	1.153s
+ok  	aurora.local/nitro/internal/trust	1.140s
+ok  	aurora.local/nitro/room	1.140s
+Ran 12 tests in 0.087s
+OK
+Local QEMU controls and ARM64 builds passed. No AWS trial.
+
+SHA256 of the rebuild. All six matched their staged binaries.
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  guest.elf
+d45027e98395df9bd5feae0ed12b37805787708ea0bb123966457e1431a48de9  sandbox
+3e453ebdd6d266654aaac692903213e4d90717c1bd1d28ba28cc451371b39e45  rehearsal
+a9acd0cd850172a96478499b8045c59c24808878cc95086e0e58bd1f65f86e7f  verify
+509b4868e256f3f1b45770250c4af8f5c3ffe5de78edc692701a9e73907565c3  checkboot
+a9fd982efb77452b5e6384d23bf852f768265783efa63910f953c2b26fbe0063  tpm

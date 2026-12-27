@@ -1,0 +1,320 @@
+2026-12-26 UTC, validation checkout. Selected output, color and CR removed.
+$ cargo test --workspace
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 251 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo clippy --workspace -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+$ cargo clippy --workspace --tests -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features default -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.39s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features health-experiment -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-bootlog -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-ds3231 -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet,raspi4-ds3231 -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-genet -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest,raspi4-ds3231 -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-hw-selftest -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4-selftest -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features raspi4 -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features room-experiment -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features smp-stop-test -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ (cd kernel && cargo clippy --release --target aarch64-unknown-none-softfloat --features test-anchors -- -D warnings)
+    Finished `release` profile [optimized] target(s) in 0.00s
+$ ./scripts/boot-test-raspi4.sh
+  ok   raspi4 boot banner
+  ok   raspi4 shell help
+  ok   raspi4 EL3->EL2->EL1 and timers
+  ok   raspi4 startup amnesia gate
+  ok   raspi4 startup EL0 isolation gate
+  ok   raspi4 session start
+  ok   raspi4 compute
+  ok   raspi4 vault round trip
+  ok   raspi4 wipe
+  ok   raspi4 timer ticks after wipe
+  ok   raspi4 PM shutdown
+RASPI4 SMOKE TEST PASSED
+$ RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh
+  ok   raspi4 boot banner
+  ok   raspi4 shell help
+  ok   raspi4 EL3->EL2->EL1 and timers
+  ok   raspi4 selftest command sequence
+  ok   Pi excludes virt MMIO devices
+  ok   independent EL2 frame readback
+  ok   raspi4 startup amnesia gate
+  ok   raspi4 startup EL0 isolation gate
+  ok   raspi4 session start
+  ok   raspi4 compute
+  ok   raspi4 vault round trip
+  ok   raspi4 wipe
+  ok   raspi4 timer ticks after wipe
+  ok   raspi4 PM shutdown
+RASPI4 SMOKE TEST PASSED
+$ ./scripts/boot-test.sh
+  ok   boot banner
+  ok   MMU enabled
+  ok   dedicated wipe guard unmapped
+  ok   kernel heap allocator
+  ok   physical frame alloc
+  ok   timer IRQ fired
+  ok   task A ran
+  ok   task B ran
+  ok   syscall round-trip
+  ok   interactive shell
+  ok   agent session starts
+  ok   vault encrypts (ct)
+  ok   vault round-trip
+  ok   agent task ran
+  ok   wipe measured
+  ok   wipe timed in cycles
+  ok   no persistence
+  ok   AMNESIA PROOF
+  ok   hardware entropy source
+  ok   wipe covers heap+stack
+  ok   kernel stack scrubbed
+  ok   ordinary wipe scrubs heap
+  ok   shell wipe residue: typed secret present before, zero everywhere after
+  ok   dedicated stack internal wipe residue present before and zero after
+  ok   shell alive after full wipe
+  ok   compute runs in-session
+  ok   parameterized run sum
+  ok   run sum huge returns
+  ok   run sum malformed errors
+  ok   run sum 100 still 5050
+  ok   shell alive after huge sum
+  ok   compute arg 40+2
+  ok   compute arg 6*7-1
+  ok   primes below 1000 sum
+  ok   561 Carmichael verdict
+  ok   recursion limit trips
+  ok   heap limit trips
+  ok   shell alive after crash
+  ok   value-stack budget trips
+  ok   shell alive after locals
+  ok   output cap truncates loop
+  ok   shell alive after prints
+  ok   too-few-args clean error
+  ok   shell alive after too-few
+  ok   missing-arg clean error
+  ok   missing arg does not leak
+  ok   shell alive after missing
+  ok   too-many-args clean error
+  ok   shell alive after too-many
+  ok   self-capture local fn rejected
+  ok   shell alive after self-capture
+  ok   deep nesting rejected
+  ok   shell alive after nesting
+  ok   deep assignment survived
+  ok   nested blocks survived
+  ok   nested if survived
+  ok   nested while survived
+  ok   deep call chain survived
+  ok   long binary chain survived
+  ok   program too large rejected
+  ok   shell alive after too-large
+  ok   EL0 legit syscall works
+  ok   EL0 faults on vault
+  ok   EL0 access denied
+  ok   per-task address-space isolation
+  ok   page-walk uaccess permissions
+  ok   EL0 scheduler/yield/exit runtime
+  ok   EL0 fault kills only the task
+  ok   EL0 FP/SIMD trap kills only the task
+  ok   EL0 timer preempts busy loop
+  ok   EL0 syscall allowlist denies session_start
+  ok   EL0 bad pointer rejected
+  ok   EL0 absurd length rejected
+  ok   EL0 msg-family ptr validated
+  ok   virtio-net negotiated
+  ok   NIC is up
+  ok   ARP round trip
+  ok   ICMP echo round trip
+  ok   HTTP GET status 200
+  ok   fetch returned payload
+  ok   HTTP/1.1 chunked body decoded
+  ok   HTTP/1.1 POST bounded body
+  ok   HTTP/1.1 PUT bounded body
+  ok   HTTP/1.1 DELETE bounded body
+  ok   HTTP/1.1 near-max URL POST body
+  ok   fetch -L relative redirects
+  ok   fetch -L redirect limit
+  ok   returned wipe-frame probe scrubbed
+  ok   dedicated wipe stack shell restart
+  ok   wipe guard-band probe scrubbed
+  ok   netamnesia scrubs bytes
+  ok   netamnesia PASS
+  ok   deterministic netamnesia used scoped grant only
+  ok   TLS 1.3 cipher suite
+  ok   TLS AES-128-GCM cipher suite
+  ok   TLS AES-128-CCM cipher suite
+  ok   TLS P-384 ECDHE offer removed (P-384 signatures kept)
+  ok   scoped net host grant
+  ok   scoped net fetch marker
+  ok   scoped net wrong port denied
+  ok   scoped net ICMP allowed
+  ok   invalid DNS hostname rejected
+  ok   scoped tlsinfo allowed by exact host:port
+  ok   scoped tlsinfo denied before grant, wrong port, after revoke
+  ok   scoped net command denied before grant and after revoke
+  ok   scoped net host revoked
+  ok   TLS 1.3 x25519 exchange
+  ok   TLS ECDSA CertVerify scheme
+  ok   TLS leaf signature verified
+  ok   TLS OCSP staple verified
+  ok   TLS OCSP fetch payload
+  ok   TLS missing OCSP rejected
+  ok   shell alive after missing OCSP
+  ok   TLS chain authenticated
+  ok   TLS cert subject parsed
+  ok   authenticated fetch payload
+  ok   reject untrusted root
+  ok   shell alive after untrusted
+  ok   reject broken chain sig
+  ok   shell alive after broken
+  ok   reject wrong host name
+  ok   shell alive after wrongname
+  ok   broker denies before grant
+  ok   broker grant recorded
+  ok   broker injected response
+  ok   broker response cap enforced
+  ok   broker revoked
+  ok   broker: three policy denials, one delivered response + one cap-denied response, no secret in response
+  ok   bundle signature verified
+  ok   bundle signed workload ran
+  ok   bundle bad signature rejected
+  ok   bundle replay rejected
+  ok   bundle stale workload rejected
+  ok   bundle task lacks message capability
+  ok   bundle exit destroyed space
+  ok   insecure -k self-signed
+  ok   https netamnesia ran
+  note live fetch https://example.com/ unconfirmed
+  note live fetch https://google.com/ unconfirmed
+  note live netamnesia http://example.com/ unconfirmed
+  note live resolve example.com unconfirmed
+  ok   clean shutdown
+  ok   no CPU exception
+  ok   no panic
+  ok   no alloc-error handler
+  ok   no alloc failure
+  ok   no halt on compute
+  ok   no OOB value-stack read
+  ok   amnesia did not fail
+  ok   tasks interleaved (scheduler preempts/switches)
+  ok   QEMU exited 0
+  ok   fault-gate raised a fatal fault
+  ok   fault-gate planted a sentinel
+  ok   fault-gate wiped on the fault
+  ok   fault-gate proved sentinel scrubbed
+  ok   fault-gate halted
+  ok   fault-gate frame on exception stack
+  ok   fault-gate frame not in heap
+  ok   fault-gate sentinel present pre-fault
+  ok   fault-gate wiped and proved zero before halting (wipe=46 zero=47 halt=111)
+  ok   ccs-gate hit the handshake budget
+  ok   ccs-gate shell alive after flood
+  ok   ccs-gate clean shutdown
+  ok   ccs-gate QEMU exited 0 (flood did not hang the core)
+  ok   dribble-gate hit the receive deadline
+  ok   dribble-gate shell alive after dribble
+  ok   dribble-gate clean shutdown
+  ok   dribble-gate QEMU exited 0 (dribble did not hang the core)
+  ok   dns-gate scoped denial before grant
+  ok   dns-gate hit the receive deadline
+  ok   dns-gate shell alive after blackhole
+  ok   dns-gate clean shutdown
+  ok   dns-gate QEMU exited 0 (never-answering nameserver did not hang the core)
+  ok   history-gate shell alive after flood
+  ok   history-gate compute answers post-flood
+  ok   history-gate clean shutdown
+  ok   history-gate no panic
+  ok   history-gate no alloc-error handler
+  ok   history-gate no alloc failure
+  ok   history-gate no halt
+  ok   history-gate no CPU exception
+  ok   history-gate heap bounded after flood (24 bytes used, < 2 MiB)
+  ok   history-gate QEMU exited 0 (flood did not OOM or hang the kernel)
+  ok   bundle replay boundary: 8 accept, ninth table-full, wipe clears, first accepted again
+  ok   bundle replay gate clean shutdown
+  ok   console HELLO/CHALLENGE framed exchange
+  ok   console nonce replay rejected
+  ok   console clean shutdown
+CONSOLE GATE PASSED
+  ok   forced-wipe pre-panic dedicated stack residue (wipe_stack=3)
+  ok   forced-wipe post-panic full-RAM needle occurrences: 0
+FORCED-WIPE STACK GATE PASSED
+  ok   SMP: 4 CPUs online, IPI and TLB shootdown acknowledged
+  ok   SMP: one pinned task per CPU preempted, resumed and reclaimed
+  ok   SMP: EL0 time grants, denial, guard and timer on all four CPUs
+  ok   SMP: all 36 reserved peer frames cleared after retirement
+  ok   SMP: secondaries parked, boot continues and exits cleanly
+BOOT TEST PASSED
+Count of selected gate labels: 191 unique ok, 0 MISS, 0 BAD. Live notes excluded.
+$ python3 scripts/physical-memory-test.py
+[physmem] QEMU declared RAM: 0x40000000..0x60000000 (512 MiB)
+[physmem] pre-wipe occurrences: 3
+[physmem] post-wipe occurrences: 0
+[physmem] PASS: no plaintext canary in the full declared QEMU RAM after the wipe
+$ python3 scripts/check-links.py
+exit 0
+$ python3 scripts/test-capture-campaign.py
+Ran 8 tests in 0.225s
+
+OK
+$ python3 scripts/test-experiment-archive.py
+Ran 3 tests in 1.870s
+
+OK
+$ python3 scripts/test-gen-public-roots.py
+trust-anchor generator policy: all cases passed
+$ python3 scripts/test-pi-release.py
+Ran 6 tests in 0.256s
+
+OK
+$ python3 scripts/test-pi-telemetry.py
+Ran 8 tests in 0.018s
+
+OK
+$ python3 scripts/test-platform-evidence.py
+Ran 7 tests in 0.246s
+
+OK
+$ python3 scripts/test-release-workflow.py
+release downloads: exact copy accepted, 9 invalid asset sets rejected
+release workflow policy: native smoke and cross-host comparison configured
+release workflow policy: all cases passed
+$ (cd kernel && cargo build --locked --release --target aarch64-unknown-none-softfloat)
+    Finished `release` profile [optimized] target(s) in 6.05s
+$ python3 examples/ai-agent/test_aurora_agent.py
+Ran 20 tests in 3.470s
+
+OK
+$ python3 scripts/test_smp_restart.py
+Ran 6 tests in 0.003s
+
+OK
+$ python3 scripts/live-results.py --test
+live reporting: 4 local follow-ups excluded, 4 in-command markers recognized
+$ python3 scripts/check-experiments.py --quick
+Checking recorded room pairs
+AR03 validated 3 pairs, 6 full scans at each phase, 6 expected decisions
+$ actionlint
+exit 0

@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.7.0] - Unreleased
+
+Research release candidate. The [v0.6.0 validation study](docs/V0.6.0-VALIDATION.md)
+reproduced the published v0.5.0 checks and all 56 recorded comparison
+outcomes. Linux matched the monitored cleanup and release decisions.
+The [Pi restart log](docs/PI-RELEASE.md) belongs to the published image.
+
+- [Agent rooms](docs/ROOM-CONCURRENCY.md) run in seven overlapping VM
+  pairs. A separate seven-VM experiment passes one approved equality
+  bit to the next room once. In [local model trials](docs/ROOM-MODEL.md),
+  SmolLM2 135M and 360M each scored 1/4. The broker denied all ten
+  DEPLOY proposals. Only fixed controls triggered a health request.
+- [Independent EL0 tasks](docs/SMP-WORK.md#independent-el0-tasks) can
+  move between CPUs with private page tables, budgets, grants and
+  message endpoints. Signed tasks can request and cancel bounded
+  [clock and sum services](docs/SMP-SERVICES.md) on CPU 0.
+- [TLS 1.3](docs/TLS-GROUPS.md) adds X25519MLKEM768 and a new P-384
+  ECDHE implementation alongside X25519. OpenSSL fixtures check group
+  selection and authentication. Signatures remain classical. HMAC,
+  SHA-256 and X25519 clear additional temporary state.
+  KeyUpdate rotates traffic secrets and keys with OpenSSL reply checks.
+- [Terminal wipe checks](docs/WIPE-BOUNDARY.md) sample registers and
+  every byte of the named stacks on five paths with one and four
+  emulated CPUs. A [signed launch policy](docs/SUPERVISED-LAUNCH.md)
+  checks guest bytes before execution. A separate [SMMUv3 fixture](docs/SMMU.md)
+  tests emulated DMA mappings, faults and revocation.
+- [Pi MAC loopback](docs/PI-GENET.md#unplugged-mac-loopback) has a
+  dedicated diagnostic build. Physical Ethernet, independent pre-reset
+  RAM observation, power interruption and board-level DMA protection
+  remain unverified.
+- The [Windows TPM experiment](docs/WINDOWS-ATTESTATION.md) binds two
+  host quotes to a Mac-approved launch and a guest-held key. A separate
+  synthetic-token build checks possession. Windows and QEMU remain
+  trusted. Both secure boot and attestation are partial.
+- [EC2 trials](docs/NITRO-LAUNCH.md) check ten confidential Sandbox
+  sessions and a separate signed Linux boot using NitroTPM. The direct
+  alternate boot remains inconclusive. A separate EFI diagnostic records
+  a policy violation. The Linux supervisor and QEMU remain trusted.
+- The candidate has 387 host tests and 191 deterministic QEMU checks.
+  The experimental gates run separately.
+
 ## [0.5.0] - 2026-12-26
 
 Research release. The hardware-dependent items in the roadmap remain open and are not claimed.

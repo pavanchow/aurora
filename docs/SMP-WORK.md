@@ -1,10 +1,14 @@
-# Session work on pinned CPUs
+# Session work across CPUs
 
-The trusted shell submits one job at a time in an active session with
-`CAP_COMPUTE`. CPU 0 chooses the currently running mask. A guest with
+The trusted shell can start [independent EL0 tasks](#independent-el0-tasks)
+or submit one synchronous job at a time. Both require an active session
+with `CAP_COMPUTE`. CPU 0 chooses the currently running mask. A guest with
 one CPU, or a guest that fell back to one CPU, uses mask `0x1`.
-The shell commands are separate from the agent room's five operations.
-The untrusted room agent has no shell.
+Independent tasks have stable logical IDs, explicit repeated migration
+and signed elapsed/SVC budgets. The synchronous sum, bundle, team and
+relay paths keep their narrower contracts below. The shell commands are
+separate from the agent room's five operations. The untrusted room agent
+has no shell.
 
 ## Parallel sum
 
@@ -174,4 +178,166 @@ QMP reads the logical endpoints from destination slots, inspects saved
 state and checks zeroed frames. A single-CPU guest must deny migration.
 The [stop test](../scripts/check-smp-stop.py) uses a test-only barrier to
 cancel a running second phase, inspect teardown and submit a fresh team.
-There is no asynchronous load balancing or shared device service.
+The team protocol has no asynchronous load balancing or device calls.
+
+## Independent EL0 tasks
+
+`parallel spawn` returns a decimal task ID immediately. The operator can
+start a different program while the first runs, move either one and
+collect each result separately. All admitted CPUs, including CPU 0, use
+the same [task runtime](../kernel/src/smp/tasks.rs), [ownership rules](../kernel/src/smp/task_state.rs)
+and [local scheduler](../kernel/src/sched.rs). Each timer interrupt checks
+for work addressed to its own CPU. The shell releases its history lock
+before waiting for input so the CPU 0 timer remains available at the prompt.
+
+```text
+parallel spawn <not-before> <not-after> <signature-hex> <code-hex> <data-hex>
+parallel status <id>
+parallel link <id> <peer-id>
+parallel migrate <id> <cpu>
+parallel cancel <id>
+parallel reap <id>
+```
+
+For a runnable example, the [QEMU gate](../scripts/check-smp-tasks.py)
+assembles and signs its programs with the public test fixture. The
+default kernel has no trusted bundle key. The operator console echoes
+the signed image and input.
+
+### Signed task format
+
+The [loader](../kernel/src/bundle.rs) uses the parallel bundle envelope
+with magic `AURTASK1`, the exact running CPU mask and the same validity,
+replay and size limits. Each signature covers one image. The first twelve
+data bytes declare the launch parameters. Integers are little-endian.
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0 | u8 | Initial CPU index in the admitted mask |
+| 1 | u8 | Exactly three user pages for code, data and stack |
+| 2 | u16 | Elapsed budget in hundredths of a second, 1 through 6000 |
+| 4 | u32 | Task capability subset of the current session |
+| 8 | u32 | SVC call limit, 1 through 16,777,216 |
+| 12 | bytes | Private payload, 0 through 500 bytes |
+
+At entry x0 points to the private payload, x1 holds its length, x2 the
+logical ID and x3 the initial CPU. The rest of the data page and the
+stack are zero. The ID has a boot-wide, increasing 31-bit generation
+above a low byte holding slot 0 through 7. Exhaustion blocks admission.
+A wipe clears the replay table and preserves the generation. Each spawn
+uses one of the eight replay entries shared by all bundle modes. Reaping
+releases a task slot while the replay entry stays consumed.
+
+The signed mask may contain `CAP_COMPUTE` (2), `CAP_MSG` (4) and
+`CAP_TIME` (8). The session needs compute permission to launch any
+image. Each user call intersects the task mask with an atomic projection
+of the current session grants. The operator can use `cap revoke time`,
+`cap revoke msg` or `cap revoke compute`, and restore the corresponding
+grant with `cap time`, `cap msg` or `cap compute`. Revocation affects
+subsequent checks. It leaves the task, its peer and previously accepted
+messages intact. Session control, ordinary session mailboxes, vault
+operations and unrestricted UART writes are unavailable to these tasks.
+
+### Scheduling and communication calls
+
+| x8 | Inputs | Return in x0 |
+| --- | --- | --- |
+| 1 | None | Yield to the local queue, keeping x0 |
+| 2 | None | Global uptime ticks with the time grant |
+| 3 | x0 exit value | Terminates and publishes that value |
+| 11 | x0 peer ID, x1 unsigned 32-bit word | 0 on send |
+| 12 | x0 peer ID | One received word |
+| 13 | x0 target CPU | Destination CPU after transfer |
+| 14 | None | Current physical CPU index |
+| 15 | None | Linked peer ID |
+
+[CPU 0 services](SMP-SERVICES.md) use SVCs 16 through 19.
+Calls 11, 12 and 15 require the message grant. The trusted operator
+can link two distinct, live, unpaired tasks with that grant. One word
+can wait in each direction. Full sends, empty reads and querying a
+missing link return -3. Invalid requests return -2. Knowing an ID does
+not grant access. Each send checks both endpoints, and its atomic write
+includes the destination generation. A delayed send cannot enter a
+reused slot. Retirement closes the inbound lane. An accepted outbound
+word stays available through sender reap until consumed or the receiver
+retires. A surviving endpoint keeps its original partner ID and cannot
+be rebound to the replacement task.
+
+### Transfer and retirement
+
+An operator migration is a request. It can interrupt non-yielding code
+at a timer tick. A task can also move itself through SVC 13. Moves are
+explicit, repeatable and independent of other tasks. Same-CPU moves,
+absent CPUs and overlapping requests are denied. A pending move can
+lose to exit, fault, timeout or cancellation. The status command reports
+the owning CPU, admitted CPU history, timer preemptions, transfers,
+signed caps, peer and result. Live counters are samples. A terminal
+status is published after cleanup and is stable until reap or wipe.
+
+The source atomically reserves the transition, removes its local TCB,
+switches TTBR0 away and completes a local TLB invalidation before
+releasing the [private root](../kernel/src/aspace/mobile.rs). The
+destination must acquire both the queued ID and exclusive root ownership.
+It invalidates its instruction cache, clears a local kernel stack and
+installs the saved EL0 frame there. The root, non-global mappings, ASID,
+physical pages, grants, budget and endpoints stay with the logical task.
+Each TTBR switch flushes the local TLB. Only one CPU can run the root and
+its mappings stay fixed until retirement. No live translation needs a
+remote edit. General registers, PC, user SP, TPIDR and condition flags
+resume in EL0t with exceptions unmasked. The exclusive monitor clears.
+FP/SIMD still traps. Privileged stacks, spin guards and kernel workers
+never migrate.
+
+The status line exposes start, budget and elapsed in physical counter
+cycles. The budget starts just before publication and includes queue
+time. Admission, timer preemption and SVC entry check it. Scheduling and
+interrupt latency can delay enforcement. Exit, fault, cancellation
+and timeout retire on the owning CPU. It clears the user pages, tables,
+pending input and saved transfer frame before releasing the result.
+Every admitted SVC, including a denied operation, migration request,
+poll, yield or exit, charges the signed call limit. The next SVC after
+the limit retires the task as `exhausted` before dispatch. A time
+limit still covers code issuing no calls. Status includes charged calls,
+the original call limit and the three-page user reservation. Kernel
+stacks, page tables and service storage are separate. The reported
+elapsed cycles freeze at retirement. Fault results hold the exception class. Cancellation and timeout return
+zero with distinct states. As on pinned jobs, a retired kernel stack
+can retain trap data until reuse or wipe.
+
+CPU 0 serializes the operator commands, signature/replay admission,
+session key and grant updates, and allocation and return of frames. A
+peer handling an exception must never wait for those locks during a
+boot-CPU fault. Results and peer messages are published directly by the
+owning CPU. The shared task table occupies one wiped pool page, each
+task owns three pool pages, and eight additional sets of three static
+page tables back the roots. Reap frees already-cleared pages and the
+last reap clears and returns the task table. Reap every outstanding
+task before running the serial loader, a pinned job, a team or the
+one-shot isolation probe. Wipe and replacement can interrupt live jobs.
+Normal and forced teardown wait for every admitted peer to park before
+discarding task ownership and clearing the shared memory and roots.
+
+### Reproduction
+
+```sh
+cargo test -p aurora-logic task_state
+python3 scripts/check-smp-tasks.py
+python3 scripts/check-smp-services.py
+python3 scripts/check-wipe-boundary.py
+```
+
+The gate uses QEMU, OpenSSL 3 and LLVM tools or AArch64 GNU binutils.
+It checks default-build denial, signed inputs, single-CPU rejection of
+an absent destination and four-CPU execution. QMP follows private page
+tables, samples live registers and saved frames through a 0 → 1 → 2 →
+3 → 0 transfer, and checks one queued word across moves and slot reuse.
+Eight non-yielding tasks share one CPU before six migrate. Separate
+cases exercise revocation, faults, timeouts, cancellation, active
+replacement and stop acknowledgements with memory readback after
+ordinary wipe, panic and fatal fault. These observations cover QEMU
+guest state. The [service gate](SMP-SERVICES.md) also checks that an
+issued CPU 0 request keeps its original deadline through migration and
+that a sibling reply survives another task's budget exhaustion. The
+[terminal-boundary gate](../scripts/check-wipe-boundary.py) inspects
+stackless CPU 0 retirement after ordinary and fatal paths. They do not
+establish physical-board cache or register erasure.

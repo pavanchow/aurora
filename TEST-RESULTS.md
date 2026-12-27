@@ -1,5 +1,71 @@
 # Aurora test results
 
+## v0.7.0 unpublished candidate
+
+The integrated host suite has **387 tests**, split into 35 simulator
+library tests, seven simulator gates, 311 logic tests, five Kindling
+differential tests, 26 network protocol tests and three X.509 mutation
+tests. The standard QEMU gate retains **191 deterministic checks**,
+zero MISS and zero BAD. Additional experiment gates run separately.
+
+The [Windows and Mac follow-up](docs/WINDOWS-ATTESTATION.md) has
+[its own transcript](docs/windows-attestation.log). The [original candidate
+log](docs/v0.7.0-evidence.log) retains the 385-test snapshot. The
+[implementation note](docs/V0.7.0-IMPLEMENTATION.md) scopes the new
+interfaces. [The review record](docs/ROUND-v0.7.0-REVIEW.md) records
+findings, fixes, independent repeats and failed attempts.
+
+| Command | Observed coverage |
+| --- | --- |
+| `cargo test --workspace --locked` | 387 passed in debug and release |
+| `cargo clippy --workspace --locked -- -D warnings` and `--tests` | Both pass |
+| Kernel release clippy with the features listed in the evidence log | 20 configurations pass including `attested-session` |
+| `./scripts/boot-test.sh` | 191 ok, 0 MISS, 0 BAD |
+| `./scripts/winattest/check.sh "$LAB"` | Mac race tests, QMP prelaunch checks, nine guest trials and Win64 builds |
+| `./scripts/nitro/check.sh "$LAB"` | [19 Go tests and 12 Python tests](docs/nitro-local.log), including 22 QEMU subtests with a test-only attester. ARM64 cross-builds matched the staged binaries. [Firmware controls](docs/NITRO-LAUNCH.md) run in a separate disposable builder. |
+| [Confidential Sandbox trial](docs/NITRO-LAUNCH.md#2914-confidential-sandbox) | [Ten launches on one EC2 parent](docs/nitro-sandbox.log), 20 authenticated documents, four guest proofs and six withholds. Linux and QEMU remain trusted. |
+| [Signed supervisor on EC2](docs/NITRO-LAUNCH.md#2911-signed-boot) | [NitroTPM PCR4/7/12 match](docs/nitro-boot.log), three changed inputs and replay rejected. Direct alternate boot inconclusive. A separate unsigned console report records an EFI policy violation under the diagnostic profile. |
+| `AURORA_COLLECTOR=./collector ./bench.test -test.v -test.timeout 15m -test.run '^TestHardware$'` | 14 physical Windows host trials. Two successes, 11 refusals before token delivery and one invalid proof after delivery |
+| `./scripts/boot-test-raspi4.sh` | QEMU smoke passes |
+| `RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh` | QEMU selftest passes |
+| `python3 scripts/physical-memory-test.py` | Exact 512 MiB dumps, three pre-wipe canary occurrences and zero post-wipe |
+| `python3 scripts/forced-wipe-stack-gate.py target/v07/launch/aarch64-unknown-none-softfloat/release/aurora-kernel` | Seeded dedicated stack followed by zero matches in full guest RAM |
+| `python3 scripts/check-tls-groups.py` | Twelve real peer trials covering three groups and failure alerts |
+| `python3 scripts/check-tls-keyupdate.py` | Four peer modes, including two requested replies around application data |
+| `python3 scripts/check-ccm8.py` | Authenticated exact response and wrong-name refusal |
+| `python3 scripts/check-experiments.py` | Windows and Mac follow-up ran 38 checks on the Mac, including the historical records. No fresh Linux comparisons or offline model runs in this follow-up. |
+| `python3 scripts/check-experiments.py --paired` | Old protocols retained, plus concurrent rooms, continuity, independent tasks, services, terminal boundaries, launch and SMMU fixtures |
+| `AURORA_ROOM_MODELS=1` with the same runner | Both pinned offline models plus their fixed controls, each model classifies 1/4 |
+| The loop over all `scripts/test-*.py`, `test_measured_launch.py` and `test_smp_restart.py`, plus `scripts/live-results.py --test` | Release/evidence policies, archive sanitation, RTC/board controls, launch, observer and live-reporting regressions pass |
+| `actionlint`, `python3 scripts/check-links.py`, locked fuzz-bin check | Pass |
+| `./scripts/check-reproducible-release.sh` | Two clean worktrees produce five identical release files |
+
+The seven-pair concurrent gate checks fourteen separate rooms. Twelve
+have complete T2 scans, one deliberately omits a page, and one loses
+its observer after establishing the independent positive control.
+The continuity gate checks seven VMs, including two short scans and
+replay denial. The disclosure gate retains the four original room trials, two full
+and two short scans, plus two label-denial trials.
+
+Each model size runs five genuine proposals and five fixed or malformed
+controls. Both models proposed DEPLOY every time. The broker denied
+all ten proposals with zero model-triggered TLS calls. Fixed HEALTH
+controls exercised successful use. These observations demonstrate a
+bounded proposal boundary and do not establish autonomous task success.
+
+The historical 42-session pilot, six AR03 and eight AR04 observations
+are unchanged. Fresh comparison regressions preserve the same monitored
+cleanup and result decisions on both guests. There is no unique wipe
+advantage in this contract. The candidate's architectural and agent
+experiments are separate questions.
+
+These checks cover QEMU, the trusted host supervisor and the stated
+native tools. The Linux and Windows TPM quotes concern host PCRs and
+supplied launch data. The guest proof relies on the trusted host. No new
+candidate image has physical Pi acceptance. The roadmap retains six partial
+and two open items. Current and historical counts
+below describe different source snapshots.
+
 ## v0.5.0 checks
 
 The host suite now has 327 tests (35 sim-library, 7 sim gates, 251 logic,

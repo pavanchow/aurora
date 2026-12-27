@@ -18,9 +18,12 @@ well. With a separately verified one-shot configuration and working early PM
 watchdog, stage only the selftest image. Record its SHA-256 on the boot volume
 before requesting [one-shot tryboot](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#tryboot).
 Leave normal boot untouched. On Linux return confirm a changed boot ID, recheck
-the staged image digest and configuration hashes, restore and verify the
-original image. Read the reserved window with the [lab module](BOARD-PORT.md#headless-evidence-channel-lab-workaround),
-hash it on the board and compare a second copy off-board.
+the staged image digest and configuration hashes. Read the reserved window
+with the [lab module](BOARD-PORT.md#headless-evidence-channel-lab-workaround),
+hash it on the board and compare a second copy off-board. Then restore
+and verify the original image. For the published v0.5.0 image use the
+[paired release check](PI-RELEASE.md#recheck-without-a-board). The command
+below covers the earlier candidate layout only.
 
 ```sh
 python3 scripts/platform_evidence.py pi selftest.img window.bin "$DEPLOYED_SHA256" "$WINDOW_SHA256"
@@ -37,11 +40,13 @@ authenticates what the boot ROM loaded or identifies the reset cause.
 This interface consumes a **normalized** record signed by a pinned verifier.
 A future verifier must first validate the manufacturer's endorsement chain,
 hardware-bound signing key, native measurements and device state. The Pi
-bootloader configuration shows no enabled signed boot. This lab has no TPM
+bootloader configuration shows no enabled signed boot. This Pi has no TPM
 quote, immutable measured launch chain, monotonic hardware rollback counter,
 SMMU stream enforcement, CCA realm or memory encryption evidence. No fuse or
-EEPROM settings were changed. Even with verified firmware, enforcing DMA
-requires a platform with an IOMMU and an inventory of every bus master.
+EEPROM settings were changed. The [Windows host trial](WINDOWS-ATTESTATION.md)
+uses a different device and supplies no Pi evidence. Even with verified
+firmware, enforcing DMA requires a platform with an IOMMU and an inventory
+of every bus master.
 
 ```sh
 python3 scripts/platform_evidence.py quote kernel.img policy.json quote.json quote.sig verifier.pub "$NONCE"
@@ -81,6 +86,9 @@ faults outside it and after revocation, and evidence that all other streams
 remain blocked.
 
 ## Independent observation and power interruption
+
+For the unchanged published image, see the [one-page bench specification](PI-PRE-RESET.md).
+It has no physical result and is separate from the fresh-marker campaign below.
 
 The [Pi EL2 measurement](BOARD-PORT.md#v050-candidate-on-silicon) runs inside
 the diagnostic image. The external experiment below remains blocked. The lab
