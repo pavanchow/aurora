@@ -146,7 +146,7 @@ def main():
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload",
                    "room/test_ordering", "room/test_learned", "room/test_concurrent_rooms",
                    "room/test_continuity", "room/test_local_model", "room/test_privacy",
-                   "room/recall/test_recall"):
+                   "room/recall/test_recall", "room/test_contained", "room/platform_checks/replay"):
         check(script, python, "examples/" + script + ".py")
     check("Launch controls", python, "scripts/test_measured_launch.py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
