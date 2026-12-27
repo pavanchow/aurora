@@ -23,7 +23,7 @@ fn exchange() -> Result<(), &'static str> {
     }
 
     serial::line("READY");
-    let mut nonce = [0; 32];
+    let mut nonce = [0; 32]; // CodeQL reviewed false positive: filled from the serial host challenge by serial::read; this is not a fixed nonce
     if !serial::read(&mut nonce) {
         return Err("INPUT");
     }
