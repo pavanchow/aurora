@@ -29,6 +29,8 @@ archive used for transfer identifies that packaging only.
 | [Inference and verdicts](recall_cases.py) | 20 | Synthetic token sequences and replay of both saved [Phase 2 blocks](../recall/README.md) |
 
 Each scenario has a separate name, input or transition, and assertion.
+[Experimental CI](../../../.github/workflows/experiments.yml) runs the
+scenarios on macOS and Linux alongside the saved-report check.
 The Python broker runs through its existing entry point with in-memory
 setup, test transport and a stub health service. The receipt cases
 exercise the actual supervisor with simulated actor and observation

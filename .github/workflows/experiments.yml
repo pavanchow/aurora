@@ -100,6 +100,8 @@ jobs:
         env:
           GOTOOLCHAIN: go1.27.3
         run: ./scripts/nitro/check.sh "$RUNNER_TEMP/nitro"
+      - name: Run each room scenario in a fresh interpreter
+        run: python3 -I -B examples/room/platform_checks/run.py --reverse
       - name: Run native sandbox, portable tests and QEMU gates
         env:
           PAIRED: ${{ github.event_name == 'schedule' || inputs.paired == true }}

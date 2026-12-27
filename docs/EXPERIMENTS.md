@@ -17,7 +17,9 @@ their new hashes.
 The quick suite includes [privacy admission tests](../examples/room/test_privacy.py),
 [contained provider checks](../examples/room/test_contained.py), both
 retained inference records and the [three-host report](../examples/room/platform_checks/README.md).
-These checks exercise the evidence rules offline.
+These checks exercise the evidence rules offline. Experimental CI also
+runs the 100 scenarios in separate interpreters on Linux and macOS with
+`python3 -I -B examples/room/platform_checks/run.py --reverse`.
 The full suite runs five [fixed controls](../examples/room/README.md#privacy-admission)
 under the external boundary. Setting `AURORA_ROOM_MODELS=1` explicitly adds
 the two [offline model runs](ROOM-MODEL.md) in external mode. The [contained VM gate](../examples/room/contained/README.md#build-and-run)
