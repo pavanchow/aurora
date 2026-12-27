@@ -1,13 +1,24 @@
 # Aurora architecture
 
-[![Target Aurora module architecture: domains composed by connectors](architecture.svg)](architecture.svg)
+[![Aurora agent room with a sandboxed caller, trusted supervisor, AArch64 broker and guest RAM checks before release](architecture.svg)](architecture.svg)
 
-*Connectors orchestrate; domain modules own the mechanism and state. Click for full size. The editable source is [architecture.dot](architecture.dot).*
+The [deployment experiment](../examples/room/README.md) runs the caller in a host
+sandbox. The host sees all inputs and holds the result. Inside the guest,
+[room I/O](../kernel/src/room_io.rs) passes commands to the
+[broker](../kernel/src/room.rs). The [observer](../examples/one-shot/observer.py)
+checks guest RAM for specific markers. Zero matches in a complete scan
+cannot establish erasure of every copy or cover host memory.
 
-This is the target modular architecture. It is a rulebook for where new code
-belongs, not a claim that the whole tree has already been moved. The current
-kernel still has a few large orchestration files; the migration below is
-incremental and must not change behavior.
+## Kernel module map
+
+The [target diagram](architecture-target.svg) shows the proposed split.
+Connectors coordinate work and domain modules own mechanisms and state.
+Edit the room diagram directly as SVG. Rebuild the module map from
+[its Graphviz source](architecture-target.dot) with
+`dot -Tsvg docs/architecture-target.dot -o docs/architecture-target.svg`.
+
+Use the module map to place new code. The kernel still has a few large
+orchestration files. The migration below must preserve behavior.
 
 ## Session execution
 

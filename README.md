@@ -65,7 +65,7 @@ The [container](docs/CONTAINER.md) runs the default kernel under QEMU on Linux A
 
 The [kernel](kernel/) uses `no_std`, `no_main` and no external crates. It targets `aarch64-unknown-none-softfloat`. QEMU loads the ELF at `0x4008_0000`. The [architecture guide](docs/ARCHITECTURE.md) explains module ownership and which parts of the design are still being split out.
 
-[![Target architecture of the Aurora kernel](docs/architecture.svg)](docs/architecture.svg)
+[![Aurora agent room with a sandboxed caller, trusted supervisor, AArch64 broker and guest RAM checks before release](docs/architecture.svg)](docs/architecture.svg)
 
 ## What it can do
 
