@@ -25,8 +25,14 @@ def replay(record, *, current=False):
             "scenario inventory")
     require(record["checks"] == dict.fromkeys(inventory, "pass"), "incomplete or differing outcomes")
     blocks = record["snapshots"]
-    require([b["name"] for b in blocks] == ["initial", "staged"], "unexpected snapshots")
+    require([b["name"] for b in blocks] == ["initial", "staged", "final"], "unexpected snapshots")
+    inputs = blocks[-1]["inputs"]
+    require(len(inputs) == 25, "source inventory")
+    harness = {k for k in inputs if k.startswith("examples/room/platform_checks/")}
+    require(len(harness) == 5, "missing tests")
     for block in blocks:
+        require(block["inputs"].keys() == inputs.keys() and
+                all(block["inputs"][k] == inputs[k] for k in harness), "different suite")
         hosts = block["runs"]
         require(sorted(h["system"] for h in hosts) == ["Darwin", "Linux", "Windows"], "platforms")
         for host in hosts:
@@ -37,8 +43,6 @@ def replay(record, *, current=False):
             raw = (json.dumps(output, indent=2) + "\n").encode()
             require(sha256(raw).hexdigest() == host["report_sha256"], "report digest")
     if current:
-        inputs = blocks[-1]["inputs"]
-        require(len(inputs) == 25, "source inventory")
         for path, digest in inputs.items():
             file = (ROOT / path).resolve()
             require(file.is_relative_to(ROOT / "examples") and file.is_file()
@@ -47,9 +51,9 @@ def replay(record, *, current=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--current", action="store_true", help="also check the staged file digests")
+    parser.add_argument("--current", action="store_true", help="also check the final file digests")
     options = parser.parse_args()
     replay(json.loads((HERE / "results.json").read_text(), object_pairs_hook=fields),
            current=options.current)
-    print("100 unique scenarios, 6 report digests verified" +
-          (", 25 staged inputs matched" if options.current else ""))
+    print("100 unique scenarios, 9 report digests verified" +
+          (", 25 final inputs matched" if options.current else ""))

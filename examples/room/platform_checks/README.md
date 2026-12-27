@@ -2,20 +2,21 @@
 
 The [record](results.json) covers **100 distinct host-side scenarios**.
 Each ran in its own Python process on each host, once per snapshot.
-The six runs exercised 600 cases in total. All returned the expected
+The nine runs exercised 900 cases in total. All returned the expected
 verdicts. An earlier local rehearsal and a Windows transfer check are
 outside these counts.
 
-| Host | Python | Initial order | Staged order | Passed per run |
-| --- | --- | --- | --- | --- |
-| macOS on Apple Silicon | 3.13.0 | Reverse | Forward | 100 / 100 |
-| Windows on AMD64 | 3.13.13 | Forward | Reverse | 100 / 100 |
-| Linux on Raspberry Pi 4B | 3.13.5 | Forward | Reverse | 100 / 100 |
+| Host | Python | Initial order | Staged order | Final order | Passed per run |
+| --- | --- | --- | --- | --- | --- |
+| macOS on Apple Silicon | 3.13.0 | Reverse | Forward | Reverse | 100 / 100 |
+| Windows on AMD64 | 3.13.13 | Forward | Reverse | Forward | 100 / 100 |
+| Linux on Raspberry Pi 4B | 3.13.5 | Forward | Reverse | Forward | 100 / 100 |
 
 The initial snapshot used the Phase 3 observer with the earlier external
 gate and privacy policy. The staged snapshot used the gate and policy
-from `031b58a`. Both snapshots used the same tests. The record identifies
-the exact 25 source and fixture files in each by SHA-256. A digest of the
+from `031b58a`. The final snapshot pinned the inputs at `6f0b1fd` after
+the contained scope description changed. All three used the same tests.
+The record identifies each of the 25 inputs by SHA-256. A digest of the
 archive used for transfer identifies that packaging only.
 
 ## What ran
@@ -57,7 +58,9 @@ Use the Python executable name for the host. The runner prints JSON
 and exits unsuccessfully for any failure, skip or 15-second child
 timeout. A single case prints its diagnostics. The record stores one
 shared outcome map because every execution agreed. Replay reconstructs
-each full report and checks its digest with LF line endings. The
-optional `--current` also checks the staged file hashes and will report
-later source or line-ending changes. These records are trusted host
-observations and give no independent attestation.
+each full report and checks its digest with LF line endings. Identical
+host metadata, case order and outcomes yield identical report hashes
+even across different input snapshots. The optional `--current` checks
+the final file hashes and flags later source or line-ending changes.
+These records are trusted host observations and give no independent
+attestation.
