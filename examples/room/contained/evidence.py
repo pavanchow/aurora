@@ -35,7 +35,7 @@ def integer(value, expected):
     return type(value) is int and value == expected
 
 
-def verify_inference(case, proof, scope=CONTAINED):
+def verify_inference(case, proof, scope=CONTAINED, *, describe=False):
     size = scope.inference_size
     header = {"boundary", "id", "task"}
     check(type(proof) is dict and proof["boundary"] == scope.declaration()
@@ -47,6 +47,8 @@ def verify_inference(case, proof, scope=CONTAINED):
         return "refused"
     fields = header | {"T0", "T1", "worker"}
     expected = "sigkill" if case in CRASH else "cancelled" if case == "cancel" else "completed"
+    if describe and case in ("receipt", "receipt-restart", "receipt-room-short") and proof["worker"] == "abstained":
+        expected = "abstained"
     check(proof["worker"] == expected, "wrong worker outcome")
     for phase in ("T0", "T1"):
         positive(proof[phase], phase, case in RESTART, size)
@@ -70,9 +72,9 @@ def verify_inference(case, proof, scope=CONTAINED):
     return "verified"
 
 
-def verify_case(case, row, *, scope=CONTAINED, linux=False):
+def verify_case(case, row, *, scope=CONTAINED, linux=False, describe=False):
     check(type(row) is dict and row["case"] == case and case in CASES, "wrong case")
-    status = verify_inference(case, row["inference"], scope)
+    status = verify_inference(case, row["inference"], scope, describe=describe)
     if case == "unavailable":
         check(set(row) == {"case", "inference", "admitted"} and row["admitted"] is False, "admission")
         return status, "refused"
@@ -107,6 +109,8 @@ def verify_case(case, row, *, scope=CONTAINED, linux=False):
         check(room["interrupted"] == interruption, "wrong interruption")
     if interruption or short:
         check(set(room) == fields | {"eof"} and room["eof"] is True, "not withheld")
+        if row["inference"]["worker"] == "abstained":
+            return status, "failed receipt (withheld)"
         if case == "room-short" and interruption:
             return status, "withheld (denial confounds short scan)"
         return status, "withheld"

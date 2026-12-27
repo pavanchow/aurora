@@ -97,17 +97,19 @@ def collect(output):
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = cli.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--replay", action="store_true")
+    mode.add_argument("--replay", action="store_true", help="require every qualification control")
+    mode.add_argument("--describe", action="store_true", help="summarize recorded negative results without qualification")
     mode.add_argument("--privacy-mode", choices=("contained",), action="append")
     cli.add_argument("path", type=Path)
     args = cli.parse_args(argv)
-    if not args.replay and args.privacy_mode != ["contained"]:
+    offline = args.replay or args.describe
+    if not offline and args.privacy_mode != ["contained"]:
         cli.error("one explicit mode required")
     try:
-        if not args.replay:
+        if not offline:
             collect(args.path)
-        print("Saved evidence only" if args.replay else "Live matched block")
-        report(args.path)
+        print("Saved evidence only" if offline else "Live matched block")
+        report(args.path, describe=args.describe)
     except (Exception, KeyboardInterrupt):
         raise SystemExit("Comparison incomplete. Keep the record. No fallback.") from None
 

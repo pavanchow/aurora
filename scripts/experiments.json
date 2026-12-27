@@ -32,6 +32,8 @@
     "git"
   ],
   "sha256": {
+    "examples/room/paired_inference/01-incomplete.jsonl": "a2b9e3a1b2a5b29091ab976a75f347140376b99936a4c82aba49c3421a510a97",
+    "examples/room/paired_inference/02-paired.jsonl": "115d3bc4aaca795abc59ba74b6de7b4e3c4f9d4aa3024d0f67dc85c46becb741",
     "examples/room/contained/records/03-regression.json": "99ad0c00388cc081d87d37965cdfba92e88f412ef29d89e5ac8d2313d4ed71f0",
     "examples/room/contained/records/02-aligned.json": "7e7b6d8d784ddba1e2563460b65571c49675bceb9dd433d0e24b8e07a9bf9cd3",
     "examples/room/contained/records/01-incomplete.json": "36d64d397f0f269309ad8721ade0dc159cfc8fe6e28a78a8ec614386ad072a2e",
