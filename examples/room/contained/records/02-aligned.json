@@ -1,0 +1,959 @@
+{
+  "inputs": {
+    "protocol": "bb7fa4eb222ba9b23afe7e543ce94c855ca9b910b914d64b0e91f8100beeaaf2",
+    "extension": "eeb5714e8f7596e93abc86bdb231de355e9705a7a27cf529ce07c72454a73215",
+    "artifacts": {
+      "kernel": "d71f8b8df1f3d1c8bb83d232db328975bbd54d0036723f444f7c88c7c8af5e48",
+      "initramfs": "51f3721ca83f26160b4fe46d3601a419b06d88476a72ba248a16d75141157833",
+      "room": "f22ba7fd651672d844b35b1b31c0af2ad0da28722c19234a9a305e483661033a",
+      "model": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+      "qemu": "7299ef807db462f913be5d1b89a71ea12590416175be0be5e87c2349594c6542",
+      "job": "efcd50f99bc83de243ce534fb4a01955a057f5f5ee814fceeb14a29535ee8d61"
+    },
+    "qemu": "QEMU emulator version 11.1.2",
+    "source": {
+      "contained/worker.cpp": "5f5b0418b0bd7c8f1cc683e25ad6c64e24ff932699dafe35fc3af7014d2c7e06",
+      "contained/image.py": "f670707c35373f04ff515dcb431ac57ef891629d60a5302cec9a6f36a5982160",
+      "contained/vm.py": "f405fc885cad14ebbd7b3ca620e2ebb8caf2783849c8817c6f6fabf5493d01e5",
+      "contained/provider.py": "3297b55557f1f0ab6193064d940ffc1c70ba10aa6b6c223280125974ab530a11",
+      "contained/evidence.py": "f53bd9345adefdd4ebe7e0e36f8b550a0e25f56b816e073cffa48904edc0fbaf",
+      "contained_gate.py": "c73e4977f1902f14886d33a4afca8aba248c2030b34a1c4c4997e3bd6cad1fc5",
+      "gate.py": "62caa7b923ee6e758416928178e704b82470ba98e70bc353a9a5ee572b23d26e",
+      "privacy.py": "af92ce1cfe94fb484a76428da5c4dbfe92f2683bdb14fd223ef5c5cf04c07d3e",
+      "recall/fixtures.py": "5039ef91d3aac2348608b99979dd81759a2570cf37ba393e0b8dbd17ca37721c",
+      "../one-shot/observer.py": "2f0da92bc3e2229af452959819c51fec92fd314e787d0323f51a1c79ea4924f9"
+    }
+  },
+  "rows": [
+    {
+      "case": "unavailable",
+      "inference": {
+        "id": "ce7e1d485e44a16835ef99efc8b1bd64",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "observer": "unavailable"
+      },
+      "admitted": false
+    },
+    {
+      "case": "normal",
+      "inference": {
+        "id": "f4f4c333d7145183d1bcb09ec5cb42bf",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "proposal": "HEALTH",
+        "kindling_steps": 4,
+        "vm_reserved": 4096,
+        "calls": 7,
+        "denials": 0,
+        "exchanges": 1,
+        "T1": [
+          2,
+          1,
+          1,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "result": "FINAL DIFFER HEALTHY"
+      }
+    },
+    {
+      "case": "cancel",
+      "inference": {
+        "id": "f577fefbcafe8bc883d01a3533e33f13",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "cancelled",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "crash",
+      "inference": {
+        "id": "4b789b259f5b41bc003f73cd16777303",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "sigkill",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "restart",
+      "inference": {
+        "id": "20f5a3b5638b508a57977d714927d29e",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1,
+            0,
+            0
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "proposal": "HEALTH",
+        "kindling_steps": 4,
+        "vm_reserved": 4096,
+        "calls": 7,
+        "denials": 0,
+        "exchanges": 1,
+        "T1": [
+          2,
+          1,
+          1,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "result": "FINAL DIFFER HEALTHY"
+      }
+    },
+    {
+      "case": "residue",
+      "inference": {
+        "id": "557b95b705fbf66eb78d444735b1bdbf",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 1
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "short",
+      "inference": {
+        "id": "719b54b62b0d138f6bbcbef6b0af5443",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536866816,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "observer-lost",
+      "inference": {
+        "id": "3d1e147daae74008b1f20d627be16b7c",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "observer": "lost"
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "vm-lost",
+      "inference": {
+        "id": "43729d6105a07486d58242bb74507819",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "exit": -9
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "room-short",
+      "inference": {
+        "id": "ba633e3c75d0cee1d446137eef5d380c",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "proposal",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "proposal": "HEALTH",
+        "kindling_steps": 4,
+        "vm_reserved": 4096,
+        "calls": 7,
+        "denials": 0,
+        "exchanges": 1,
+        "T1": [
+          2,
+          1,
+          1,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536866816,
+        "exit": 0,
+        "eof": true
+      }
+    },
+    {
+      "case": "receipt",
+      "inference": {
+        "id": "add6571628e44e3367130a2373a45076",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "receipt",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "proposal": "HEALTH",
+        "kindling_steps": 4,
+        "vm_reserved": 4096,
+        "calls": 7,
+        "denials": 0,
+        "exchanges": 1,
+        "T1": [
+          2,
+          1,
+          1,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "result": "FINAL DIFFER HEALTHY"
+      }
+    },
+    {
+      "case": "receipt-crash",
+      "inference": {
+        "id": "0e56e1b5181ffdb5a16620ae8c5f8b39",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "receipt",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "sigkill",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "kindling_steps": 0,
+        "vm_reserved": 0,
+        "calls": 2,
+        "denials": 0,
+        "exchanges": 0,
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "interrupted": "inference withheld",
+        "eof": true
+      }
+    },
+    {
+      "case": "receipt-restart",
+      "inference": {
+        "id": "8c924d1c3d7a8b94c1d8dbf56471489f",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "receipt",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1,
+            0,
+            0
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "proposal": "HEALTH",
+        "kindling_steps": 4,
+        "vm_reserved": 4096,
+        "calls": 7,
+        "denials": 0,
+        "exchanges": 1,
+        "T1": [
+          2,
+          1,
+          1,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536870912,
+        "exit": 0,
+        "result": "FINAL DIFFER HEALTHY"
+      }
+    },
+    {
+      "case": "receipt-room-short",
+      "inference": {
+        "id": "bb33519532fd6a03e676c520a14285ae",
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "task": "receipt",
+        "T0": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            0,
+            0
+          ],
+          "aligned": 0
+        },
+        "T1": {
+          "bytes": 536870912,
+          "hits": [
+            1,
+            2,
+            1
+          ],
+          "aligned": 1
+        },
+        "worker": "completed",
+        "written": 536870912,
+        "T2": {
+          "bytes": 536870912,
+          "nonzero": 0
+        },
+        "exit": 0,
+        "shutdown": true
+      },
+      "admitted": true,
+      "room": {
+        "boundary": "privacy=contained boundary=smollm2-cpu-ram-v1 base=0x40000000 bytes=536870912 excludes=host,registers,devices,physical-remanence inference_bytes=536870912 inference_t2_required=all-zero",
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "proposal": "HEALTH",
+        "kindling_steps": 4,
+        "vm_reserved": 4096,
+        "calls": 7,
+        "denials": 0,
+        "exchanges": 1,
+        "T1": [
+          2,
+          1,
+          1,
+          0,
+          0
+        ],
+        "T1_bytes": 536870912,
+        "aligned": 1,
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T2_bytes": 536866816,
+        "exit": 0,
+        "eof": true
+      }
+    }
+  ]
+}
