@@ -183,7 +183,9 @@ named platform and a reproducible acceptance test.
       rejected a second signer. [EC2](NITRO-LAUNCH.md#2911-signed-boot)
       matched predicted NitroTPM registers for the approved supervisor.
       Only the [separate diagnostic](nitro-boot.log) reported an explicit
-      EC2 policy violation. The firmware chain through Aurora,
+      EC2 policy violation. The [x86-64 lab](X86-LAB.md) checks OVMF
+      signer and revocation decisions plus a software NV counter.
+      The physical firmware chain through Aurora,
       immutable board key and hardware-protected rollback state remain open.
 - [ ] 29.12 The [SMMUv3 fixture](SMMU.md) verifies modeled stage-2
       permissions, fault records, revocation, scrub and page reuse for one
@@ -199,7 +201,8 @@ named platform and a reproducible acceptance test.
       possession before accepting a receipt. The Mac verifier is separate.
       [Ten EC2 Sandbox sessions](nitro-sandbox.log) returned authenticated
       exits after four issuances and six denials. The [measured supervisor](NITRO-LAUNCH.md)
-      and QEMU report what Aurora did. OEM reference measurements and
+      and QEMU report what Aurora did. A [local EFI session](x86-lab.log)
+      obtains its own quote from swtpm. OEM reference measurements and
       direct hardware binding to native Aurora remain open. The Pi has
       no attached TPM.
 - [ ] 29.15 The [published Pi image](PI-RELEASE.md) covers RNG200,

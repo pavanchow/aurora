@@ -149,6 +149,12 @@ called `StartImage` and its output carries no attestation signature.
 Both protocols trust the supervisor and QEMU. The [local controls](nitro-local.log)
 exercise additional errors using test credentials.
 
+The separate [x86-64 experiment](X86-LAB.md) removes the in-guest
+supervisor for one native session. OVMF verifies the signed image.
+Aurora checks an emulated counter, obtains a quote and proves possession
+of the synthetic token. The host provisions and can restore both stores.
+The [boot record](x86-lab.log) provides software evidence only.
+
 ## Real-board bring-up
 
 A first target should be an Armv8.5 board with an SMMU and a usable root of trust.

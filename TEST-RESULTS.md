@@ -21,6 +21,7 @@ findings, fixes, independent repeats and failed attempts.
 | `cargo clippy --workspace --locked -- -D warnings` and `--tests` | Both pass |
 | Kernel release clippy with the features listed in the evidence log | 20 configurations pass including `attested-session` |
 | `./scripts/boot-test.sh` | 191 ok, 0 MISS, 0 BAD |
+| `./scripts/x86/build.sh "$IMAGES"` and `./scripts/x86/check.sh --prebuilt "$IMAGES"` | [Separate local gate](docs/X86-LAB.md), 12 Rust checks, 11 Python tests, [12 Q35 boots](docs/x86-lab.log), one synthetic proof. Emulation only. |
 | `./scripts/winattest/check.sh "$LAB"` | Mac race tests, QMP prelaunch checks, nine guest trials and Win64 builds |
 | `./scripts/nitro/check.sh "$LAB"` | [19 Go tests and 12 Python tests](docs/nitro-local.log), including 22 QEMU subtests with a test-only attester. ARM64 cross-builds matched the staged binaries. [Firmware controls](docs/NITRO-LAUNCH.md) run in a separate disposable builder. |
 | [Confidential Sandbox trial](docs/NITRO-LAUNCH.md#2914-confidential-sandbox) | [Ten launches on one EC2 parent](docs/nitro-sandbox.log), 20 authenticated documents, four guest proofs and six withholds. Linux and QEMU remain trusted. |

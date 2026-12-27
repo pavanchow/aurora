@@ -5,6 +5,33 @@ the changes as the existing author. Separate detached checkouts kept
 implementation and review work isolated. Only the lead committed. The
 release candidate is unpublished.
 
+## Local x86-64 follow-up
+
+Separate assignments covered the TPM wire format and FIFO driver, the
+session using Aurora's existing receiver, and the independent quote
+verifier and envelope fixtures. Integration covered the boot transition,
+page tables, terminal stacks, software TPM lifecycle, issuer and QMP
+observer. The [scope](X86-LAB.md) is a local VM with a disposable
+signing database. The [transcript](x86-lab.log) contains selected output.
+
+| Check | Finding and resolution |
+| --- | --- |
+| First boot | The initial probe reached READY and hit the host timeout without a challenge. It supplied no session result. |
+| First quote | The signing command returned TPM_RC_RETRY. The driver now resends only on the exact response and limits the total to five attempts. |
+| Repeated boots | The verifier rejected an unsafe clock after abrupt termination. It still requires a safe clock. The terminal path now sends TPM2_Shutdown after the scrub and the gate checks the response. |
+| Firmware evidence review | A failed unrelated boot option could satisfy the denial test. The checker now requires the exact loading event, disk, refusal and no-bootable-option result. A reviewer replayed the misleading transcript and confirmed its rejection. |
+| Build review | A PE debug identifier varied between builds. Disabling the debug directory and fixing the timestamp gave identical unsigned files in different directories and an independent rebuild. The signed digests are per-run values. |
+| Fault review | An exception handler shared by all vectors and a read-only CR2 target alone did not establish the fault class. The observer now also requires one QEMU supervisor write-protection fault and decodes the store to check its target. The mock stack initially overlapped its guard. Moving the mock code page fixed the fixture. |
+| Code scanning | Alert 83 was already classified as a false positive. The flagged array is HKDF output storage. A regression checks different buffer initializations, partial and full blocks and oversized-output rejection. No scanner rule or protocol changed. |
+
+A separate reproduction used a clean source export at `319cab9`.
+It matched all three unsigned hashes, repeated the 12 standalone Rust
+checks and 11 Python tests and obtained the same 12 boot outcomes with
+fresh signing and TPM state. The boot assertions are specific to the
+recorded disk text and event order. The EFI map checks cover the
+format and allocated range. The operating system makes no general
+claim about the correctness of the firmware map.
+
 ## Nitro follow-up
 
 The [two experiments](NITRO-LAUNCH.md) started at `09bda03`. Separate
