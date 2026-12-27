@@ -148,6 +148,7 @@ def main():
                    "room/test_continuity", "room/test_local_model", "room/test_privacy",
                    "room/recall/test_recall", "room/test_contained", "room/platform_checks/replay"):
         check(script, python, "examples/" + script + ".py")
+    check("Go dependency floor controls", python, "scripts/test_go_baseline.py")
     check("Launch controls", python, "scripts/test_measured_launch.py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
