@@ -163,14 +163,15 @@ physical erasure follow from these observations.
 
 These commands need no model or hypervisor. The [portable tests](../test_contained.py)
 exercise admission, ordering, accounting and faults. Replay accepts
-the frozen aligned input manifest or the exact current one. It checks
+either frozen input manifest or the exact current one. It checks
 outcomes for consistency. It cannot authenticate the host or authorize
 a session. The [fixture pins](../../../scripts/experiments.json) separately
-identify both complete and incomplete files byte for byte.
+identify all three files byte for byte.
 
 ```sh
 python3 examples/room/test_contained.py -v
 python3 examples/room/contained_gate.py --privacy-mode contained --provider smollm2-cpu-ram-v1 --replay examples/room/contained/records/02-aligned.json
+python3 examples/room/contained_gate.py --privacy-mode contained --provider smollm2-cpu-ram-v1 --replay examples/room/contained/records/03-regression.json
 ```
 
 Replaying `01-incomplete.json` must exit unsuccessfully. The [three-host
@@ -179,10 +180,21 @@ checks](../platform_checks/README.md) address portable logic separately.
 ### Review regression
 
 At `8c8682d`, replay began checking the entire input manifest and
-distinguishing a saved record from a live run. After those changes run
-the unchanged fourteen-case block once against that validator, in the
-same order with fresh draws. Keep every outcome in a separate record,
-including any failed controls or deployment denials. Use the original
-criteria in [the follow-up](ALIGNED.md). Report this as a regression
-run without pooling releases or treating repeat runs as independent
-estimates.
+distinguishing a saved record from a live run. The [repeat declared
+before execution](https://github.com/pavanchow/aurora/blob/b8ce74f8207b168b52a9ffa6f4d201867e5c8451/examples/room/contained/README.md#review-regression)
+used that code, the same fourteen cases in order and fresh draws.
+
+The [regression](records/03-regression.json) again had nine all-zero
+inference readbacks and the expected five adverse or missing controls.
+This time **restart proposed DEPLOY**. The fresh VM had no monitored
+matches for the previous reference at T0 or T1. The broker denied
+deployment, spent no health grant and sent no final result. Normal
+completion, receipt and receipt-restart released three results. Both
+short room scans withheld after one health exchange. A change in the
+proposal between runs does not identify its cause. Keep these decisions
+separate from the aligned block.
+
+The archived manifest digests bind the ten recorded source hashes,
+protocols and build pins. Adding the regression to the replay list
+does not change provider admission. Every live block also compares its
+starting and ending inputs directly.

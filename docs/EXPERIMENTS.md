@@ -15,7 +15,7 @@ missing fixture stops the run. Review intentional fixture changes alongside
 their new hashes.
 
 The quick suite includes [privacy admission tests](../examples/room/test_privacy.py),
-[contained provider checks](../examples/room/test_contained.py), both
+[contained provider checks](../examples/room/test_contained.py), all three
 retained inference records and the [three-host report](../examples/room/platform_checks/README.md).
 These checks exercise the evidence rules offline. Experimental CI also
 runs the 100 scenarios in separate interpreters on Linux and macOS with

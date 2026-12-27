@@ -339,6 +339,19 @@ class Evidence(unittest.TestCase):
         self.assertEqual([c for c, (_, d) in zip(self.rows, outcomes, strict=True) if d == "released"],
                          ["normal", "restart", "receipt", "receipt-restart"])
 
+    def test_restart_can_verify_memory_without_authorizing_deployment(self):
+        path = self.records / "03-regression.json"
+        outcomes = dict(zip(provider.CASES, evidence.replay(path), strict=True))
+        self.assertEqual(outcomes["restart"], ("verified", "withheld"))
+        self.assertEqual(outcomes["receipt-restart"], ("verified", "released"))
+        data = json.loads(path.read_bytes())
+        denied = next(r for r in data["rows"] if r["case"] == "restart")
+        self.assertEqual(denied["room"]["interrupted"], "deployment denied")
+        with patch.dict(denied["room"], exchanges=1), self.assertRaises(RuntimeError):
+            evidence.validate(data)
+        with patch.dict(data["inputs"]["source"], {"gate.py": "0" * 64}), self.assertRaises(RuntimeError):
+            evidence.validate(data)
+
     def test_require_exact_source_manifest(self):
         for name in ("contained/worker.cpp", "contained/vm.py"):
             with patch.dict(self.data["inputs"]["source"], {name: "f" * 64}), self.assertRaises(RuntimeError):

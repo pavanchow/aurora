@@ -15,7 +15,10 @@ PROTOCOL = "bb7fa4eb222ba9b23afe7e543ce94c855ca9b910b914d64b0e91f8100beeaaf2"
 ROOM = {"boundary", "calls", "denials", "exchanges", "kindling_steps", "vm_reserved",
         "T0", "T1", "T2", "T0_bytes", "T1_bytes", "T2_bytes", "aligned", "exit"}
 EXTENSION = "eeb5714e8f7596e93abc86bdb231de355e9705a7a27cf529ce07c72454a73215"
-ALIGNED_INPUTS = "70ce584895be281e39cd5a561e008d5fd5c1ebd706b45cac63767d67859749aa"
+ARCHIVED_INPUTS = {
+    "70ce584895be281e39cd5a561e008d5fd5c1ebd706b45cac63767d67859749aa",  # aligned, 6f0b1fd
+    "7c13920e3d9f809f19257c99aea2856ad01849b63c26fbd526499d253b5e737b",  # regression, 8c8682d
+}
 SOURCES = ("contained/worker.cpp", "contained/image.py", "contained/vm.py", "contained/provider.py",
            "contained/evidence.py", "contained_gate.py", "gate.py", "privacy.py",
            "recall/fixtures.py", "../one-shot/observer.py")
@@ -111,7 +114,7 @@ def validate(data):
     check(type(data) is dict and set(data) == {"inputs", "rows"}, "incomplete record")
     metadata = data["inputs"]
     manifest = json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()
-    check(hashlib.sha256(manifest).hexdigest() == ALIGNED_INPUTS or metadata == inputs(),
+    check(hashlib.sha256(manifest).hexdigest() in ARCHIVED_INPUTS or metadata == inputs(),
           "unrecognized measurement inputs")
     rows = data["rows"]
     check(type(rows) is list and len(rows) == len(CASES), "block length")
