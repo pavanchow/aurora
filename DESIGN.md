@@ -1,5 +1,8 @@
 # Aurora design
 
+[Persistent intelligence. Disposable experience.](docs/THESIS.md) sets out the privacy contract for agent rooms and the experiments needed to test it.
+
+
 Aurora is Tails for agents, a real aarch64 kernel that boots on the QEMU `virt`
 machine, runs entirely in RAM, encrypts its session secrets in memory, and zeroes
 the named session-owned regions on shutdown or wipe. It does not claim that all

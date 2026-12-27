@@ -6,6 +6,7 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 
 | Document | Read it for |
 | --- | --- |
+| [Research thesis](THESIS.md) | Privacy modes, evidence boundaries and the research roadmap |
 | [Concurrent rooms](ROOM-CONCURRENCY.md) | Overlapping VMs, withholding and one-use continuity across sessions |
 | [Local model trials](ROOM-MODEL.md) | Two pinned model sizes, both scoring 1/4, and ten denied proposals |
 | [Task services](SMP-SERVICES.md) | Bounded clock and sum calls across CPU migration |

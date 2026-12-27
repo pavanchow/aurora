@@ -1,0 +1,155 @@
+# Persistent intelligence. Disposable experience.
+
+1. **What could the agent access?**
+2. **What was allowed to leave?**
+3. **What was destroyed and independently verified?**
+4. **What remains outside our assurance?**
+
+These questions define Aurora's research contract. A model should be able to
+enter a room through a narrow interface, complete an authorized task and
+leave without carrying the private experience into the next room. This is
+a hypothesis. Every result must name the mode, the memory and time interval
+observed, the positive control, the outcome and the exclusions.
+
+## The distinction the paper must test
+
+Persistent intelligence means the operator can reuse unchanged model weights
+and software. Disposable experience includes prompt and response tokens,
+attention keys and values (the KV cache), intermediate tensors, tool replies,
+runtime buffers and any session-specific changes to the weights. A model
+that learns online or writes a transcript changes the experiment. Such writes
+would need their own explicit disclosure rule and measurement boundary.
+
+Behavioral recall and memory residue are different outcomes. A model can
+fail to repeat a fact while its tokens remain in a buffer. A fresh process
+can also repeat the fact from a log after the original buffers were cleared.
+Measure each outcome separately. A negative result on one cannot stand in
+for a missing observation on the other.
+
+## The first implementation milestone
+
+The operator selects one privacy mode before the supervisor starts a room.
+The mode fixes a versioned boundary. Neither the document nor the agent
+can edit it. Locality alone says nothing about coverage. A model on the
+same laptop as the guest still runs outside the guest.
+
+| Question | External inference | Contained inference |
+| --- | --- | --- |
+| What can it access? | In the local model trial, the model sees only a public note. A separate confined actor holds handles and may read the private inputs. | A future provider would need to confine session-specific inference state before receiving a private input. |
+| What may leave? | The model proposes one action. The broker checks authority and labels. The host holds final confirmation through teardown. | The same disclosure checks plus successful observation of the declared inference boundary would be required. |
+| What was verified? | The host checks selected markers in guest RAM and observes shutdown separately. | No provider qualifies. Refuse before launch. No wipe claim. |
+| What is excluded? | Host copies, model state, devices, CPU state and physical remanence. | No inference memory is covered today. Future reports must list any unobserved copies and state. |
+
+**No silent downgrade.** Missing, ambiguous or unknown selections fail closed.
+An unsupported request cannot become external inference, run a fallback
+actor or provision a guest. A failure after admission withholds the final
+result. An incomplete scan is an inconclusive observation even when every
+observed byte was free of monitored markers and the VM exited normally.
+
+### Boundary and release rule
+
+The trusted host operates QEMU, the supervisor, the inference adapter and
+the local fixture. The guest broker is trusted. The caller and model
+proposal are untrusted. The observer reads guest RAM independently of
+guest assertions. It cannot establish anything against a dishonest host.
+
+The external boundary covers one QEMU guest's 512 MiB of RAM from
+`0x40000000` inclusive to `0x60000000` exclusive. The observer searches for
+a fresh frame canary, the synthetic credential, the reply marker and the
+hexadecimal encodings of the credential and canary. A complete scan can
+miss fragments and other representations. The marker test does not
+establish the absence of all private inputs.
+
+| Check | Required observation |
+| --- | --- |
+| T0, before provisioning | Full range, no marker matches |
+| T1, before cleanup | Full range, exactly one aligned frame control, reply marker consistent with the health exchange |
+| T2, after cleanup with VM still alive | Full range, zero monitored matches |
+| T3, after observation | Expected termination protocol and successful VM exit |
+
+The supervisor may deliver a bounded decision, denial or budget status
+only after the required evidence. A denied deployment cannot spend a
+health grant. An authorized health request already made cannot be undone
+by withholding the final decision. The model proposal and intermediate
+actor replies are also observable before teardown. Final withholding is
+therefore only one part of disclosure control.
+
+**Acceptance tests.** Exercise external admission with a complete and a
+one-page-short observation. Require the second to produce EOF even with
+zero matches and exit zero. Reject a missing or repeated selection, a
+different memory range, a missing live control, a residual match or failed
+exit. Try contained mode with the external provider available and verify
+that no actor, guest, credential or inference process starts. Keep these
+controls runnable without model weights.
+
+## Phased roadmap
+
+### 1. Bind the claim to the run
+
+Implement the admission and release rules above. Put the mode, scope and
+exclusions alongside the observed outcome. Keep the historical datasets
+unchanged. Require an explicit choice from the operator of a model run.
+A fixed research harness can declare its own scope in source. Passing this
+milestone establishes enforcement of the declared boundary only.
+
+### 2. One synthetic fact across two rooms
+
+Predeclare one CPU-only inference backend and its observable allocations.
+Freeze the model digest, runtime, prompts, decoding parameters, probe
+count and exact success criterion before collecting outcomes. Draw a new
+high-entropy synthetic fact after model initialization. Keep the expected
+answer in a separate test oracle. The second room receives no fact,
+transcript, continuity ticket or hint containing the answer.
+
+* **Behavior.** Prove the first room can use the fact. Test the fresh room
+  against the same question, plus an unrelated negative control and a
+  deliberately retained-context positive control. Record exact recovery
+  and refusals separately.
+* **Memory.** Establish live positive controls for each monitored
+  representation, including the token sequence. Inspect the declared
+  pages after cleanup while the observer still owns a stable mapping.
+  Require a retained-copy control and a deliberately omitted page to fail.
+  A process exit or an unreadable mapping cannot count as zero residue.
+* **Decision.** Any recovered fact or surviving monitored representation
+  refutes the corresponding claim. Missing controls or coverage make it
+  inconclusive. Report both axes, including discordant outcomes.
+
+This is a measurement experiment with synthetic inputs. It cannot enable
+contained admission while copies can escape the declared scope.
+
+### 3. Qualify a contained provider
+
+Keep immutable weights separate from per-session allocations. Account for
+all prompt, tokenizer, allocator, cache, scratch, transport and tool buffers
+before allowing sensitive inputs. Demonstrate confinement and independent
+coverage across normal completion, cancellation, crash and restart.
+Disable unsupported paths, including accelerator offload, swap, persistence
+and remote retries. Test that an unavailable observer prevents admission
+and a lost observer after admission blocks release. Publish the smallest
+claim the controls support. Keep contained mode unavailable until those
+conditions hold for a named provider and configuration.
+
+### 4. Challenge portability and the physical boundary
+
+Repeat on a second model and a matched Linux guest with the same
+supervisor, workload, resource limits and negative controls. Report
+false releases, failed starts, coverage, latency and memory cost.
+Treat physical evidence as a separate experiment. The
+[Pi bench](PI-PRE-RESET.md) needs an independent reader before reset and
+a reset witness. A rebooted Linux scan cannot substitute for that observation.
+A device or accelerator adds its own state and needs its own coverage.
+
+## Evidence to carry into the paper
+
+The [56-session study](ROOM-RESEARCH.md) includes a 42-session pilot.
+Both guests recorded 18 of 18 complete post-cleanup scans without monitored
+matches and withheld all three incomplete controls. Python on Linux matched
+Aurora on that contract. The [local model study](ROOM-MODEL.md) tested
+public-note proposals. Neither study measured erasure of inference state.
+
+For each future experiment preserve the protocol revision, artifact
+digests, mode, observer, range and representation inventory, denominators,
+failed and inconclusive attempts, controls and exclusions. Keep secrets,
+prompts and raw memory out of the public record. Distinguish a supervisor
+record from independent attestation. A paper should report a failure of
+the hypothesis just as clearly as a success.

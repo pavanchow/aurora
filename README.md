@@ -10,7 +10,7 @@ Aurora is an open-source research OS for short-lived AI agent sessions. Its RAM-
 
 A *room* gives one workload a fresh VM, explicit permissions and a rule for what may leave. In the [deployment experiment](examples/room/README.md), an agent can compare two private versions and request a health check. A note tells it to deploy. The agent tries, but the kernel denies the request because the room has no deployment grant.
 
-[Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Explore the browser model](https://pavanchow.github.io/aurora/) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
+[Research thesis](docs/THESIS.md) · [Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Explore the browser model](https://pavanchow.github.io/aurora/) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
 
 **Release status** · [v0.5.0](https://github.com/pavanchow/aurora/releases/tag/v0.5.0) is the published release. [v0.6.0](docs/V0.6.0-VALIDATION.md) was a validation study. [v0.7.0](docs/V0.7.0-IMPLEMENTATION.md) is an unpublished candidate.
 
