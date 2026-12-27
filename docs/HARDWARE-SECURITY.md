@@ -140,8 +140,9 @@ protects a guest against the host or verifies a Pi TPM or attestation root.
 The [Nitro protocols](NITRO-LAUNCH.md) separate attestation of a
 confidential Linux supervisor from an EFI signature test. The verifier
 binds a synthetic token to one guest only in the Sandbox protocol.
-Both paths still trust the measured supervisor and QEMU. The
-[local checks](nitro-local.log) establish no cloud hardware identity.
+The [ten EC2 launches](nitro-sandbox.log) produced 20 signed documents.
+Both protocols trust the supervisor and QEMU. The [local controls](nitro-local.log)
+exercise additional errors using test credentials.
 
 ## Real-board bring-up
 

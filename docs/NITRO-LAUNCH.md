@@ -10,8 +10,8 @@ can fill a missing measurement in the other.
 
 The [operator procedure](../scripts/nitro/README.md) uses the existing
 [one-use guest](../kernel/src/attested_session.rs) with one emulated CPU
-and 512 MiB. A small Linux PID 1 embeds the entire executable and starts
-QEMU TCG. The [supervisor](../scripts/nitro/room/launch.go) inspects three
+and 512 MiB. The initrd contains the entire executable. A small Linux
+PID 1 starts QEMU TCG. The [supervisor](../scripts/nitro/room/launch.go) inspects three
 ELF load segments, reads the memory back while paused, checks the initial
 PC and resumes. It uses a private loopback UART and QMP over pipes.
 QEMU reports RNDR to Aurora. Its entropy depends on the outer environment.
@@ -41,9 +41,10 @@ five minutes in the past to 30 seconds in the future on the verifier clock.
   from the independent launch response. Debug measurements must fail.
 * Enrollment trusts the initial operator-controlled device configuration.
   It requires the predicted PCR6, signed nonzero PCR5 and a signed
-  denial before recording either pin. PCR5 covers boot devices. PCR6 covers the complete
-  EIF. The local prediction was checked against Firecracker's writer. An arbitrary new parent cannot supply replacement
-  pins during issuance.
+  denial before recording either pin. PCR5 covers boot devices. PCR6
+  covers the complete EIF. The local prediction was checked against
+  Firecracker's writer. A new parent cannot supply replacement pins
+  during issuance.
 * The verifier generates a fresh 32-byte nonce. The measured supervisor
   requests a signed document that binds the nonce, launch profile and
   guest public key. Only an accepted launch can receive a sealed 32-byte
@@ -74,6 +75,29 @@ receipts. They use a test-only authenticator. The [certificate tests](../scripts
 use independent fixture keys and a test-only pin. Neither constitutes AWS
 evidence. No device, incomplete output or a launch failure is inconclusive
 for the hardware path.
+
+### EC2 observation on 2026-12-26 UTC
+
+The [ten launches](nitro-sandbox.log) on one Graviton `m6g.large`
+parent followed that order. The verifier ran on a separate Mac. The
+parent used Amazon Linux 2023, kernel `6.18.65-135.196` and Firecracker
+1.19.0. The measured initrd contained Aurora, its launcher and QEMU.
+The [precomputed registers](nitro-local.log) matched the signed launches,
+including PCR6 for both command lines. PCR5 came from enrollment.
+
+All ten launches returned authenticated exits. Six withheld the token,
+including enrollment and five challenges to the release policy. Four
+delivered a synthetic token and verified a guest proof. Two of those
+also checked the altered proof binding or exit signature **after**
+delivery. Both alterations failed for the expected reason.
+
+A second local implementation parsed the retained bytes, followed each
+certificate chain to the pinned root, checked all 20 COSE signatures and
+recomputed the bindings from the image, nonce, key, ciphertext and proof.
+It counted ten distinct challenges, guest keys and module identifiers.
+The live verifier alone knew the synthetic tokens. A later reader cannot
+recompute their HMACs. The public log contains digests and selected
+verifier output. Reproducing the experiment requires a fresh launch.
 
 ## 29.11 Signed boot
 
@@ -121,7 +145,7 @@ the missing EC2 identity. A software TPM trial also produced no NitroTPM
 evidence. The other signer produced an explicit NVMe boot denial before
 the firmware idled. Local checks and digests are [recorded separately](nitro-local.log).
 
-## Live status
+## Status
 
-No live AWS result is inferred from these rehearsals. Both roadmap items
-remain partial pending evidence against the declared boundaries.
+The Sandbox measurements cover the supervisor. The 29.11 and 29.14
+roadmap items remain partial for native Aurora.

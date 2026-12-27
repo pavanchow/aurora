@@ -101,10 +101,11 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   enrolled profile and checked two fresh quotes. The Mac
   [withheld the token](windows-attestation.log) when the guest key changed.
   Windows can supply false guest claims. The [Sandbox exchange](NITRO-LAUNCH.md#2914-confidential-sandbox)
-  has [local controls](nitro-local.log) for pre-release refusal and
-  failures after dispatch. OEM reference measurements,
-  hardware-rooted guest launch and protected session binding remain
-  missing. The Pi has no TPM on this bench.
+  verified [ten live sessions](nitro-sandbox.log) with a measured Linux
+  supervisor, six withheld tokens and four verified proofs. The supervisor
+  and QEMU still supply the guest observations. OEM reference measurements
+  and hardware binding directly to a native Aurora session remain open.
+  The Pi has no TPM on this bench.
 - [ ] **29.15 Board bring-up · partial.** The [Pi 4B candidate](raspi4-v0.5.0-candidate.log)
   exercised RNG200, isolation, wipe and shutdown. The
   [published image](PI-RELEASE.md) has its own exact digest and transcript.

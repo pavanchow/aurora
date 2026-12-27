@@ -194,10 +194,11 @@ named platform and a reproducible acceptance test.
       [Windows and Mac trials](windows-attestation.log) verify a pinned
       TPM identity, an earlier measured boot profile and guest key
       possession before accepting a receipt. The Mac verifier is separate.
-      The [Sandbox controls](NITRO-LAUNCH.md) run locally using a test
-      attester and require a signed exit for either issuance or denial.
-      OEM reference measurements and hardware-protected guest/session
-      binding remain open. The Pi has no attached TPM.
+      [Ten EC2 Sandbox sessions](nitro-sandbox.log) returned authenticated
+      exits after four issuances and six denials. The [measured supervisor](NITRO-LAUNCH.md)
+      and QEMU report what Aurora did. OEM reference measurements and
+      direct hardware binding to native Aurora remain open. The Pi has
+      no attached TPM.
 - [ ] 29.15 The [published Pi image](PI-RELEASE.md) covers RNG200,
       isolation, session restart and wipe. The opt-in [external clock](PI-RTC.md),
       [MDIO and MAC loopback](PI-GENET.md) have scripted register tests.
