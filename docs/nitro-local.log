@@ -1,6 +1,7 @@
 Aurora supervised launch preparation, 2026-12-26 UTC
 Local measurements only. Selected output, timings and artifact digests.
 No EC2 or hardware result is asserted in this record.
+Initial profile fd157b5. See nitro-boot.log for the later serial and probe images.
 
 $ GOTOOLCHAIN=go1.27.3 ./scripts/nitro/check.sh "$D"
 all modules verified
@@ -119,3 +120,26 @@ Other signer, same policy. Firmware then idled until host timeout 124
 UEFI firmware (version 2025.02-8+deb13u1 built at 18:06:17 on Nov  8 2025)
 BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl BENCH 1" [device path omitted]: Access Denied
 BdsDxe: No bootable option or device was found.
+
+Rebuild of serial launcher and local checks, 2026-12-27 UTC, 7f2664f
+$ GOTOOLCHAIN=go1.27.3 ./scripts/nitro/check.sh "$D"
+Selected output from 19 top-level Go tests and 12 Python tests.
+The 22 QEMU cases are subtests of TestSandboxQEMU. No skips.
+ok  	aurora.local/nitro/cmd/checkboot	1.163s
+--- PASS: TestSandboxQEMU (14.24s)
+ok  	aurora.local/nitro/cmd/verify	15.414s
+ok  	aurora.local/nitro/evidence	5.798s
+ok  	aurora.local/nitro/internal/boot	1.153s
+ok  	aurora.local/nitro/internal/trust	1.140s
+ok  	aurora.local/nitro/room	1.140s
+Ran 12 tests in 0.087s
+OK
+Local QEMU controls and ARM64 builds passed. No AWS trial.
+
+SHA256 of the rebuild. All six matched their staged binaries.
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  guest.elf
+d45027e98395df9bd5feae0ed12b37805787708ea0bb123966457e1431a48de9  sandbox
+3e453ebdd6d266654aaac692903213e4d90717c1bd1d28ba28cc451371b39e45  rehearsal
+a9acd0cd850172a96478499b8045c59c24808878cc95086e0e58bd1f65f86e7f  verify
+509b4868e256f3f1b45770250c4af8f5c3ffe5de78edc692701a9e73907565c3  checkboot
+a9fd982efb77452b5e6384d23bf852f768265783efa63910f953c2b26fbe0063  tpm

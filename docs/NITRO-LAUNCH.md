@@ -73,8 +73,8 @@ The [exchange tests](../scripts/nitro/cmd/verify/session_test.go) also
 exercise disconnects, incorrect proofs, changed bindings and reordered
 receipts. They use a test-only authenticator. The [certificate tests](../scripts/nitro/evidence/verify_test.go)
 use independent fixture keys and a test-only pin. Neither constitutes AWS
-evidence. No device, incomplete output or a launch failure is inconclusive
-for the hardware path.
+evidence. A missing device, incomplete output or launch failure leaves
+the hardware test inconclusive.
 
 ### EC2 observation on 2026-12-26 UTC
 
@@ -95,7 +95,9 @@ A second local implementation parsed the retained bytes, followed each
 certificate chain to the pinned root, checked all 20 COSE signatures and
 recomputed the bindings from the image, nonce, key, ciphertext and proof.
 It counted ten distinct challenges, guest keys and module identifiers.
-The live verifier alone knew the synthetic tokens. A later reader cannot
+The verifier generated each token. The [guest receiver](../kernel/src/attested_session/receiver.rs)
+opened it to compute the proof. The supervisor controls that guest memory.
+The retained records omit plaintext tokens, so a later reader cannot
 recompute their HMACs. The public log contains digests and selected
 verifier output. Reproducing the experiment requires a fresh launch.
 
@@ -149,8 +151,9 @@ locally before boot. The acceptance criteria above are unchanged.
 
 The [approved boot](nitro-boot.log) returned a valid NitroTPM document on
 an EC2 `c7g.large`. The verifier matched all three expected registers,
-the image and instance binding and the precommitted nonce. All three
-changed inputs and the second use failed. EC2 subsequently reported the
+the image and instance binding and the precommitted nonce. PCR12 was
+the expected all-zero value. It adds no evidence of a further measurement.
+All three changed inputs and the second use failed. EC2 reported the
 instance stopped. With the other signer, the firmware printed only a
 generic no-boot-device message across three cycles. No guest markers
 appeared. **Direct rejection for a signature error remains inconclusive.**
@@ -180,6 +183,30 @@ This test trusts the diagnostic and the EC2 console. Its reports have
 no NitroTPM signature. It uses a different boot entry and a narrowly
 extended db. It cannot establish why the original boot manager failed.
 
+On 2026-12-27, [EC2 returned](nitro-boot.log) success,
+`EFI_SECURITY_VIOLATION` with a handle, then success. Firmware loaded
+the unenrolled file but marked it ineligible to start. The diagnostic
+unloaded all three handles. EC2 subsequently reported the instance
+stopped. The running and stopped firmware database values matched
+the local diagnostic profile. The db timestamp changed along with
+the added hash entry.
+
+Local AAVMF returned `EFI_ACCESS_DENIED` with no handle for the middle
+file. Replacing that file with the approved UKI made the local diagnostic
+fail as required. An earlier build failed before reaching either UKI
+because the probe's own enrollment digest did not match.
+
+### Teardown
+
+The [operator log](nitro-boot.log) includes failed transfers, timeouts
+and a final check across both experiments. Five instances ran in turn.
+One further upload stopped before instance creation. The operator checked
+the recorded resource IDs as well as tags, including the first snapshot.
+All five stacks reached `DELETE_COMPLETE`. No active experiment instance,
+volume, network interface, AMI, snapshot, key pair or security group
+remained. These checks concern provisioned resources. They cannot establish
+when or how AWS clears underlying hardware.
+
 ## Local preparation
 
 The ARM64 rehearsal started the existing Aurora artifact, read back
@@ -194,5 +221,8 @@ the firmware idled. Local checks and digests are [recorded separately](nitro-loc
 
 ## Status
 
-The Sandbox measurements cover the supervisor. The 29.11 and 29.14
-roadmap items remain partial for native Aurora.
+Both [29.11 and 29.14](ROADMAP-29.md) remain partial. Secure Boot and
+the NitroTPM document cover the signed Linux supervisor. The separate
+Sandbox exchange attests the launcher that observes Aurora. Neither
+experiment supplies a hardware-enforced rollback floor or a native
+Aurora session independent of the supervisor.

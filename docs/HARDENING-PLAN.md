@@ -180,7 +180,10 @@ named platform and a reproducible acceptance test.
       [Windows trial](WINDOWS-ATTESTATION.md) adds measured host Secure
       Boot, a Mac resume grant and a durable software sequence floor.
       [AAVMF](nitro-local.log) accepted an enrolled EFI signer and
-      rejected a second signer. The firmware chain through Aurora,
+      rejected a second signer. [EC2](NITRO-LAUNCH.md#2911-signed-boot)
+      matched predicted NitroTPM registers for the approved supervisor.
+      Only the [separate diagnostic](nitro-boot.log) reported an explicit
+      EC2 policy violation. The firmware chain through Aurora,
       immutable board key and hardware-protected rollback state remain open.
 - [ ] 29.12 The [SMMUv3 fixture](SMMU.md) verifies modeled stage-2
       permissions, fault records, revocation, scrub and page reuse for one

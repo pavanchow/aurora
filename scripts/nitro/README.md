@@ -195,6 +195,35 @@ Use a supported Graviton instance, no role, no public address, no
 management key, no data disk, no inbound or outbound rules and IMDS
 disabled. Bound the instance lifetime independently of the guest.
 
+Save the base64 `UefiData` field from the instance's
+[GetInstanceUefiData](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetInstanceUefiData.html)
+response privately. Check the returned instance identity against the
+launch record before using it. In the disposable builder, set `reference`
+to the local `uki/uefi.aws` for each direct boot or `load/uefi.aws` for
+the diagnostic. Set `fetched` to the corresponding instance readback.
+Run this check on each available readback, including after shutdown.
+
+```sh
+python3 - "$reference" "$fetched" <<'PYVARS'
+import sys
+from virt.firmware.varstore.aws import AwsVarStore
+
+local, actual = [AwsVarStore(path).get_varlist() for path in sys.argv[1:]]
+fields = ("PK", "KEK", "db", "dbx")
+if set(local) != set(fields):
+    raise SystemExit("expected four reference databases")
+for field in fields:
+    if field not in actual or actual[field].data != local[field].data:
+        raise SystemExit("unexpected firmware value for " + field)
+toggle = actual.get("SecureBootEnable")
+print("PK KEK db dbx values match, SecureBootEnable", toggle.data.hex() if toggle else "absent")
+PYVARS
+```
+
+This compares only the four database values. Boot state can add extra
+variables. A missing enable flag can occur in an early read. Neither a
+flag nor matching database values establish enforcement or prove execution.
+
 Keep the raw console private. Fetch the latest and buffered EC2
 console output through the authenticated API, including while the
 instance is running. After writing its frame PID 1 allows 50 seconds

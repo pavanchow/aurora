@@ -34,6 +34,10 @@ The [Pi restart log](docs/PI-RELEASE.md) belongs to the published image.
   host quotes to a Mac-approved launch and a guest-held key. A separate
   synthetic-token build checks possession. Windows and QEMU remain
   trusted. Both secure boot and attestation are partial.
+- [EC2 trials](docs/NITRO-LAUNCH.md) check ten confidential Sandbox
+  sessions and a separate signed Linux boot using NitroTPM. The direct
+  alternate boot remains inconclusive. A separate EFI diagnostic records
+  a policy violation. The Linux supervisor and QEMU remain trusted.
 - The candidate has 387 host tests and 191 deterministic QEMU checks.
   The experimental gates run separately.
 

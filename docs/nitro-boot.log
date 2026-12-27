@@ -79,7 +79,9 @@ Verifier and operator output
 00:11:17 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 3
 00:11:25 cleanup confirmed in two inventories
 
-Separate reader of retained evidence, signatures and signed bindings
+Separate reader of retained evidence. The "UKI signature chain" line below
+refers to the NitroTPM document for this boot. The UKI's PE signature was
+checked separately by sbverify during the build.
 Verified UKI signature chain, PCR4/7/12, nonce and launch binding, captured document SHA256 a145683f74945bde2360c3ab08645f23b5842de90ad553322f279d24e2cfce34
 
 Direct other-signer boot on EC2, 2026-12-27 UTC, same firmware databases
@@ -129,3 +131,59 @@ AURORA-LOAD SecureBoot=1 SetupMode=0
 AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
 AURORA-LOAD \EFI\BOOT\OTHER.EFI 0 handle=1
 AURORA-LOAD FAILED
+
+Separate LoadImage diagnostic 7f2664f, EC2 c7g.large, 2026-12-27 UTC
+00:22:45 load verified disk and UEFI pins 147 of 2048 blocks
+00:24:14 EBS direct readback and block map identical
+00:24:15 private AMI registered, UEFI store verified
+00:24:25 instance requested c7g.large auto-delete root no public address
+00:24:30 observed running mode uefi tpm v2.0
+
+EC2 serial lines, terminal escapes and CR removed
+AURORA-LOAD SecureBoot=1 SetupMode=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD \EFI\BOOT\OTHER.EFI 800000000000001A handle=1
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD END
+
+00:25:07 LoadImage success, then EFI_SECURITY_VIOLATION then success
+00:25:29 observed stopped mode uefi tpm v2.0
+00:25:30 confirmed report and EC2 stopped state
+
+Both EC2 variable reads matched the diagnostic PK, KEK, db and dbx
+values. Compared with the direct pair only db gained the 76-byte
+signature list for the probe. Its timestamp also changed.
+SecureBootEnable was absent in the running read and 01 in the stopped read.
+The diagnostic did not call StartImage on either UKI. No signed denial,
+token or Aurora guest execution in this test.
+
+Operator procedure repeated against the retained GetInstanceUefiData values.
+Order was first boot, approved serial, other signer, probe running and stopped.
+PK KEK db dbx values match, SecureBootEnable 01
+PK KEK db dbx values match, SecureBootEnable 01
+PK KEK db dbx values match, SecureBootEnable absent
+PK KEK db dbx values match, SecureBootEnable absent
+PK KEK db dbx values match, SecureBootEnable 01
+With references swapped between the direct and diagnostic images in both
+directions, then the first and second key sets
+unexpected firmware value for db
+unexpected firmware value for db
+unexpected firmware value for PK
+
+Final operator checks for both experiments, 2026-12-27 UTC
+00:26:03 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 5
+00:26:12 cleanup confirmed in two inventories
+00:26:26 all ledger IDs and tag inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0
+00:26:30 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 5
+
+2026-12-27 00:27:45 UTC separate resource ID filter checks
+instances checked 5 remaining 0
+associated static addresses checked 5 remaining 0
+network interfaces checked 5 remaining 0
+volumes checked 5 remaining 0
+private images checked 4 remaining 0
+snapshots checked 5 remaining 0
+key pair checked 1 remaining 0
+security groups checked 6 remaining 0
+stacks checked 5 DELETE_COMPLETE 5
+temporary local instance access keys remaining 0

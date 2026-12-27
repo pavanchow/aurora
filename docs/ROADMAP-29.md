@@ -78,9 +78,11 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   the Mac also checks measured Secure Boot policy and a signed EFI
   application before issuing a fresh resume grant. A retired plan was
   [refused](windows-attestation.log). The Mac owns the software sequence
-  floor. [Local ARM firmware](NITRO-LAUNCH.md#2911-signed-boot)
-  started the signed supervisor and rejected another signer. An immutable
-  board verifier, validated firmware chain through
+  floor. [EC2 NitroTPM](NITRO-LAUNCH.md#2911-signed-boot) matched predicted
+  PCRs for a signed Linux supervisor. The direct alternate boot was
+  inconclusive. A [separate EFI probe](nitro-boot.log) observed a policy
+  violation for the unenrolled signer under an extended database.
+  An immutable board verifier, validated firmware chain through
   Aurora and hardware-protected rollback state remain missing.
 - [ ] **29.12 DMA confinement · partial.** The [SMMUv3 fixture](SMMU.md)
   exercises an emulated PCI stream with two bounded mappings, permission

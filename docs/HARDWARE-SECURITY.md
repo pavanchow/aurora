@@ -140,7 +140,12 @@ protects a guest against the host or verifies a Pi TPM or attestation root.
 The [Nitro protocols](NITRO-LAUNCH.md) separate attestation of a
 confidential Linux supervisor from an EFI signature test. The verifier
 binds a synthetic token to one guest only in the Sandbox protocol.
-The [ten EC2 launches](nitro-sandbox.log) produced 20 signed documents.
+The [ten Sandboxes on one EC2 parent](nitro-sandbox.log) produced 20 signed
+documents. A [separate signed boot](nitro-boot.log) matched predicted
+NitroTPM PCRs 4, 7 and 12. The direct alternate boot gave no specific
+reason. Under a database extended to trust the diagnostic, EFI reported
+`EFI_SECURITY_VIOLATION` for the alternate signer. The diagnostic never
+called `StartImage` and its output carries no attestation signature.
 Both protocols trust the supervisor and QEMU. The [local controls](nitro-local.log)
 exercise additional errors using test credentials.
 

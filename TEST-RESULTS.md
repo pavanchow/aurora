@@ -22,8 +22,9 @@ findings, fixes, independent repeats and failed attempts.
 | Kernel release clippy with the features listed in the evidence log | 20 configurations pass including `attested-session` |
 | `./scripts/boot-test.sh` | 191 ok, 0 MISS, 0 BAD |
 | `./scripts/winattest/check.sh "$LAB"` | Mac race tests, QMP prelaunch checks, nine guest trials and Win64 builds |
-| `./scripts/nitro/check.sh "$LAB"` | [Local controls](docs/nitro-local.log) include 22 QEMU exchanges with a test-only attester, certificate fixtures and ARM64 cross-builds. [Firmware controls](docs/NITRO-LAUNCH.md) run in a separate disposable builder. |
-| [Confidential Sandbox trial](docs/NITRO-LAUNCH.md#2914-confidential-sandbox) | [Ten EC2 launches](docs/nitro-sandbox.log), 20 authenticated documents, four guest proofs and six withholds. Linux and QEMU remain trusted. |
+| `./scripts/nitro/check.sh "$LAB"` | [19 Go tests and 12 Python tests](docs/nitro-local.log), including 22 QEMU subtests with a test-only attester. ARM64 cross-builds matched the staged binaries. [Firmware controls](docs/NITRO-LAUNCH.md) run in a separate disposable builder. |
+| [Confidential Sandbox trial](docs/NITRO-LAUNCH.md#2914-confidential-sandbox) | [Ten launches on one EC2 parent](docs/nitro-sandbox.log), 20 authenticated documents, four guest proofs and six withholds. Linux and QEMU remain trusted. |
+| [Signed supervisor on EC2](docs/NITRO-LAUNCH.md#2911-signed-boot) | [NitroTPM PCR4/7/12 match](docs/nitro-boot.log), three changed inputs and replay rejected. Direct alternate boot inconclusive. A separate unsigned console report records an EFI policy violation under the diagnostic profile. |
 | `AURORA_COLLECTOR=./collector ./bench.test -test.v -test.timeout 15m -test.run '^TestHardware$'` | 14 physical Windows host trials. Two successes, 11 refusals before token delivery and one invalid proof after delivery |
 | `./scripts/boot-test-raspi4.sh` | QEMU smoke passes |
 | `RASPI4_FEATURES=raspi4-bootlog,raspi4-selftest RASPI4_SELFTEST=1 ./scripts/boot-test-raspi4.sh` | QEMU selftest passes |
