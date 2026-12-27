@@ -18,7 +18,7 @@ class Boundary:
         scope = (f"privacy={self.mode} boundary={self.name} base={self.base:#x} "
                  f"bytes={self.size} excludes={','.join(self.exclusions)}")
         if self.mode == "contained":
-            scope += f" inference_bytes={self.size} inference_t2=all-zero"
+            scope += f" inference_bytes={self.size} inference_t2_required=all-zero"
         return scope
 
 

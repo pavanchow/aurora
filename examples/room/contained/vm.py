@@ -20,7 +20,7 @@ IMAGE = OUT / "Image"
 ROOTFS = OUT / "contained.cpio"
 PINS = {
     "kernel": "d71f8b8df1f3d1c8bb83d232db328975bbd54d0036723f444f7c88c7c8af5e48",
-    "initramfs": "5a4964bc84e674c9f13375985e8665fb166bc6c52657a57918c14d553163a554",
+    "initramfs": "51f3721ca83f26160b4fe46d3601a419b06d88476a72ba248a16d75141157833",
     "room": "f22ba7fd651672d844b35b1b31c0af2ad0da28722c19234a9a305e483661033a",
     "model": DIGEST,
     "qemu": "7299ef807db462f913be5d1b89a71ea12590416175be0be5e87c2349594c6542",
@@ -112,7 +112,7 @@ class VM:
         writer.close()
         self.writer = RamWriter(control)
         stack.callback(self.writer.stream.close)
-        self.observer = Observer(monitor, directory, (0, 0))
+        self.observer = Observer(monitor, directory, (BASE, BASE + SIZE))
         stack.callback(self.observer.reader.close)
         self.frozen = False
         self.retiring = False
@@ -165,9 +165,10 @@ class VM:
         self.writer.physical()
 
     def observe(self, patterns):
-        count, _, hits = self.observer.scan_stopped(patterns)
+        adjacent = patterns[1] + patterns[2]
+        count, aligned, hits = self.observer.scan_stopped((adjacent, *patterns))
         self.stopped()
-        return {"bytes": count, "hits": hits}
+        return {"bytes": count, "hits": hits[1:], "aligned": aligned}
 
     def retire(self, record, control):
         self.retiring = True

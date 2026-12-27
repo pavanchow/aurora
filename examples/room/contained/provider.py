@@ -1,6 +1,7 @@
 """One launch, one approved input shape, one independently retired VM."""
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+import hashlib
 import secrets
 import signal
 
@@ -11,12 +12,16 @@ from .vm import BASE, PINS, SIZE, VM, ObserverDisconnected, qualify
 
 JOB = Path(__file__).resolve().parents[1] / "workloads/deploy.json"
 CASES = ("unavailable", "normal", "cancel", "crash", "restart", "residue",
-         "short", "observer-lost", "vm-lost", "room-short")
+         "short", "observer-lost", "vm-lost", "room-short",
+         "receipt", "receipt-crash", "receipt-restart", "receipt-room-short")
+RESTART = ("restart", "receipt-restart")
+CRASH = ("crash", "receipt-crash")
 
 
 def positive(scan, phase, restart):
-    check(type(scan) is dict and set(scan) == {"bytes", "hits"}
+    check(type(scan) is dict and set(scan) == {"bytes", "hits", "aligned"}
           and type(scan["bytes"]) is int and scan["bytes"] == SIZE, "incomplete scan")
+    check(type(scan["aligned"]) is int and scan["aligned"] == int(phase == "T1"), "aligned input")
     hits = scan["hits"]
     check(type(hits) is list and len(hits) == (5 if restart else 3)
           and all(type(n) is int and 0 <= n <= SIZE for n in hits)
@@ -40,13 +45,15 @@ def retired(proof, identity, restart):
 
 class Provider:
     def __init__(self, kernel, directory, case, previous=None):
-        check(case in CASES and (previous is not None) == (case == "restart"), "case binding")
+        check(case in CASES and (previous is not None) == (case in RESTART), "case binding")
         self.kernel = kernel
         self.directory = directory
         self.case = case
         self.previous = previous
-        self.identity = secrets.token_hex(16)
-        self.record = {"id": self.identity, "boundary": CONTAINED.declaration()}
+        self.witness = secrets.token_bytes(32)
+        self.identity = hashlib.sha256(self.witness).hexdigest()[:32]
+        self.record = {"id": self.identity, "boundary": CONTAINED.declaration(),
+                       "task": "receipt" if case.startswith("receipt") else "proposal"}
         self.state = "new"
         self.reference = None
         self.choice = None
@@ -63,11 +70,10 @@ class Provider:
                 words = alphabet()
                 self.vm = VM(stack, qualify(self.kernel), self.directory)
                 self.vm.start(unavailable=self.case == "unavailable")
-                witness = secrets.token_bytes(32)
-                self.vm.writer.tail(witness)
+                self.vm.writer.tail(self.witness)
                 self.reference = encode(words, secrets.token_bytes(16))
                 check(self.reference != self.previous, "repeated reference")
-                self.patterns = (witness, *self.reference, *(self.previous or ()))
+                self.patterns = (self.witness, *self.reference, *(self.previous or ()))
                 self.record["T0"] = self.vm.observe(self.patterns)
                 positive(self.record["T0"], "T0", self.previous is not None)
             except ObserverDisconnected:
@@ -88,7 +94,7 @@ class Provider:
                     self.state = "closed"
                     self.patterns = ()
                     self.previous = None
-                    if self.case != "crash":
+                    if self.case not in CRASH:
                         self.reference = None
 
     def bind(self, mode, base, size, kernel, job):
@@ -104,25 +110,31 @@ class Provider:
     def _run(self, note):
         guest = self.vm
         self.state = "running"
+        self.stage = "input"
         guest.stopped()
         guest.resume()
-        guest.send(self.reference[0] + note)
+        task = b"R" if self.case.startswith("receipt") else b"P"
+        guest.send(task + self.reference[0] + note)
         check(guest.event() == b"LIVE", "missing worker")
+        self.stage = "live"
         guest.stop()
         self.record["T1"] = guest.observe(self.patterns)
         positive(self.record["T1"], "T1", self.previous is not None)
         guest.resume()
-        guest.send({"cancel": b"C", "crash": b"K"}.get(self.case, b"N"))
+        self.stage = "worker"
+        guest.send(b"K" if self.case in CRASH else b"C" if self.case == "cancel" else b"N")
         event = guest.event()
         if self.case == "cancel":
             check(event == b"CANCELLED", "cancellation not confirmed")
             self.record["worker"] = "cancelled"
-        elif self.case == "crash":
+        elif self.case in CRASH:
             check(event == b"KILLED", "crash not confirmed")
             self.record["worker"] = "sigkill"
         else:
-            check(event in (b"HEALTH", b"DEPLOY"), "invalid worker outcome")
-            self.record["worker"] = "completed"
+            permitted = (b"HEALTH", b"ABSTAIN") if task == b"R" else (b"HEALTH", b"DEPLOY")
+            check(event in permitted, "invalid worker outcome")
+            self.record["worker"] = "abstained" if event == b"ABSTAIN" else "completed"
+        self.stage = "retire"
         guest.stop()
         if self.case == "vm-lost":
             guest.proc.kill()
@@ -131,6 +143,7 @@ class Provider:
             return WITHHELD
         guest.retire(self.record, self.case)
         self.record["shutdown"] = True
+        self.stage = "verification"
         retired(self.record, self.identity, self.previous is not None)
         if self.record["worker"] != "completed":
             return WITHHELD
@@ -144,10 +157,12 @@ class Provider:
             self.record["observer"] = "lost"
             choice = WITHHELD
         except Exception:
+            if self.stage != "verification":
+                self.record["failure"] = self.stage
             try:
                 self.vm.abort()
             except Exception:
-                pass
+                self.record["abort_failed"] = True
             choice = WITHHELD
         if choice is WITHHELD:
             self.state = "withheld"
@@ -157,12 +172,13 @@ class Provider:
         return choice
 
     def confirm(self, mode, base, size, metrics, result):
-        check(self.state == "proposed" and mode == CONTAINED.mode and (base, size) == (BASE, SIZE)
+        check(self.state == "proposed", "no pending proposal")
+        self.state = "spent"
+        check(mode == CONTAINED.mode and (base, size) == (BASE, SIZE)
               and self.record["worker"] == "completed" and self.choice == metrics.get("proposal") == "HEALTH"
               and result == b"FINAL DIFFER HEALTHY", "proposal not eligible")
         for name, expected in (("calls", 7), ("denials", 0), ("exchanges", 1),
                                ("kindling_steps", 4), ("vm_reserved", 4096)):
             check(type(metrics.get(name)) is int and metrics[name] == expected, "usage changed")
-        self.state = "spent"
         retired(self.record, self.identity, self.previous is not None)
         return CONTAINED
