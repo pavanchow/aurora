@@ -5,6 +5,31 @@ the changes as the existing author. Separate detached checkouts kept
 implementation and review work isolated. Only the lead committed. The
 release candidate is unpublished.
 
+## Nitro follow-up
+
+The [two experiments](NITRO-LAUNCH.md) started at `09bda03`. Separate
+assignments covered the evidence verifier, confidential Sandbox image,
+signed ARM64 boot procedure and offline regression gate. The operator
+integrated the tools, prepared the local images and ran the cloud trials.
+The [Sandbox](nitro-sandbox.log) and [boot](nitro-boot.log) records include
+the source revisions used. No Aurora kernel change was required.
+
+| Check | Finding and resolution |
+| --- | --- |
+| Budget and resource ownership | Stopping a guest leaves storage and other resources. The operator used a bounded instance lifetime and a private ledger. A tag search missed the first snapshot. A direct lookup found it, and deletion was confirmed by ID. All subsequent checks used IDs as well as tags. |
+| Evidence retention | The proof and ciphertext are needed to repeat the signed exit binding. The verifier saves both privately. A separate reader checked 20 Sandbox signatures and the approved NitroTPM document. Plaintext tokens are omitted, so the later reader cannot repeat the HMAC check. |
+| Trial validity | An unrelated error could satisfy a negative control. Each control now requires its exact refusal. Replay requires a previously valid launch or a consumed nonce, as appropriate. A broken local ledger fails separately. |
+| Image and dependency checks | Review identified a staging collision, a missing TPM library dependency and a need for an independent complete image pin. The builder checks dependencies. PCR6 now comes from the local image. A separate Firecracker build and reader matched all eight expected registers across both profiles. |
+| Firmware diagnostic | A separate reader extracted both UKIs, compared their payloads and confirmed different signers. The status checker accepted only the two prescribed error and handle combinations. The probe adds its own hash to db. The operator repeated the [database comparisons](../scripts/nitro/README.md#2911-second) on five captures and rejected three swapped references. |
+| Evidence review | The first draft incorrectly assigned sole knowledge of the token to the verifier. The [corrected text](NITRO-LAUNCH.md#ec2-observation-on-2026-12-26-utc) explains guest decryption and supervisor access. The reviewer verified the change and the distinction between the inconclusive direct boot and separate unsigned diagnostic report. |
+| Clean export | An independent offline build from `git archive 9136259` matched all six [staged binary digests](nitro-local.log). Its 19 Go tests included 22 QEMU subtests. All 12 Python tests passed. No tests skipped. |
+| Operator reproduction | The EC2 boot disk is EBS-backed. The corrected PID 1 comment says it mounts no persistent filesystem. The guide specifies a single decoded serial capture for the verifier. The reviewer checked the updated commands in Bash and zsh and reproduced all three ARM64 launchers after the comment change. |
+
+The final reviewers used the public sources and selected transcripts.
+Only the operator accessed the cloud account and private evidence.
+Deletion checks cover the test resources and supply no physical memory
+measurement. Secure boot and hardware attestation remain partial.
+
 ## Windows and Mac follow-up
 
 The [follow-up](WINDOWS-ATTESTATION.md) started at `80c202c`. Two

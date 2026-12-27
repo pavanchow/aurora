@@ -48,7 +48,7 @@ func prepare() error {
 }
 
 func halt() {
-	// The sandbox and the EC2 instance have no writable volumes.
+	// PID 1 mounts no persistent filesystem to flush.
 	unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF)
 	os.Exit(1)
 }

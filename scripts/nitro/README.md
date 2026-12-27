@@ -226,8 +226,12 @@ flag nor matching database values establish enforcement or prove execution.
 
 Keep the raw console private. Fetch the latest and buffered EC2
 console output through the authenticated API, including while the
-instance is running. After writing its frame PID 1 allows 50 seconds
-for capture. Check that the instance subsequently stops. Bind `INSTANCE` to the
+instance is running. Retain each response separately. Save one complete
+decoded serial stream as `$D/console` for the verifier below. Do not
+concatenate snapshots or remove lines. If the client has already decoded
+the API's base64 transport, use its output directly. After writing its
+frame PID 1 allows 50 seconds for capture. Check that the instance
+subsequently stops. Bind `INSTANCE` to the
 actual launch response. The verifier consumes a challenge only once
 in a persistent directory under operator control.
 
