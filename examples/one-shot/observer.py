@@ -87,7 +87,7 @@ class Observer:
                         if i == 0 and self.frames[0] <= address < self.frames[1] and address % 4096 == 0:
                             in_pool += 1
                         pos = data.find(needle, pos + 1)
-                tail = data[-overlap:]
+                tail = data[-overlap:] if overlap else b""
                 seen += len(block)
             require(seen == size and "return" in self.read(), "incomplete scan")
             return seen, in_pool, matches

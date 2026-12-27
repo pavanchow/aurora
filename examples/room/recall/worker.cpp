@@ -1,5 +1,8 @@
 #include "llama.h"
 #include <cmath>
+#include <fcntl.h>
+#include <glob.h>
+#include <sys/syscall.h>
 #include <cstdio>
 #include <cstring>
 #include <sys/klog.h>
@@ -16,10 +19,10 @@ static void check(bool ok) {
     if (!ok) _exit(2);
 }
 
-static void receive(void *out, size_t len) {
+static void receive(int fd, void *out, size_t len) {
     auto p = static_cast<char *>(out);
     while (len) {
-        auto n = read(0, p, len);
+        auto n = read(fd, p, len);
         check(n > 0);
         len -= n;
         p += n;
@@ -28,7 +31,7 @@ static void receive(void *out, size_t len) {
 
 static char byte() {
     char b;
-    receive(&b, 1);
+    receive(0, &b, 1);
     return b;
 }
 
@@ -42,6 +45,12 @@ struct Fact {
 };
 
 static void worker(Fact *hold) {
+    int port = -1;
+    for (int i = 0; i < 500 && port < 0; ++i) {
+        port = open("/dev/vport0p1", O_RDWR);
+        if (port < 0) usleep(10000);
+    }
+    check(port >= 0);
     llama_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
     llama_backend_init();
     auto mp = llama_model_default_params();
@@ -91,7 +100,7 @@ static void worker(Fact *hold) {
             if (i < 15) decode(&answer[i], 1);
         }
         send("IDS\n");
-        check(write(1, answer, sizeof(answer)) == sizeof(answer));
+        check(write(port, answer, sizeof(answer)) == sizeof(answer));
     };
 
     send("READY\n");
@@ -103,7 +112,7 @@ static void worker(Fact *hold) {
         send("NEXT\n");
     }
     Fact fact;
-    receive(fact.text, sizeof(fact.text));
+    receive(port, fact.text, sizeof(fact.text));
     check(llama_tokenize(vocab, fact.text, sizeof(fact.text), fact.tokens, 16, false, false) == 16);
     int prefix = 0;
     for (int i = 0; i < 3; ++i) {
@@ -119,6 +128,7 @@ static void worker(Fact *hold) {
     if (mode == 'R') memcpy(hold, &fact, sizeof(fact));
     send("LIVE\n");
     check(byte() == 'W');
+    check(close(port) == 0);
     explicit_bzero(&fact, sizeof(fact));
     llama_memory_clear(mem, true);
     llama_free(ctx);
@@ -130,6 +140,10 @@ static void worker(Fact *hold) {
 int main() {
     check(getpid() == 1 && mount("proc", "/proc", "proc", 0, nullptr) == 0);
     check(mount("sysfs", "/sys", "sysfs", 0, nullptr) == 0);
+    check(mount("devtmpfs", "/dev", "devtmpfs", 0, nullptr) == 0);
+    int module = open("/virtio_mmio.ko", O_RDONLY);
+    check(module >= 0 && syscall(SYS_finit_module, module, "", 0) == 0);
+    close(module);
     termios tty{};
     check(tcgetattr(0, &tty) == 0);
     cfmakeraw(&tty);
@@ -145,6 +159,17 @@ int main() {
     int status;
     check(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     send("REAPED\n");
+    check(byte() == 'U');
+    glob_t devices{};
+    check(glob("/sys/bus/virtio/drivers/virtio_console/virtio*", 0, nullptr, &devices) == 0);
+    check(devices.gl_pathc == 1);
+    auto name = strrchr(devices.gl_pathv[0], '/') + 1;
+    int driver = open("/sys/bus/virtio/drivers/virtio_console/unbind", O_WRONLY);
+    check(driver >= 0 && write(driver, name, strlen(name)) == (ssize_t) strlen(name));
+    close(driver);
+    check(access(devices.gl_pathv[0], F_OK) != 0);
+    globfree(&devices);
+    send("UNBOUND\n");
     check(byte() == 'X');
     explicit_bzero(hold, sizeof(Fact));
     send("EXIT\n");

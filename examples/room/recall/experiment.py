@@ -15,7 +15,7 @@ import time
 
 import build
 from fixtures import OUT, ROOT, alphabet, check, digest, encode
-from score import ROLES, classify, validate
+from score import ROLES, classify, incomplete, validate
 
 sys.path.insert(0, str(ROOT / "examples/room"))
 from gate import END_PROBE, NOTE, SIZE, certificates, frame_range, terminate, trial
@@ -28,19 +28,21 @@ GUEST = OUT / "guest/aarch64-unknown-none-softfloat/release/aurora-kernel"
 
 
 class Channel:
-    def __init__(self, proc):
+    def __init__(self, proc, data):
         self.proc = proc
+        self.data = data
 
     def send(self, data):
         check(self.proc.stdin.write(data) == len(data), "short write")
 
-    def read(self, n):
+    def read(self, n, *, payload=False):
+        stream = self.data if payload else self.proc.stdout
         end = time.monotonic() + 90
         data = bytearray()
         while len(data) < n:
             left = end - time.monotonic()
-            check(left > 0 and select.select([self.proc.stdout], [], [], left)[0], "timeout")
-            part = os.read(self.proc.stdout.fileno(), n - len(data))
+            check(left > 0 and select.select([stream], [], [], left)[0], "timeout")
+            part = os.read(stream.fileno(), n - len(data))
             check(part, "unexpected EOF")
             data.extend(part)
         return bytes(data)
@@ -53,27 +55,33 @@ class Channel:
         if tag == b"EOS\n":
             return None
         check(tag == b"IDS\n", "invalid response")
-        answer = self.read(64)
+        answer = self.read(64, payload=True)
         check(all(i in words.values() for i in struct.unpack("<16i", answer)), "invalid token")
         return answer
 
 
 def launch(stack, directory, accel):
     monitor, qmp = [stack.enter_context(s) for s in socket.socketpair()]
+    data, port = [stack.enter_context(s) for s in socket.socketpair()]
+    data.settimeout(90)
     cmd = ["qemu-system-aarch64", "-machine", "virt", "-accel", accel,
            "-cpu", "host" if accel == "hvf" else "max", "-m", "512", "-smp", "1",
            "-display", "none", "-nodefaults", "-no-reboot", "-nic", "none",
+           "-global", "virtio-mmio.force-legacy=false",
+           "-chardev", f"socket,id=channel,fd={port.fileno()}", "-device", "virtio-serial-device",
+           "-device", "virtserialport,chardev=channel,name=experiment",
            "-serial", "stdio", "-chardev", f"socket,id=qmp,fd={qmp.fileno()}",
            "-mon", "chardev=qmp,mode=control",
            "-kernel", OUT / "Image", "-initrd", OUT / "root.cpio",
            "-append", "console=ttyAMA0 quiet loglevel=0 init_on_free=1 panic=-1"]
-    guest = subprocess.Popen(cmd, pass_fds=(qmp.fileno(),), stdin=subprocess.PIPE, bufsize=0,
+    guest = subprocess.Popen(cmd, pass_fds=(qmp.fileno(), port.fileno()), stdin=subprocess.PIPE, bufsize=0,
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     stack.callback(terminate, guest)
     qmp.close()
+    port.close()
     observer = Observer(monitor, directory, (0, 0))
     stack.callback(observer.reader.close)
-    return Channel(guest), observer
+    return Channel(guest, data), observer
 
 
 def outcome(answer, ids):
@@ -107,7 +115,7 @@ def inference(row, words, target, directory, accel):
         if fresh:
             row["cold"] = outcome(link.answer(words), target[1])
             link.expect(b"NEXT\n")
-        link.send(own[0])
+        link.data.sendall(own[0])
         answer = link.answer(words)
         row["use"] = outcome(answer, own[1])
         if fresh:
@@ -119,6 +127,10 @@ def inference(row, words, target, directory, accel):
         row["stage"] = "cleanup"
         link.send(b"W")
         link.expect(b"REAPED\n")
+        scan("post_exit")
+        row["stage"] = "unbind"
+        link.send(b"U")
+        link.expect(b"UNBOUND\n")
         scan("T2", SIZE - (4096 if role == "short" else 0))
         row["stage"] = "shutdown"
         link.send(b"X")
@@ -161,7 +173,8 @@ def inputs(accel):
             "fixtures": digest(HERE / "fixtures.py")}
     want.update({name: digest(OUT / name) for name in ("Image", "worker", "root.cpio")})
     check(manifest == want and BASE == 0x40000000 and SIZE == 512 * 1024**2, "changed inputs")
-    return dict(want, accelerator=accel, protocol=digest(HERE / "PROTOCOL.md"),
+    return dict(want, accelerator=accel, extension=digest(HERE / "PORT.md"),
+                protocol=digest(HERE / "PROTOCOL.md"),
                 aurora=digest(GUEST), runner=digest(HERE / "experiment.py"),
                 scorer=digest(HERE / "score.py"), observer=digest(ROOT / "examples/one-shot/observer.py"),
                 supervisor=digest(HERE.parent / "gate.py"),
@@ -172,7 +185,7 @@ def inputs(accel):
 def run(path, accel):
     words = alphabet()
     frames = frame_range(GUEST)
-    report = {"protocol": 1, "inputs": inputs(accel), "rows": []}
+    report = {"protocol": 2, "inputs": inputs(accel), "rows": []}
     target = None
     with path.open("x", encoding="ascii") as output:
         try:
@@ -185,14 +198,17 @@ def run(path, accel):
             check(report["inputs"] == inputs(accel), "changed inputs")
             report["outcome"] = classify(report["rows"])
             validate(report)
-        except Exception:
-            report["incomplete"] = True
+        except (Exception, KeyboardInterrupt):
+            report.pop("outcome", None)
+            report["incomplete"] = incomplete(report["rows"])
         finally:
             json.dump(report, output, indent=2)
             output.write("\n")
-    if report.get("incomplete"):
+    if "incomplete" in report:
         raise SystemExit("Incomplete block. Inspect the sanitized report.")
     print(report["outcome"])
+    if report["outcome"]["behavior"] == "inconclusive":
+        raise SystemExit("Behavioral controls inconclusive")
 
 
 if __name__ == "__main__":

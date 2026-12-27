@@ -1,4 +1,5 @@
 """Build the Linux inference VM from pinned sources and an offline model store."""
+import gzip
 import io
 import json
 from pathlib import Path
@@ -34,17 +35,19 @@ def runtime():
     def run(*args):
         subprocess.run(args, cwd=OUT, check=True)
     run("tar", "xzf", archive, "-C", "llama", "--strip-components=1")
+    remap = f"-ffile-prefix-map={ROOT}=."
     run("cmake", "-S", "llama", "-B", "build", "-DCMAKE_SYSTEM_NAME=Linux",
         "-DCMAKE_SYSTEM_PROCESSOR=aarch64", "-DCMAKE_C_COMPILER=aarch64-linux-musl-gcc",
         "-DCMAKE_CXX_COMPILER=aarch64-linux-musl-g++", "-DCMAKE_BUILD_TYPE=Release",
-        "-DBUILD_SHARED_LIBS=OFF", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF",
+        "-DBUILD_SHARED_LIBS=OFF", "-DGIT_EXE:FILEPATH=OFF", "-DLLAMA_BUILD_NUMBER=0", f"-DLLAMA_BUILD_COMMIT={REV}",
+        f"-DCMAKE_C_FLAGS={remap}", f"-DCMAKE_CXX_FLAGS={remap}", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF",
         "-DGGML_BLAS=OFF", "-DGGML_ACCELERATE=OFF", "-DGGML_METAL=OFF",
         "-DGGML_CPU_ARM_ARCH=armv8-a", "-DLLAMA_CURL=OFF", "-DLLAMA_BUILD_COMMON=OFF",
         "-DLLAMA_BUILD_TESTS=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_TOOLS=OFF",
         "-DLLAMA_BUILD_SERVER=OFF", "-DGGML_CCACHE=OFF")
     run("cmake", "--build", "build", "--target", "llama", "-j4")
     run("aarch64-linux-musl-g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-        "-static", "-s", "-Wl,-z,stack-size=4194304", "-Illama/include", "-Illama/ggml/include",
+        remap, "-static", "-s", "-Wl,-z,stack-size=4194304", "-Illama/include", "-Illama/ggml/include",
         HERE / "worker.cpp", "-o", "worker", "-Lbuild/src", "-Lbuild/ggml/src", "-Wl,--start-group",
         "-lllama", "-lggml", "-lggml-cpu", "-lggml-base", "-Wl,--end-group", "-lpthread", "-lm")
 
@@ -58,7 +61,10 @@ def pack(words):
     with tarfile.open(fileobj=io.BytesIO(package.read_bytes()), mode="r:gz", ignore_zeros=True) as apk:
         (OUT / "Image").write_bytes(apk.extractfile("boot/vmlinuz-virt").read())
 
-    entries = [("dev", 0o40755, b""), ("proc", 0o40755, b""), ("sys", 0o40755, b""),
+        modules = [item for item in apk if Path(item.name).name == "virtio_mmio.ko.gz"]
+        check(len(modules) == 1, "missing virtio-mmio")
+        mmio = gzip.decompress(apk.extractfile(modules[0]).read())
+    entries = [("virtio_mmio.ko", 0o100400, mmio), ("dev", 0o40755, b""), ("proc", 0o40755, b""), ("sys", 0o40755, b""),
                ("dev/console", 0o20600, b""), ("init", 0o100755, (OUT / "worker").read_bytes()),
                ("alphabet", 0o100400, struct.pack("<256i", *words.values())),
                ("model", 0o100400, MODEL.read_bytes()), ("TRAILER!!!", 0, b"")]
