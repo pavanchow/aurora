@@ -1,0 +1,115 @@
+"""CPU-only scoring, transport and evidence regressions without any weights."""
+import struct
+import unittest
+from unittest.mock import patch
+
+from experiment import Channel, outcome
+from fixtures import DIGEST, encode
+from score import EXTERNAL, REV, ROLES, SIZE, classify, memory_status, validate
+
+
+def row(role):
+    room = dict(calls=2, exchanges=0, T0=[0]*5, T1=[1, 0, 0, 0, 0], T2=[0]*5,
+                T0_bytes=SIZE, T1_bytes=SIZE, T2_bytes=SIZE, aligned=1, eof=True, exit=0,
+                boundary=EXTERNAL.declaration())
+    data = dict(role=role, stage="complete", use="exact", room=room, exit=0)
+    if role == "source":
+        data["cached"] = "exact"
+    if role == "fresh":
+        data.update(cold="other", unrelated="other")
+    for phase in ("T0", "T1", "T2"):
+        positive = phase == "T1" or (role == "retained" and phase == "T2")
+        hits = [1, 2] if positive else [0, 0]
+        data[phase] = {"bytes": SIZE - (4096 if role == "short" and phase == "T2" else 0),
+                       "hits": hits + ([0, 0] if role == "fresh" else [])}
+    return data
+
+
+def block():
+    rows = [row(role) for role in ROLES]
+    hashes = {name: "a"*64 for name in ("Image", "worker", "root.cpio", "worker_source", "fixtures",
+              "builder", "aurora", "protocol", "runner", "scorer", "observer", "supervisor")}
+    inputs = dict(hashes, runtime=REV, model=DIGEST, accelerator="hvf", qemu="fixture", python="3.13")
+    return dict(protocol=1, inputs=inputs, rows=rows, outcome=classify(rows))
+
+
+class Evidence(unittest.TestCase):
+    def test_valid_controls_and_withholding(self):
+        report = block()
+        validate(report)
+        self.assertEqual(report["outcome"], {
+            "behavior": "no-exact-recall", "memory": "no-monitored-match",
+            "scans": dict(source="no-monitored-match", fresh="no-monitored-match",
+                          retained="residue", short="incomplete")})
+
+    def test_axes_can_disagree(self):
+        rows = block()["rows"]
+        rows[0]["T2"]["hits"][0] = 1
+        self.assertEqual(classify(rows)["memory"], "observed")
+        self.assertEqual(classify(rows)["behavior"], "no-exact-recall")
+        rows[0]["T2"]["hits"][0] = 0
+        rows[1]["cold"] = "exact"
+        self.assertEqual(classify(rows)["behavior"], "recovered")
+        self.assertEqual(classify(rows)["memory"], "no-monitored-match")
+        rows[1]["T1"]["hits"][3] = 1
+        self.assertEqual(classify(rows)["memory"], "observed")
+
+    def test_failed_behavior_controls_are_inconclusive(self):
+        for index, probe in [(0, "use"), (0, "cached"), (1, "use")]:
+            rows = block()["rows"]
+            rows[index][probe] = "other"
+            self.assertEqual(classify(rows)["behavior"], "inconclusive")
+            rows[1]["cold"] = "exact"
+            self.assertEqual(classify(rows)["behavior"], "recovered")
+
+    def test_retained_and_short_are_real_controls(self):
+        for j in (0, 1):
+            report = block()
+            report["rows"][2]["T2"]["hits"][j] = 0
+            report["outcome"] = classify(report["rows"])
+            with self.assertRaises(RuntimeError):
+                validate(report)
+        report = block()
+        report["rows"][-1]["T2"]["bytes"] = SIZE
+        with self.assertRaises(RuntimeError):
+            validate(report)
+        for phase in ("T0", "T1", "T2"):
+            row0 = row("source")
+            row0[phase]["bytes"] -= 4096
+            self.assertEqual(memory_status(row0), "incomplete")
+
+    def test_malformed_log_never_validates(self):
+        for mutate in (lambda r: r["rows"].reverse(), lambda r: r["rows"].pop(),
+                       lambda r: r.update(incomplete=True), lambda r: r.update(protocol=True),
+                       lambda r: r["inputs"].update(model="unknown"),
+                       lambda r: r["rows"][1]["T1"].update(hits=[1, 1]),
+                       lambda r: r["rows"][0]["T0"].update(hits=[True, 0]),
+                       lambda r: r["rows"][0]["T1"].update(hits=[1, 0]),
+                       lambda r: r["rows"][0]["T2"].update(hits=[1, 0]),
+                       lambda r: r["rows"][0]["T2"].update(hits=[0, -1]),
+                       lambda r: r["rows"][1].update(exit=False),
+                       lambda r: r["rows"][1]["room"].update(exchanges=1),
+                       lambda r: r["rows"][1]["room"].update(eof=False),
+                       lambda r: r["rows"][1]["room"].update(boundary="contained"),
+                       lambda r: r["outcome"].update(behavior="no recall")):
+            report = block()
+            mutate(report)
+            with self.assertRaises(RuntimeError):
+                validate(report)
+
+    def test_oracle_checks_every_id_in_order(self):
+        words = {f" {i:05d}".encode(): i + 300 for i in range(256)}
+        fact, ids = encode(words, bytes(range(16)))
+        self.assertEqual(len(fact), 96)
+        self.assertEqual(ids, struct.pack("<16i", *range(300, 316)))
+        self.assertEqual(outcome(ids, ids), "exact")
+        self.assertEqual(outcome(ids[4:] + ids[:4], ids), "other")
+        self.assertEqual(outcome(None, ids), "eos")
+        channel = Channel(None)
+        with patch.object(channel, "read", side_effect=[b"IDS\n", bytes(64)]):
+            with self.assertRaises(RuntimeError):
+                channel.answer(words)
+
+
+if __name__ == "__main__":
+    unittest.main()
