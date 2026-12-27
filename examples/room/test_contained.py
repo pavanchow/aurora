@@ -311,5 +311,76 @@ class Observation(unittest.TestCase):
         self.assertNotIn(call("cont"), guest.observer.command.call_args_list)
 
 
+class Evidence(unittest.TestCase):
+    records = Path(__file__).resolve().parent / "contained/records"
+
+    def setUp(self):
+        self.data = json.loads((self.records / "02-aligned.json").read_bytes())
+        self.rows = {r["case"]: r for r in self.data["rows"]}
+
+    def test_preserved_failed_live_controls_do_not_qualify(self):
+        data = json.loads((self.records / "01-incomplete.json").read_bytes())
+        self.assertIs(data["incomplete"], True)
+        missing = [r for r in data["rows"] if r["inference"].get("T1", {}).get("hits") == [1, 2, 0]]
+        self.assertEqual([r["case"] for r in missing], ["normal", "vm-lost"])
+        for row in missing:
+            self.assertNotIn("T2", row["inference"])
+            self.assertNotIn("proposal", row["room"])
+            self.assertIs(row["room"]["eof"], True)
+        with self.assertRaises(RuntimeError):
+            evidence.validate(data)
+
+    def test_saved_block_separates_negative_controls_from_verified_retirements(self):
+        outcomes = evidence.replay(self.records / "02-aligned.json")
+        self.assertEqual([c for c, (m, _) in zip(self.rows, outcomes, strict=True) if m == "verified"],
+                         ["normal", "cancel", "crash", "restart", "room-short", "receipt",
+                          "receipt-crash", "receipt-restart", "receipt-room-short"])
+        self.assertEqual([c for c, (_, d) in zip(self.rows, outcomes, strict=True) if d == "released"],
+                         ["normal", "restart", "receipt", "receipt-restart"])
+
+    def test_reject_reused_identity_or_reordered_block(self):
+        normal = self.rows["normal"]["inference"]
+        with patch.dict(normal, id=self.rows["restart"]["inference"]["id"]):
+            with self.assertRaises(RuntimeError):
+                evidence.validate(self.data)
+        self.data["rows"].reverse()
+        with self.assertRaises(RuntimeError):
+            evidence.validate(self.data)
+
+    def test_reject_false_retirement_and_altered_controls(self):
+        for case, change in (("normal", {"exit": False}), ("crash", {"worker": "completed"}),
+                             ("observer-lost", {"T2": dict(bytes=SIZE, nonzero=0)}),
+                             ("vm-lost", {"exit": 0}), ("normal", {"task": "receipt"}),
+                             ("cancel", {"shutdown": 1}), ("normal", {"unexpected": True}),
+                             ("residue", {"T2": dict(bytes=SIZE, nonzero=0)}),
+                             ("short", {"T2": dict(bytes=SIZE, nonzero=0)})):
+            with self.subTest(case=case, change=change), patch.dict(self.rows[case]["inference"], change):
+                with self.assertRaises(RuntimeError):
+                    evidence.validate(self.data)
+
+    def test_reject_late_disclosure_and_ambiguous_room_denials(self):
+        for case, change in (("crash", {"proposal": "HEALTH"}), ("cancel", {"exchanges": 1}),
+                             ("room-short", {"T2_bytes": SIZE}), ("receipt-room-short", {"eof": False}),
+                             ("receipt-room-short", {"proposal": "DEPLOY"}),
+                             ("receipt", {"result": "FINAL MATCH HEALTHY"}),
+                             ("receipt-restart", {"boundary": "external"})):
+            with self.subTest(case=case, change=change), patch.dict(self.rows[case]["room"], change):
+                with self.assertRaises(RuntimeError):
+                    evidence.validate(self.data)
+        for case in ("short", "observer-lost", "vm-lost", "residue", "receipt-room-short"):
+            self.rows[case]["room"] = self.rows["receipt"]["room"].copy()
+            with self.subTest(case=case), self.assertRaises(RuntimeError):
+                evidence.verify_case(case, self.rows[case])
+
+    def test_unrecognized_inputs_and_lost_restart_controls(self):
+        with patch.dict(self.data["inputs"]["artifacts"], initramfs="0" * 64):
+            with self.assertRaises(RuntimeError):
+                evidence.validate(self.data)
+        for phase in ("T0", "T1"):
+            proof = self.rows["restart"]["inference"][phase]
+            with patch.dict(proof, hits=proof["hits"][:-1] + [1]), self.assertRaises(RuntimeError):
+                evidence.validate(self.data)
+
+
 if __name__ == "__main__":
     unittest.main()
