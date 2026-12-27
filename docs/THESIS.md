@@ -42,8 +42,9 @@ same laptop as the guest still runs outside the guest.
 
 **No silent downgrade.** Missing, ambiguous or unknown selections fail closed.
 An unsupported request cannot become external inference, run a fallback
-actor or provision a guest. A failure after admission withholds the final
-result. An incomplete scan is an inconclusive observation even when every
+actor or provision a guest. A failed check before release withholds the
+final result. A failed receipt check after delivery cannot retract the
+bytes already sent. An incomplete scan is inconclusive even when every
 observed byte was free of monitored markers and the VM exited normally.
 
 ### Boundary and release rule
@@ -81,6 +82,17 @@ different memory range, a missing live control, a residual match or failed
 exit. Try contained mode with the external provider available and verify
 that no actor, guest, credential or inference process starts. Keep these
 controls runnable without model weights.
+
+### Reproduction
+
+Start with the [room commands](../examples/room/README.md#privacy-admission).
+The [admission policy](../examples/room/privacy.py) binds external mode
+to `qemu-guest-ram-v1`. The [supervisor](../examples/room/gate.py) checks
+the requested mode before launching an actor. Immediately before writing
+a final reply it rechecks the boundary and measured evidence.
+[Host tests](../examples/room/test_privacy.py) inject missing controls,
+scope changes and incomplete scans at that point. The
+[offline trials](ROOM-MODEL.md) additionally require pinned weights.
 
 ## Phased roadmap
 

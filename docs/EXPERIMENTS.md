@@ -14,6 +14,12 @@ test PKI inputs, historical pilot and Alpine package manifest. A changed or
 missing fixture stops the run. Review intentional fixture changes alongside
 their new hashes.
 
+The quick suite includes [privacy admission tests](../examples/room/test_privacy.py).
+The full suite runs five [fixed controls](../examples/room/README.md#privacy-admission)
+under the external boundary. Setting `AURORA_ROOM_MODELS=1` explicitly adds
+the two [offline model runs](ROOM-MODEL.md) in external mode. This harness
+has no contained inference provider.
+
 ## Prerequisites
 
 Use Python 3.12 or later with TLS 1.3 support. No pip dependencies are
