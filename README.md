@@ -1,4 +1,4 @@
-<img src="docs/logo.svg" alt="Aurora logo" width="96">
+<img src="docs/assets/mark.svg" alt="Aurora logo" width="96">
 
 # Aurora · Disposable rooms for AI agents
 
