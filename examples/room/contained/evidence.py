@@ -1,0 +1,117 @@
+"""Replay the fixed block without loading weights or starting a guest."""
+import json
+import re
+from pathlib import Path
+
+from privacy import CONTAINED, verify_observation
+from recall.fixtures import check, digest
+from workload import unique
+from .provider import CASES, positive, retired
+from .vm import PINS, QEMU, SIZE
+
+HERE = Path(__file__).resolve().parent
+PROTOCOL = "bb7fa4eb222ba9b23afe7e543ce94c855ca9b910b914d64b0e91f8100beeaaf2"
+ROOM = {"boundary", "calls", "denials", "exchanges", "kindling_steps", "vm_reserved",
+        "T0", "T1", "T2", "T0_bytes", "T1_bytes", "T2_bytes", "aligned", "exit"}
+SOURCES = ("contained/worker.cpp", "contained/image.py", "contained/vm.py", "contained/provider.py",
+           "contained/evidence.py", "contained_gate.py", "gate.py", "privacy.py",
+           "recall/fixtures.py", "../one-shot/observer.py")
+
+
+def inputs():
+    check(digest(HERE / "PROTOCOL.md") == PROTOCOL, "unrecognized protocol")
+    return {"protocol": PROTOCOL, "artifacts": PINS.copy(), "qemu": QEMU,
+            "source": {name: digest(HERE.parent / name) for name in SOURCES}}
+
+
+def integer(value, expected):
+    return type(value) is int and value == expected
+
+
+def verify_inference(case, proof):
+    header = {"boundary", "id"}
+    check(type(proof) is dict and proof["boundary"] == CONTAINED.declaration()
+          and type(proof["id"]) is str and re.fullmatch("[a-f0-9]{32}", proof["id"]), "identity")
+    if case == "unavailable":
+        check(set(proof) == header | {"observer"} and proof["observer"] == "unavailable", "refusal")
+        return "refused"
+    fields = header | {"T0", "T1", "worker"}
+    expected = {"cancel": "cancelled", "crash": "sigkill"}.get(case, "completed")
+    check(proof["worker"] == expected, "wrong worker outcome")
+    for phase in ("T0", "T1"):
+        positive(proof[phase], phase, case == "restart")
+    if case == "vm-lost":
+        check(set(proof) == fields | {"exit"} and integer(proof["exit"], -9), "missing VM loss")
+        return "unverified"
+    fields.add("written")
+    check(integer(proof["written"], SIZE), "write coverage")
+    if case == "observer-lost":
+        check(set(proof) == fields | {"observer"} and proof["observer"] == "lost", "observer loss")
+        return "unverified"
+    check(set(proof) == fields | {"T2", "exit", "shutdown"} and proof["shutdown"] is True
+          and integer(proof["exit"], 0), "shutdown")
+    if case in ("short", "residue"):
+        scan = proof["T2"]
+        check(type(scan) is dict and set(scan) == {"bytes", "nonzero"}
+              and integer(scan["bytes"], SIZE - (4096 if case == "short" else 0))
+              and integer(scan["nonzero"], int(case == "residue")), "wrong retirement control")
+        return "incomplete" if case == "short" else "residue"
+    retired(proof, proof["id"], case == "restart")
+    return "verified"
+
+
+def verify_case(case, row):
+    check(type(row) is dict and row["case"] == case and case in CASES, "wrong case")
+    status = verify_inference(case, row["inference"])
+    if case == "unavailable":
+        check(set(row) == {"case", "inference", "admitted"} and row["admitted"] is False, "admission")
+        return status, "refused"
+    check(set(row) == {"case", "inference", "admitted", "room"} and row["admitted"] is True, "room")
+    room = row["room"]
+    short = case == "room-short"
+    check(type(room) is dict and room["boundary"] == CONTAINED.declaration(), "room scope")
+    verify_observation(room, SIZE, short=short)
+    allowed = status == "verified" and row["inference"]["worker"] == "completed"
+    fields = ROOM.copy()
+    interruption = None
+    if allowed:
+        fields.add("proposal")
+        check(room["proposal"] in ("HEALTH", "DEPLOY"), "no approved proposal")
+        if room["proposal"] == "HEALTH":
+            usage = (7, 0, 1, 4, 4096)
+        else:
+            usage = (3, 1, 0, 0, 0)
+            interruption = "deployment denied"
+    else:
+        usage = (2, 0, 0, 0, 0)
+        interruption = "inference withheld"
+    for key, wanted in zip(("calls", "denials", "exchanges", "kindling_steps", "vm_reserved"), usage):
+        check(integer(room[key], wanted), "wrong action")
+    if interruption:
+        fields.add("interrupted")
+        check(room["interrupted"] == interruption, "wrong interruption")
+    if interruption or short:
+        check(set(room) == fields | {"eof"} and room["eof"] is True, "not withheld")
+        return status, "withheld"
+    check(set(room) == fields | {"result"} and room["result"] == "FINAL DIFFER HEALTHY", "release")
+    return status, "released"
+
+
+def validate(data):
+    check(type(data) is dict and set(data) == {"inputs", "rows"}, "incomplete record")
+    metadata = data["inputs"]
+    check(type(metadata) is dict and set(metadata) == {"protocol", "artifacts", "qemu", "source"}
+          and metadata["protocol"] == PROTOCOL and metadata["artifacts"] == PINS
+          and metadata["qemu"] == QEMU and type(metadata["source"]) is dict
+          and set(metadata["source"]) == set(SOURCES)
+          and all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v)
+                  for v in metadata["source"].values()), "inputs")
+    rows = data["rows"]
+    check(type(rows) is list and len(rows) == len(CASES), "block length")
+    result = [verify_case(case, row) for case, row in zip(CASES, rows, strict=True)]
+    check(len({r["inference"]["id"] for r in rows}) == len(CASES), "reused identity")
+    return result
+
+
+def replay(path):
+    return validate(json.loads(Path(path).read_text(), object_pairs_hook=unique))

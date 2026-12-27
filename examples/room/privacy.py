@@ -15,19 +15,27 @@ class Boundary:
     exclusions: tuple[str, ...]
 
     def declaration(self):
-        return (f"privacy={self.mode} boundary={self.name} base={self.base:#x} "
-                f"bytes={self.size} excludes={','.join(self.exclusions)}")
+        scope = (f"privacy={self.mode} boundary={self.name} base={self.base:#x} "
+                 f"bytes={self.size} excludes={','.join(self.exclusions)}")
+        if self.mode == "contained":
+            scope += f" inference_bytes={self.size} inference_t2=all-zero"
+        return scope
 
 
 EXTERNAL = Boundary("external", "qemu-guest-ram-v1", 0x40000000, 512 * 1024 * 1024,
                     ("host", "inference", "registers", "devices", "physical-remanence"))
 
 
+CONTAINED = Boundary("contained", "smollm2-cpu-ram-v1", EXTERNAL.base, EXTERNAL.size,
+                     ("host", "registers", "devices", "physical-remanence"))
+WITHHELD = object()
+
+
 def admit(mode, base, size):
     if type(mode) is not str or mode not in ("external", "contained"):
         raise AdmissionError("explicit privacy mode required")
     if mode == "contained":
-        raise AdmissionError("contained inference unavailable: no measured inference provider")
+        raise AdmissionError("contained inference unavailable: this adapter has no qualified provider")
     if type(base) is not int or type(size) is not int or (base, size) != (EXTERNAL.base, EXTERNAL.size):
         raise AdmissionError("observer does not match the declared guest RAM boundary")
     return EXTERNAL

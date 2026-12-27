@@ -12,7 +12,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "one-shot"))
 import observer
-from privacy import admit, verify_observation
+from privacy import WITHHELD, admit, verify_observation
 from observer import SIZE, Observer, frame_range, require
 from peer import Peer
 from timing import record_elapsed
@@ -199,6 +199,9 @@ def _exercise(kernel, directory, frames, proc, job, short, record, metrics, init
                     choice = model(actual[5:])
                 except Exception:
                     choice = None
+                if choice is WITHHELD:
+                    cancelled = "inference withheld"
+                    continue
                 if choice is END_PROBE:
                     cancelled = "observation complete"
                     continue
@@ -256,10 +259,17 @@ def _exercise(kernel, directory, frames, proc, job, short, record, metrics, init
 
 def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), *,
           privacy_mode=None, job=None, initrd=None, probe=None, learned=False, audit=None,
-          session=None, model=None):
+          session=None, model=None, provider=None):
     if audit is not None:
         audit.clear()
-    boundary = admit(privacy_mode, observer.BASE, observer.SIZE)
+    if provider is None:
+        boundary = admit(privacy_mode, observer.BASE, observer.SIZE)
+    else:
+        from contained.provider import Provider
+        require(type(provider) is Provider and model is None and job is not None
+                and versions == job.versions and frames == frame_range(kernel), "invalid provider")
+        boundary = provider.bind(privacy_mode, observer.BASE, observer.SIZE, kernel, job)
+        model = provider
     require(SIZE == boundary.size, "room size mismatch")
     job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
     outputs = job.outputs
@@ -285,9 +295,14 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
                               initrd, probe, learned, session=session, model=model)
             if result is not None:
                 require(not short and "interrupted" not in metrics, "unexpected release")
-                require(admit(boundary.mode, observer.BASE, observer.SIZE) == boundary
-                        and metrics.get("boundary") == boundary.declaration(), "boundary changed")
                 verify_observation(metrics, boundary.size)
+                if provider is None:
+                    confirmed = admit(boundary.mode, observer.BASE, observer.SIZE)
+                else:
+                    confirmed = provider.confirm(privacy_mode, observer.BASE, observer.SIZE,
+                                                 metrics, result)
+                require(confirmed == boundary and metrics.get("boundary") == boundary.declaration(),
+                        "boundary changed")
         except Exception:
             # Leave the exception context before reporting a fixed diagnostic.
             result = None
