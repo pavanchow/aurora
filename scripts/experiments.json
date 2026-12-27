@@ -32,6 +32,7 @@
     "git"
   ],
   "sha256": {
+    "examples/room/contained/records/03-regression.json": "99ad0c00388cc081d87d37965cdfba92e88f412ef29d89e5ac8d2313d4ed71f0",
     "examples/room/contained/records/02-aligned.json": "7e7b6d8d784ddba1e2563460b65571c49675bceb9dd433d0e24b8e07a9bf9cd3",
     "examples/room/contained/records/01-incomplete.json": "36d64d397f0f269309ad8721ade0dc159cfc8fe6e28a78a8ec614386ad072a2e",
     "examples/room/workloads/continuity.json": "6485243561904d9166577c4868b6a074bca526c2cfba13afc61b10139321cc97",
