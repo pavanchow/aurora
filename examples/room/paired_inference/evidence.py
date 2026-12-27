@@ -62,7 +62,8 @@ def verify_costs(case, costs):
 
 
 def validate(header, rows):
-    check(set(header) == {"manifest", "revision", "linux_initrd", "host"}
+    check(set(header) == {"manifest", "revision", "linux_initrd", "host", "tls"}
+          and set(header["tls"]) == {"root.crt", "chain.crt"} and all(map(hex_id, header["tls"].values()))
           and header["manifest"] == manifest() and hex_id(header["revision"], 40)
           and hex_id(header["linux_initrd"]) and re.fullmatch(r"macOS [0-9.]+ arm64 Python [0-9.]+",
                                                                header["host"]), "metadata")
@@ -111,7 +112,7 @@ def report(path):
             matched += int(same)
             if not same:
                 print(model, a["trial"]["case"], "decision or status differs")
-            if same and outcomes[i][0] == "verified":
+            if same and outcomes[i][0] == "verified" and not a["trial"]["case"].endswith("room-short"):
                 selected.append((a["cost"], b["cost"]))
                 differences.append((b["cost"]["elapsed_ns"] - a["cost"]["elapsed_ns"]) / 1e6)
         print(model, "matched", matched, "of 14 pairs")

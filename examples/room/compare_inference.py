@@ -51,6 +51,10 @@ def attempt(row, brokers, directory, draw, prior):
     return provider.reference if case in CRASH else None
 
 
+def public_fixture(root):
+    return {name: digest(root / name) for name in ("root.crt", "chain.crt")}
+
+
 def collect(output):
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     subprocess.run(["git", "diff", "--quiet", commit, "--", "examples", "scripts", "kernel"],
@@ -60,6 +64,7 @@ def collect(output):
         certificates(root)
         brokers = Brokers.build(root / "root.crt")
         header = {"revision": commit, "manifest": manifest(), "linux_initrd": brokers.checksum,
+                  "tls": public_fixture(root),
                   "host": f"macOS {platform.mac_ver()[0]} {platform.machine()} Python {platform.python_version()}"}
         print(json.dumps(header), file=stream, flush=True)
         crash = {}
@@ -83,7 +88,8 @@ def collect(output):
                 print("incomplete attempt", flush=True)
             finally:
                 print(json.dumps(row), file=stream, flush=True)
-        if header["manifest"] != manifest() or digest(brokers.initrd) != brokers.checksum:
+        if (header["manifest"] != manifest() or digest(brokers.initrd) != brokers.checksum
+                or public_fixture(root) != header["tls"]):
             print('{"failed":"inputs changed"}', file=stream, flush=True)
             raise RuntimeError("inputs changed")
 
