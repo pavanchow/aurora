@@ -133,6 +133,20 @@ one signed supervisor. It supplies no persistent hardware version floor,
 independent vendor firmware baseline, chain into a native Aurora entry
 point or Pi secure-boot evidence.
 
+### Serial capture revision
+
+The [initial transfer and boot](nitro-boot.log) produced no authenticated
+result. A direct snapshot lookup caught a resource that the tag index
+missed. The next upload passed full readback, but the EC2 console was
+empty after shutdown. The returned firmware databases matched the build.
+That match alone cannot establish what ran.
+
+For the next pair, the signed kernel command line selects the serial
+consoles explicitly. A successful launcher allows 50 seconds for capture
+after emitting the frame. The UKI, nonce and temporary signing keys
+were rebuilt. The [second set of pins](nitro-boot.log) was computed
+locally before boot. The acceptance criteria above are unchanged.
+
 ## Local preparation
 
 The ARM64 rehearsal started the existing Aurora artifact, read back

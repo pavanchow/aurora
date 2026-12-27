@@ -39,7 +39,8 @@ if set(readback) != set(selected) or any(readback[k].data != v.data for k,v in s
 PY
 printf 'NAME="Amazon Linux"\nVERSION="2023"\nID=amzn\nVERSION_ID=2023\nPRETTY_NAME="Aurora supervised launch bench"\n' > os-release
 ukify build --linux="$linux/vmlinuz" --initrd="$linux/initrd" \
-    --cmdline='panic=1 quiet' --os-release=@os-release --uname="$(basename "$src"/lib/modules/*)" \
+    --cmdline='panic=1 quiet console=ttyS0,115200n8 console=ttyAMA0,115200n8' \
+    --os-release=@os-release --uname="$(basename "$src"/lib/modules/*)" \
     --stub="$src/usr/lib/systemd/boot/efi/linuxaa64.efi.stub" --output=unsigned.efi
 sbsign --key "$keys/db.key" --cert db.crt --output BOOTAA64.EFI unsigned.efi
 sbsign --key "$keys/untrusted.key" --cert untrusted.crt --output other.efi unsigned.efi
@@ -56,7 +57,7 @@ source = Path(sys.argv[1])
 inputs = {
     b".linux": (source / "vmlinuz").read_bytes(),
     b".initrd": (source / "initrd").read_bytes(),
-    b".cmdline": b"panic=1 quiet",
+    b".cmdline": b"panic=1 quiet console=ttyS0,115200n8 console=ttyAMA0,115200n8",
     b".osrel": Path("os-release").read_bytes(),
 }
 for name in ("BOOTAA64.EFI", "other.efi"):

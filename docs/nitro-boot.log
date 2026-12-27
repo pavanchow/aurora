@@ -1,0 +1,55 @@
+29.11   EC2 signed-boot trials   UTC
+Initial profile fd157b5. See nitro-local.log for the exact disks and firmware variables.
+
+2026-12-26, first transfer. No AMI or instance was created.
+Selected operator output and error from EBS ListSnapshotBlocks.
+23:54:08 approved verified disk and UEFI pins 76 of 2048 blocks
+23:54:10 bounded snapshot started
+stopped ResourceNotFoundException
+The first two tag inventories missed the completed snapshot. A direct query
+by the recorded ID found it with the expected owner and tag. It was deleted.
+The subsequent direct lookup returned InvalidSnapshot.NotFound.
+
+2026-12-26 to 2026-12-27, second transfer and first EC2 boot.
+23:58:28 all ledger IDs and tag inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0
+23:58:28 approved verified disk and UEFI pins 76 of 2048 blocks
+23:58:30 bounded snapshot started
+23:58:43 direct readback pending propagation, recorded snapshot still exists
+23:59:26 direct readback pending propagation, recorded snapshot still exists
+23:59:39 EBS direct readback and block map identical
+23:59:40 private AMI registered, UEFI store verified
+23:59:41 one-instance stack accepted, create timeout 10 min, expiry action DELETE
+23:59:45 instance requested c7g.large auto-delete root no public address
+23:59:45 awaiting independent verifier input
+00:05:09 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 2
+00:05:17 cleanup confirmed in two inventories
+stopped TimeoutError
+The EC2 state reached stopped with Client.InstanceInitiatedShutdown.
+UEFI PK, KEK, db and dbx matched, SecureBootEnable was 1. Neither buffered
+nor latest serial output contained a frame. No evidence of guest execution
+or authenticated PCRs was accepted. The interface briefly remained visible
+after EC2 reported InvalidNetworkInterfaceID.NotFound on deletion.
+
+2026-12-27, new serial profile before any new boot.
+New temporary keys, challenge, firmware databases, explicit serial consoles
+and a 50 second capture window after emission. Same Aurora guest.
+Local SHA256 digests
+b3816f2d5c255226d9f8638653aadf21d8cd34f3fed017061829f628b133381c  guest.elf
+a9fd982efb77452b5e6384d23bf852f768265783efa63910f953c2b26fbe0063  tpm
+0eb0fd10e8f9b0da398d99a9811128b3e175ef991378eb77c5ecd7c25a054e49  build/initrd
+8ce09e1cbb5aa42e3bcf6eac48651dc532c0d3fb8ed364ec78ee2c4790fe126e  uki/BOOTAA64.EFI
+92eaa8e72ccd9a337121bac2720e6d052a5846447294a26d007714ea86068905  uki/other.efi
+1c00e3f59521d2a9bc265307908c55fdd069e3f10b5d11f80cda2f1399772efc  uki/uefi.aws
+ff36a0e44ce941e4a694c039b702277ccaca1147dd31f09e0c6c510779249c57  uki/trusted.raw
+6d69724b69f3b79b15e3d97175fbdca7d0c45339e3a0a312cca3d0079ead2726  uki/refused.raw
+Local predictions for the enrolled image
+PCR12 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+PCR4 86af5109b58e668b046bb9118c8f67f10b4c62a71cec110cba274b4432f238fa34419e53d386036cb33d476cf578dd9b
+PCR7 721430c07a85eceaaf63d0389764d64ec3e5523de93b977c6694579b72038edd454cabf202749b5d6c5fdd793fa30441
+
+Local QEMU firmware, selected lines. The terminal wait for the other signer hit timeout 124.
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+session stopped: missing instance binding
+BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl BENCH 1" [device path omitted]: Access Denied
+BdsDxe: No bootable option or device was found.

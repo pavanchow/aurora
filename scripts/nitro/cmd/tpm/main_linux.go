@@ -75,7 +75,8 @@ func run() error {
 	if _, err := unix.IoctlGetTermios(int(os.Stdout.Fd()), unix.TCGETS); err == nil {
 		_ = unix.IoctlSetInt(int(os.Stdout.Fd()), unix.TCSBRK, 1)
 	}
-	time.Sleep(time.Second)
+	// Leave time for an EC2 serial capture while the instance is running.
+	time.Sleep(50 * time.Second)
 	return nil
 }
 

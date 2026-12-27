@@ -184,7 +184,9 @@ and its resources before proceeding.
 Use a fresh private AMI from the checked GPT disk. One option is a
 one-GiB EBS direct snapshot with 512 KiB blocks. Write nonzero blocks,
 authenticate each checksum, complete the snapshot, then compare the
-full block map and read back every written block. Register an ARM64 HVM
+full block map and read back every written block. The EC2 and EBS APIs
+can disagree briefly about snapshot visibility. Recheck ownership and
+state by ID before a bounded retry. Register an ARM64 HVM
 AMI with ENA, UEFI, NitroTPM v2.0, root `/dev/xvda` and delete-on-termination.
 Supply the exact pre-encoded `uefi.aws` without another base64 conversion.
 Check the returned UEFI store against the build. Follow the
@@ -194,7 +196,9 @@ management key, no data disk, no inbound or outbound rules and IMDS
 disabled. Bound the instance lifetime independently of the guest.
 
 Keep the raw console private. Fetch the latest and buffered EC2
-console output through the authenticated API. Bind `INSTANCE` to the
+console output through the authenticated API, including while the
+instance is running. After writing its frame PID 1 allows 50 seconds
+for capture. Check that the instance subsequently stops. Bind `INSTANCE` to the
 actual launch response. The verifier consumes a challenge only once
 in a persistent directory under operator control.
 
@@ -251,4 +255,6 @@ Silence or an unrelated boot device failure is inconclusive.
 Terminate instances even on failure. Deregister private images and remove
 snapshots, leftover volumes, interfaces, groups, temporary access keys
 and any provisioning stacks. Check the region twice by tags and resource
-IDs. Guest shutdown alone does not establish teardown.
+IDs. A tag query missed a snapshot in one trial. Require direct checks
+of every recorded ID and its owner, including storage and stacks, before
+declaring cleanup. Guest shutdown alone does not establish teardown.
