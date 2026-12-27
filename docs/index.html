@@ -4,801 +4,341 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
-<title>Aurora: an amnesic RAM-only aarch64 kernel | Pavan Nallamothu</title>
-<meta name="description" content="Aurora is a from-scratch aarch64 kernel in Rust that runs in RAM and erases a defined set of session-owned memory regions on wipe. By Pavan Nallamothu.">
+<title>Aurora · Disposable rooms for AI agents</title>
+<meta name="description" content="Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.">
 <meta name="author" content="Pavan Nallamothu">
-<meta name="keywords" content="aurora, aurora kernel, amnesic operating system, RAM-only kernel, aarch64 kernel, no_std Rust kernel, disposable agent rooms, ChaCha20-Poly1305, TLS 1.3 from scratch, EL0 isolation, secure memory wipe, QEMU virt, bare-metal Rust, write a kernel from scratch, Pavan Nallamothu, pavanchow">
+<meta name="keywords" content="AI agents, disposable agent rooms, Rust kernel, AArch64, operating systems, capability security, memory cleanup, QEMU, UEFI, Pavan Nallamothu">
 <link rel="canonical" href="https://pavanchow.github.io/aurora/">
-<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/svg+xml" href="assets/mark.svg">
 <link rel="author" href="https://github.com/pavanchow">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Pavan Nallamothu">
+<meta property="og:site_name" content="Aurora">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Aurora: an amnesic RAM-only aarch64 kernel | Pavan Nallamothu">
-<meta property="og:description" content="A from-scratch aarch64 kernel that runs in RAM, authenticates over a hand-written TLS 1.3 client, and has a test-scoped wipe of named session regions. The boot gate runs in QEMU.">
+<meta property="og:title" content="Aurora · Disposable rooms for AI agents">
+<meta property="og:description" content="Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.">
 <meta property="og:url" content="https://pavanchow.github.io/aurora/">
 <meta property="og:image" content="https://pavanchow.github.io/aurora/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Aurora by Pavan Nallamothu">
+<meta property="og:image:alt" content="Aurora · Disposable rooms for AI agents">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Aurora: an amnesic RAM-only aarch64 kernel | Pavan Nallamothu">
-<meta name="twitter:description" content="Vault entries rest encrypted in RAM. A wipe zeroes a defined set of session-owned regions and the boot gate checks the scoped sentinel is gone in QEMU.">
+<meta name="twitter:title" content="Aurora · Disposable rooms for AI agents">
+<meta name="twitter:description" content="Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.">
 <meta name="twitter:image" content="https://pavanchow.github.io/aurora/og-image.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","@id":"https://pavanchow.github.io/aurora/#software","name":"Aurora","applicationCategory":"SecurityApplication","operatingSystem":"bare-metal aarch64 (QEMU virt)","description":"Aurora v0.7.0 is an unpublished release candidate for a RAM-only aarch64 research kernel. It runs private EL0 tasks, authenticates TLS 1.3 connections and tests scoped session teardown in QEMU.","url":"https://pavanchow.github.io/aurora/","image":"https://pavanchow.github.io/aurora/og-image.png","softwareVersion":"0.7.0","programmingLanguage":"Rust","codeRepository":"https://github.com/pavanchow/aurora","license":"https://opensource.org/licenses/MIT","datePublished":"2026-08-21","author":{"@id":"https://github.com/pavanchow#person"},"publisher":{"@id":"https://github.com/pavanchow#person"},"keywords":"amnesic operating system, RAM-only kernel, aarch64 kernel, no_std Rust kernel, ChaCha20-Poly1305, TLS 1.3 from scratch, EL0 isolation, secure memory wipe","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["Boots on aarch64 in QEMU and runs entirely in RAM","Durable-write guard that refuses every persistent write","Encrypted in-memory vault using from-scratch ChaCha20-Poly1305 (RFC 8439)","TLS 1.3 with X25519MLKEM768, X25519 or P-384 and classical authentication","Independent signed EL0 tasks with private roots and explicit migration in test builds","Disposable virtual machines with a bounded room protocol and supervised release","Register and stack checks at terminal wipe boundaries in QEMU"]},{"@type":"Person","@id":"https://github.com/pavanchow#person","name":"Pavan Nallamothu","alternateName":"pavanchow","url":"https://github.com/pavanchow","jobTitle":"Software Engineer and Security Researcher","knowsAbout":["Rust","operating systems","kernels","aarch64","cryptography","TLS","memory safety","security"],"sameAs":["https://github.com/pavanchow","https://hackerone.com/pavanchow","https://www.linkedin.com/in/pavanchow/","https://orcid.org/0009-0009-1481-6629"]},{"@type":"WebSite","@id":"https://pavanchow.github.io/aurora/#website","name":"Aurora by Pavan Nallamothu","url":"https://pavanchow.github.io/aurora/","author":{"@id":"https://github.com/pavanchow#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Pavan Nallamothu","item":"https://github.com/pavanchow"},{"@type":"ListItem","position":2,"name":"Aurora","item":"https://pavanchow.github.io/aurora/"}]},{"@type":"WebPage","@id":"https://pavanchow.github.io/aurora/#webpage","url":"https://pavanchow.github.io/aurora/","name":"Aurora: an amnesic RAM-only aarch64 kernel | Pavan Nallamothu","isPartOf":{"@id":"https://pavanchow.github.io/aurora/#website"},"about":{"@id":"https://pavanchow.github.io/aurora/#software"},"author":{"@id":"https://github.com/pavanchow#person"},"inLanguage":"en"}]}</script>
-<style>
-  :root {
-    --bg: #f5f5f7;
-    --panel: #ffffff;
-    --panel-2: #fbfbfd;
-    --text: #1d1d1f;
-    --ink: #1d1d1f;
-    --muted: #6e6e73;
-    --border: #d2d2d7;
-    --line: #e4e4e8;
-    --accent: #0d9488;
-    --accent2: #7c3aed;
-    --accent-soft: #d5f3ee;
-    --run: #34c759;
-    --blocked: #ff9f0a;
-    --fault: #ff3b30;
-    --evict: #7c3aed;
-    --idle: #c7c7cc;
-    --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.05);
-    --radius: 14px;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
-
-  /* Base body first. */
-  body {
-    font-family: var(--sans);
-    background: #fff;
-    color: var(--text);
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  /* The dark override MUST come after the base body rule and must re-declare
-     both the variables and the body background, otherwise dark Chrome renders
-     dark text on a white body. */
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #000000;
-      --panel: #1c1c1e;
-      --panel-2: #2c2c2e;
-      --text: #f5f5f7;
-      --ink: #f5f5f7;
-      --muted: #98989d;
-      --border: #38383a;
-      --line: #26262a;
-      --accent: #2dd4bf;
-      --accent2: #a78bfa;
-      --accent-soft: #0c2b28;
-      --run: #30d158;
-      --blocked: #ff9f0a;
-      --fault: #ff453a;
-      --evict: #a78bfa;
-      --idle: #48484a;
-      --shadow: 0 1px 3px rgba(0,0,0,0.5), 0 8px 24px rgba(0,0,0,0.4);
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://pavanchow.github.io/aurora/#software",
+      "name": "Aurora",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "bare-metal aarch64 (QEMU virt)",
+      "description": "Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.",
+      "url": "https://pavanchow.github.io/aurora/",
+      "image": "https://pavanchow.github.io/aurora/og-image.png",
+      "softwareVersion": "0.7.0-rc",
+      "programmingLanguage": "Rust",
+      "codeRepository": "https://github.com/pavanchow/aurora",
+      "license": "https://opensource.org/licenses/MIT",
+      "datePublished": "2026-08-21",
+      "author": {
+        "@id": "https://github.com/pavanchow#person"
+      },
+      "publisher": {
+        "@id": "https://github.com/pavanchow#person"
+      },
+      "keywords": "AI agents, disposable agent rooms, Rust kernel, AArch64, operating systems, capability security, memory cleanup, QEMU, UEFI, Pavan Nallamothu",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "Boots on aarch64 in QEMU and runs entirely in RAM",
+        "Durable-write guard that refuses every persistent write",
+        "Encrypted in-memory vault using from-scratch ChaCha20-Poly1305 (RFC 8439)",
+        "TLS 1.3 with X25519MLKEM768, X25519 or P-384 and classical authentication",
+        "Independent signed EL0 tasks with private roots and explicit migration in test builds",
+        "Disposable virtual machines with a bounded room protocol and supervised release",
+        "Register and stack checks at terminal wipe boundaries in QEMU"
+      ]
+    },
+    {
+      "@type": "Person",
+      "@id": "https://github.com/pavanchow#person",
+      "name": "Pavan Nallamothu",
+      "alternateName": "pavanchow",
+      "url": "https://github.com/pavanchow",
+      "jobTitle": "Software Engineer and Security Researcher",
+      "knowsAbout": [
+        "Rust",
+        "operating systems",
+        "kernels",
+        "aarch64",
+        "cryptography",
+        "TLS",
+        "memory safety",
+        "security"
+      ],
+      "sameAs": [
+        "https://github.com/pavanchow",
+        "https://hackerone.com/pavanchow",
+        "https://www.linkedin.com/in/pavanchow/",
+        "https://orcid.org/0009-0009-1481-6629"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://pavanchow.github.io/aurora/#website",
+      "name": "Aurora by Pavan Nallamothu",
+      "url": "https://pavanchow.github.io/aurora/",
+      "author": {
+        "@id": "https://github.com/pavanchow#person"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Pavan Nallamothu",
+          "item": "https://github.com/pavanchow"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Aurora",
+          "item": "https://pavanchow.github.io/aurora/"
+        }
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://pavanchow.github.io/aurora/#webpage",
+      "url": "https://pavanchow.github.io/aurora/",
+      "name": "Aurora · Disposable rooms for AI agents",
+      "isPartOf": {
+        "@id": "https://pavanchow.github.io/aurora/#website"
+      },
+      "about": {
+        "@id": "https://pavanchow.github.io/aurora/#software"
+      },
+      "author": {
+        "@id": "https://github.com/pavanchow#person"
+      },
+      "inLanguage": "en"
     }
-    body {
-      background: #000;
-      color: var(--text);
-    }
-  }
-
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  code { font-family: var(--mono); font-size: .92em; background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
-
-  /* Nav */
-  nav { position: sticky; top: 0; z-index: 30; background: rgba(255,255,255,.82); backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--border); }
-  @media (prefers-color-scheme: dark){ nav { background: rgba(0,0,0,.72); } }
-  nav .row { display: flex; justify-content: space-between; align-items: center; height: 56px; max-width: 1100px; margin: 0 auto; padding: 0 24px; }
-  nav .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
-  nav .brand .gem { width: 15px; height: 15px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-  nav .links { display: flex; gap: 24px; align-items: center; }
-  nav .links a { color: var(--text); font-size: 14.5px; }
-  nav .links .v { color: var(--muted); font-family: var(--mono); font-size: 12px; }
-  @media (max-width: 640px){ nav .links a:not(.gh){ display: none; } }
-
-  /* Hero */
-  .hero { text-align: center; padding: 80px 24px 26px; max-width: 1100px; margin: 0 auto; }
-  .hero .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
-  .hero h1 { font-size: clamp(42px, 7.2vw, 72px); line-height: 1.04; letter-spacing: -.035em; font-weight: 680; margin: 16px 0 0; text-wrap: balance; }
-  .hero .sub { max-width: 720px; margin: 22px auto 0; font-size: clamp(17px, 2.1vw, 21px); color: var(--muted); }
-  .cta { display: inline-flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 32px; }
-  .btn { display: inline-block; padding: 13px 26px; border-radius: 999px; font-size: 15px; font-weight: 600; border: 1px solid var(--ink); color: var(--ink); transition: opacity .15s ease; }
-  .btn:hover { opacity: .75; text-decoration: none; }
-  .btn.primary { background: var(--ink); color: #fff; }
-
-  .stage { max-width: 1100px; margin: 0 auto; padding: 6px 24px 0; }
-  .stagenote { color: var(--muted); font-size: 13.5px; max-width: 820px; margin: 6px 4px 2px; }
-
-  main { max-width: 1100px; margin: 0 auto; padding: 0; }
-
-  .panel {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    padding: 20px;
-    margin: 16px 0;
-  }
-  .panel h2 {
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--muted);
-    margin: 0 0 14px;
-    font-weight: 600;
-  }
-
-  .btnrow { display: flex; flex-wrap: wrap; gap: 10px; }
-  .panel button, .btnrow button {
-    border: none;
-    border-radius: 980px;
-    padding: 9px 18px;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    font-family: var(--sans);
-    background: var(--panel-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    transition: transform 0.05s ease, filter 0.15s ease;
-  }
-  .panel button:hover, .btnrow button:hover { filter: brightness(0.97); }
-  .panel button:active, .btnrow button:active { transform: scale(0.97); }
-  .panel button:disabled, .btnrow button:disabled { opacity: 0.4; cursor: default; }
-  .panel button.primary, .btnrow button.primary { background: var(--accent); color: #fff; border-color: transparent; }
-  .panel button.danger, .btnrow button.danger { background: var(--fault); color: #fff; border-color: transparent; }
-  .panel button.ghost, .btnrow button.ghost { background: transparent; }
-
-  .stepbox {
-    background: var(--accent-soft);
-    border: 1px solid var(--accent);
-    color: var(--text);
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin-bottom: 16px;
-  }
-  .stepbox .st { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; }
-  .stepbox .sh { font-size: 18px; font-weight: 600; margin: 2px 0 4px; }
-  .stepbox .sd { font-size: 14px; color: var(--muted); }
-  .stepbox.wipe { background: rgba(255,59,48,0.12); border-color: var(--fault); }
-  .stepbox.wipe .st { color: var(--fault); }
-  .stepbox.done { background: rgba(52,199,89,0.12); border-color: var(--run); }
-  .stepbox.done .st { color: var(--run); }
-
-  .steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-  .steps .s {
-    font-size: 11px; font-family: var(--mono); padding: 3px 9px; border-radius: 980px;
-    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
-  }
-  .steps .s.active { background: var(--accent); color: #fff; border-color: transparent; }
-  .steps .s.past { color: var(--text); border-color: var(--accent); }
-
-  .stats { display: flex; flex-wrap: wrap; gap: 24px; }
-  .stat { min-width: 120px; }
-  .stat .v { font-size: 24px; font-weight: 700; font-family: var(--mono); letter-spacing: -0.01em; }
-  .stat .v.zero { color: var(--run); }
-  .stat .k { font-size: 12px; color: var(--muted); }
-
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 820px) { .two { grid-template-columns: 1fr; } }
-
-  .keyrow { display: flex; flex-wrap: wrap; gap: 3px; }
-  .kb {
-    font-family: var(--mono); font-size: 11px; width: 24px; height: 22px;
-    display: flex; align-items: center; justify-content: center;
-    border-radius: 4px; background: var(--evict); color: #fff;
-    transition: background 0.25s ease, color 0.25s ease;
-  }
-  .kb.zero { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); }
-  .keystate { font-size: 13px; color: var(--muted); margin-top: 10px; }
-
-  .ramgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
-  .rb {
-    font-family: var(--mono); font-size: 10px; height: 22px;
-    display: flex; align-items: center; justify-content: center;
-    border-radius: 4px; background: var(--panel-2); color: var(--muted);
-    border: 1px solid var(--border);
-    transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease;
-  }
-  .rb.nonce { background: rgba(255,159,10,0.20); color: var(--blocked); border-color: transparent; }
-  .rb.cipher { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-  .rb.tag { background: rgba(124,58,237,0.20); color: var(--evict); border-color: transparent; }
-  .rb.sentinel { background: rgba(255,59,48,0.20); color: var(--fault); border-color: var(--fault); }
-
-  .readout {
-    font-family: var(--mono); font-size: 14px; margin-top: 12px;
-    padding: 8px 10px; border-radius: 8px; background: var(--panel-2);
-    border: 1px solid var(--border); word-break: break-all;
-  }
-  .readout .lbl { color: var(--muted); font-size: 12px; }
-  .readout .plain { color: var(--fault); }
-  .readout .gone { color: var(--run); }
-
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); font-family: var(--mono); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-  td.cipher { color: var(--accent); word-break: break-all; }
-  td.plain { color: var(--fault); }
-  .emptxt { color: var(--muted); font-size: 13px; font-family: var(--sans); }
-
-  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 12px; }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-
-  ol.howto { padding-left: 20px; }
-  ol.howto li { margin: 8px 0; }
-  .howto code { font-family: var(--mono); background: var(--panel-2); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); }
-  .sublabel { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
-
-  /* How-to card (collapsed by default) */
-  details.howto-details { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px 20px; margin: 10px 0 4px; }
-  details.howto-details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 9px; padding: 12px 0; }
-  details.howto-details > summary::-webkit-details-marker { display: none; }
-  details.howto-details > summary h2 { margin: 0; font-size: 16px; font-weight: 600; text-transform: none; letter-spacing: -0.01em; color: var(--text); }
-  details.howto-details > summary::before { content: "\25B8"; color: var(--accent); transition: transform .15s; flex: none; }
-  details.howto-details[open] > summary::before { transform: rotate(90deg); }
-  details.howto-details > .howto { margin: 6px 0 16px; }
-
-  /* Narrative sections */
-  section.band { padding: 80px 0; border-top: 1px solid var(--line); }
-  .band h2.big { font-size: clamp(26px, 4.2vw, 38px); line-height: 1.12; letter-spacing: -.025em; font-weight: 660; text-align: center; max-width: 800px; margin: 0 auto; text-transform: none; color: var(--text); }
-  .band .lead { max-width: 720px; margin: 16px auto 0; text-align: center; color: var(--muted); font-size: 17px; }
-  .band .grid3 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 34px; }
-  @media (max-width: 780px){ .band .grid3 { grid-template-columns: 1fr; } }
-  .band .fcard { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow); }
-  .band .fcard h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -.02em; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-  .band .fcard p { margin: 0; color: var(--muted); font-size: 15px; }
-  .ptag { font-family: var(--mono); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
-  .cmp { max-width: 820px; margin: 34px auto 0; }
-  .cmp .crow { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr; gap: 12px 34px; padding: 22px 0; border-top: 1px solid var(--line); }
-  .cmp .crow:first-child { border-top: none; }
-  .cmp .crow b { font-size: 17px; letter-spacing: -.01em; }
-  .cmp .crow p { color: var(--muted); font-size: 15px; margin: 0; }
-  .cmp .crow.self b { color: var(--accent); }
-  @media (max-width: 640px){ .cmp .crow { grid-template-columns: 1fr; gap: 5px; } }
-  pre.block { background: #15161c; color: #ececf4; border-radius: 14px; padding: 20px 22px; font-family: var(--mono); font-size: 13px; line-height: 1.6; overflow-x: auto; max-width: 840px; margin: 30px auto 0; white-space: pre; }
-  pre.block .cm { color: #8a8d9a; } pre.block .g { color: #7fd6a0; } pre.block .p { color: #5eead4; }
-
-  footer { text-align: center; color: var(--muted); font-size: 15px; padding: 56px 24px; border-top: 1px solid var(--line); }
-  footer .name { color: var(--text); font-weight: 600; }
-  footer p + p { margin-top: 10px; }
-
-  @media (max-width: 640px){ .hero { padding: 56px 20px 20px; } section.band { padding: 60px 0; } }
-</style>
+  ]
+}
+</script>
+<link rel="preload" as="font" type="font/woff2" href="assets/inter.woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/sky.js"></script>
+<script defer src="assets/wipe.js"></script>
+<script defer src="assets/lab.js"></script>
 </head>
-<body>
-<noscript><div class="wrap" style="padding:40px 24px;color:#6a6d78">Aurora v0.7.0 is an unpublished release candidate for a bootable aarch64 kernel by Pavan Nallamothu. It runs entirely in RAM, keeps an encrypted vault in memory with from-scratch ChaCha20-Poly1305, speaks a from-scratch TLS 1.3 client, and zeroes the session key plus a defined set of session-owned regions on wipe, panic, and shutdown. no_std, no_main, zero external crates. The scoped wipe is tested in QEMU. Source: <a href="https://github.com/pavanchow/aurora">github.com/pavanchow/aurora</a>.</div></noscript>
-
-<nav><div class="row">
-  <div class="brand"><img src="logo.svg" class="brandlogo" alt="" width="22" height="22">Aurora</div>
-  <div class="links"><a href="#sim">Model</a><a href="#proof">Proof</a><a href="#compare">Compare</a><a href="#inside">Inside</a><a href="#architecture">Architecture</a><a href="#use">Build it</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">Hardening</a><a class="gh" href="https://github.com/pavanchow/aurora">GitHub</a><span class="v">v0.7.0 RC</span></div>
-</div></nav>
-
-<header class="hero">
-  <img src="logo.svg" alt="Aurora logo" width="72" height="72" style="display:block;margin:0 auto 12px">
-  <p class="eyebrow">Rust · no_std aarch64 · scoped zeroization</p>
-  <h1>Erase what it<br>owns.</h1>
-  <p class="sub">Aurora is a RAM-only aarch64 kernel for disposable agent sessions. It boots in QEMU, stores vault entries encrypted and scrubs the session key and named regions at teardown. This page models a session in the browser. The <a href="#proof">measurements</a> come from separate kernel runs.</p>
-  <div class="cta">
-    <a class="btn primary" href="#sim">Watch a session wipe</a>
-    <a class="btn" href="https://github.com/pavanchow/aurora">View on GitHub</a>
+<body id="top">
+<a class="skip" href="#sim">Skip to interactive demo</a>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h8"/></symbol>
+  <symbol id="play-icon" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+  <symbol id="restart" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+  <symbol id="room-icon" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9ZM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.8-.25.8-.56v-2.16c-3.25.71-3.94-1.38-3.94-1.38-.53-1.35-1.3-1.7-1.3-1.7-1.04-.72.08-.71.08-.71 1.16.08 1.78 1.19 1.78 1.19 1.04 1.77 2.71 1.26 3.38.96.1-.75.4-1.26.73-1.55-2.59-.3-5.31-1.29-5.31-5.74 0-1.27.45-2.3 1.19-3.12-.12-.3-.52-1.48.12-3.08 0 0 .97-.32 3.19 1.19a11.1 11.1 0 0 1 5.82 0c2.22-1.51 3.19-1.19 3.19-1.19.64 1.6.24 2.78.12 3.08.74.82 1.19 1.85 1.19 3.12 0 4.46-2.73 5.43-5.33 5.73.42.36.79 1.07.79 2.15v3.21c0 .31.21.68.81.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+</svg>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/mark.svg" width="34" height="36" alt="">Aurora</a>
+    <a class="version" href="#use">v0.7.0 RC</a>
+    <nav aria-label="Sections" id="sections">
+      <a href="#sim">Demo</a><a href="#proof">Research</a><a href="#inside">Kernel</a><a href="#use">Run locally</a>
+    </nav>
+    <button id="menu" aria-label="Toggle navigation" aria-controls="sections" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <a class="button source" href="https://github.com/pavanchow/aurora"><svg><use href="#github"/></svg>GitHub<svg><use href="#external"/></svg></a>
   </div>
 </header>
-
-<div class="stage" id="sim">
-  <p class="stagenote">This is a browser model of Aurora's amnesic core. The ciphertext below is a real ChaCha20 keystream (RFC 8439) running in your browser; the authentication tag shown is illustrative. The real bootable kernel and full source are on <a href="https://github.com/pavanchow/aurora">GitHub</a>.</p>
-
-  <details class="howto-details">
-    <summary><h2>How to use this visualization</h2></summary>
-    <ol class="howto">
-      <li><b>Step through a session.</b> Press <code>Next step</code> to advance one stage at a time, or <code>Play</code> to auto-advance. Press <code>Back</code> to revisit a stage, and <code>Reset</code> to start over.</li>
-      <li><b>Watch the key appear.</b> At <code>session start</code> a fresh session key is generated and shown byte by byte. This key encrypts every secret in the vault.</li>
-      <li><b>Seal secrets.</b> As secrets go into the vault, the <code>Vault region</code> grid fills with nonce, ciphertext, and tag bytes. The <code>Vault contents</code> table shows the plaintext that went in next to the ciphertext that is actually stored.</li>
-      <li><b>Run the task.</b> The agent task runs on the sealed secrets and leaves scratch bytes in the <code>Frame pool</code>. The sentinel planted by the amnesia proof stays readable as <code>SENTINEL::AURORA</code>.</li>
-      <li><b>Wipe.</b> The wipe runs in order. The <b>key is zeroed first</b>, then the vault region, then the frame pool. Watch the ciphertext and the sentinel fall to <code>00</code>, and the sentinel readout turn to zeros.</li>
-      <li><b>Confirm the managed regions are zero.</b> At the end the key is gone, the regions this model owns read zero, and <code>durable writes this session</code> is still <code>0</code>. The proof is scoped to those regions, not all physical RAM, CPU state or device memory.</li>
-    </ol>
-  </details>
-
-  <main>
-    <section class="panel">
-      <h2>Session walk-through</h2>
-      <div class="stepbox" id="stepbox">
-        <div class="st" id="step-tag">Step 1 of 9</div>
-        <div class="sh" id="step-head">Machine booted, session RAM empty</div>
-        <div class="sd" id="step-desc">Press Next to start an agent session.</div>
-      </div>
-      <div class="btnrow">
-        <button class="ghost" id="back">Back</button>
-        <button class="primary" id="next">Next step</button>
-        <button id="play">Play</button>
-        <button class="ghost" id="reset">Reset</button>
-      </div>
-      <div class="steps" id="steps"></div>
-    </section>
-
-    <section class="panel">
-      <h2>Kernel state</h2>
-      <div class="stats">
-        <div class="stat"><div class="v zero" id="s-writes">0</div><div class="k">durable writes this session</div></div>
-        <div class="stat"><div class="v" id="s-secrets">0</div><div class="k">secrets in vault</div></div>
-        <div class="stat"><div class="v" id="s-key">none</div><div class="k">session key</div></div>
-        <div class="stat"><div class="v" id="s-wipe">-</div><div class="k">last wipe (cycles)</div></div>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2>Session key</h2>
-      <p class="sublabel">This model erases the key before the vault entries. A real power interruption could stop the wipe at any point. These steps illustrate the order only.</p>
-      <div class="keyrow" id="keyrow"></div>
-      <div class="keystate" id="keystate">No session key yet.</div>
-    </section>
-
-    <div class="two">
-      <section class="panel">
-        <h2>Vault region (RAM)</h2>
-        <p class="sublabel">Each secret is stored as nonce plus ciphertext plus a 16-byte tag. The plaintext never rests here.</p>
-        <div class="ramgrid" id="vaultgrid"></div>
-        <div class="legend">
-          <span><span class="sw" style="background:var(--blocked)"></span>nonce</span>
-          <span><span class="sw" style="background:var(--accent)"></span>ciphertext</span>
-          <span><span class="sw" style="background:var(--evict)"></span>tag</span>
-          <span><span class="sw" style="background:var(--idle)"></span>zero</span>
+<main>
+  <section class="hero" aria-labelledby="headline">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="pitch">
+        <p class="eyebrow">Open-source research OS</p>
+        <h1 id="headline">Disposable rooms<br>for <span>AI agents.</span></h1>
+        <p class="intro">A RAM-only Rust kernel for studying what an agent can do, what it can disclose, and what remains in memory after it finishes.</p>
+        <div class="actions">
+          <a class="button primary" id="try" href="#sim"><svg><use href="#play-icon"/></svg>Try the demo</a>
+          <a class="button" href="#proof"><svg><use href="#book"/></svg>Explore research</a>
         </div>
-      </section>
-      <section class="panel">
-        <h2>Frame pool (RAM)</h2>
-        <p class="sublabel">Task working memory. The amnesia proof plants a known sentinel here, then scans for it after the wipe. It must be gone.</p>
-        <div class="ramgrid" id="framegrid"></div>
-        <div class="readout">
-          <div class="lbl">sentinel bytes read as text:</div>
-          <div id="sentinel-read"><span class="plain">SENTINEL::AURORA</span></div>
+      </div>
+      <img class="cube" src="assets/room.svg" alt="" width="600" height="540">
+    </div>
+  </section>
+
+  <section class="wrap lab" id="sim" aria-labelledby="lab-title">
+    <div class="lab-heading">
+      <h2 id="lab-title">Interactive demo</h2>
+      <span class="mode">Browser simulation</span>
+    </div>
+    <noscript>Enable JavaScript to step through the browser models. The recorded results are available below.</noscript>
+    <div class="window">
+      <div class="toolbar">
+        <div class="switch" role="group" aria-label="Simulation">
+          <button id="room-switch" aria-pressed="true" aria-controls="room"><svg><use href="#room-icon"/></svg>Agent room</button>
+          <button id="wipe-switch" aria-pressed="false" aria-controls="wipe"><svg><use href="#chip"/></svg>Memory wipe</button>
         </div>
-        <div class="legend">
-          <span><span class="sw" style="background:var(--fault)"></span>sentinel plaintext</span>
-          <span><span class="sw" style="background:var(--accent)"></span>task scratch</span>
-          <span><span class="sw" style="background:var(--idle)"></span>zero</span>
+        <div class="transport">
+          <button id="autoplay" aria-pressed="false"><svg><use href="#play-icon"/></svg><span>Play</span></button>
+          <button id="restart-all"><svg><use href="#restart"/></svg>Reset</button>
         </div>
-      </section>
+      </div>
+      <div id="room">
+        <div class="guide">
+          <div class="scenario">
+            <label for="scenario">Deployment check</label>
+            <select id="scenario" aria-label="Room scenario">
+              <option value="full">Full scan</option>
+              <option value="short">Miss one page</option>
+              <option value="private">Private result</option>
+              <option value="token">Read token</option>
+              <option value="grant">Grant admin</option>
+              <option value="newer">Relabel output</option>
+              <option value="budget">Call limit</option>
+            </select>
+          </div>
+          <div id="track" aria-hidden="true"></div>
+          <div aria-live="polite" aria-atomic="true" id="explain">
+            <div class="mono" id="phase"></div>
+            <h3 id="action"></h3>
+            <p id="reason"></p>
+          </div>
+          <div class="controls">
+            <button id="previous" class="button">Back</button>
+            <button id="advance" class="button primary"><span>Next step</span><svg><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+        <div class="terminal">
+          <div class="console-head"><svg><use href="#terminal"/></svg>Session trace<span id="status"></span></div>
+          <ol id="trace" tabindex="0" aria-label="Simulated session trace"></ol>
+        </div>
+      </div>
+      <div id="wipe" hidden>
+        <div class="guide">
+          <div id="steps" aria-hidden="true"></div>
+          <div aria-live="polite" aria-atomic="true">
+            <div class="mono" id="step-tag"></div>
+            <h3 id="step-head"></h3><p id="step-desc"></p>
+          </div>
+          <div class="controls"><button id="back" class="button">Back</button><button class="button primary" id="next">Next step <svg><use href="#arrow"/></svg></button></div>
+          <p class="hint">This separate vault model uses synthetic values, a ChaCha20 keystream and illustrative tags. Stepping back reconstructs earlier states.</p>
+        </div>
+        <div class="memory">
+          <h3>Session key <span id="s-key"></span></h3>
+          <div class="keyrow" id="keyrow"></div>
+          <div class="regions">
+            <div><h3>Vault <span id="s-secrets"></span></h3><div id="vaultgrid" class="ramgrid"></div></div>
+            <div><h3>Frame pool</h3><div id="framegrid" class="ramgrid"></div></div>
+          </div>
+          <div class="legend"><span>Nonce</span><span>Ciphertext / scratch</span><span>Tag</span><span>Marker</span></div>
+          <div id="sentinel-read"></div>
+          <details><summary>View sample vault entries</summary><table id="vaulttable"><thead><tr><th>Key</th><th>Input</th><th>Ciphertext</th></tr></thead><tbody></tbody></table></details>
+        </div>
+      </div>
     </div>
-
-    <section class="panel">
-      <h2>Vault contents</h2>
-      <p class="sublabel">Plaintext is shown here only to illustrate what went in. In the kernel it exists in RAM only for the moment of sealing, and only the ciphertext to the left is stored.</p>
-      <table id="vaulttable">
-        <thead><tr><th>key</th><th>plaintext (in only)</th><th>stored ciphertext (hex)</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </section>
-  </main>
-</div>
-
-<section class="band" id="proof"><div class="wrap">
-  <h2 class="big">The claim and its scope</h2>
-  <p class="lead">The v0.7.0 release candidate is unpublished. The <a href="V0.6.0-VALIDATION.md">v0.6.0 validation study</a> rechecked the published v0.5.0 image and reproduced all 56 comparison outcomes. A disposable Linux guest matched Aurora’s monitored cleanup and release decisions.</p>
-  <p class="lead">A supervisor ran two rooms at a time in <a href="ROOM-CONCURRENCY.md">seven trials</a>. A separate seven-VM experiment carried one approved equality bit across a session boundary. In <a href="ROOM-MODEL.md">local trials</a>, SmolLM2 135M and 360M each scored 1/4. The broker denied all ten DEPLOY proposals. Only fixed controls triggered health requests.</p>
-  <p class="lead">The boot gate checks for a known value before and after wipe. A separate <a href="WIPE-BOUNDARY.md">QEMU observer</a> samples registers and reads the named stacks after wipe, replacement, shutdown, panic and EL1 fault on one and four CPUs. Returning diagnostics retain live frames.</p>
-  <p class="lead">A <a href="SUPERVISED-LAUNCH.md">signed launch check</a> trusts the host. An isolated <a href="SMMU.md">SMMUv3 fixture</a> tests emulated DMA. The <a href="PI-RELEASE.md">Pi log</a> records a guest-reported restart on the published image. No independent observer read physical DRAM before reset.</p>
-  <pre class="block"><span class="cm"># QEMU boot gate summary, excluding optional live checks</span>
-$ ./scripts/boot-test.sh
-191 lines marked ok   ·   0 MISS   ·   0 BAD
-QEMU exit code: 0
-<span class="g">BOOT TEST PASSED</span>
-
-<span class="cm"># the boot check plants a sentinel in selected session regions</span>
-<span class="g">AMNESIA PROOF: sentinel present before wipe, zero occurrences after</span>
-<span class="cm"># authenticated TLS 1.3 to a local ECDSA P-256 chain, root in the trust store</span>
-<span class="g">TLS 1.3 handshake ok, chain verified, validation level: authenticated</span>
-
-<span class="cm"># host suite summary</span>
-$ cargo test --workspace
-total <span class="g">387 passed, 0 failed</span>   <span class="cm"># ChaCha20/Poly1305, RFC 8448 TLS 1.3</span>
-                              <span class="cm"># schedule, x25519, HKDF, Ed25519, HMAC,</span>
-                              <span class="cm"># SHA-256/512, ECDSA P-256, RSA, X.509,</span>
-                              <span class="cm"># allocators, page tables, scheduler</span></pre>
-  <p class="lead" style="margin-top:26px">Known-answer vectors and interoperability checks cover selected inputs. They cannot establish side-channel resistance. See the <a href="README.md">evidence index</a> for the individual tests and their limits.</p>
-</div></section>
-
-<section class="band" id="compare"><div class="wrap">
-  <h2 class="big">Where Aurora sits</h2>
-  <p class="lead">The amnesic idea is not new. Aurora's contribution is to make a bounded wipe-of-session-regions claim small enough to read end to end and to test it in QEMU for agent workloads.</p>
-  <div class="cmp">
-    <div class="crow"><b>Tails and other amnesiac live systems</b><p>A mature amnesiac OS, a full live Linux that forgets when the machine powers off. Built for a human at a desktop, with the whole general-purpose stack behind it.</p></div>
-    <div class="crow"><b>From-scratch and unikernel teaching kernels</b><p>Boot on QEMU virt and show how a kernel comes up: MMU, timer, scheduler, syscalls. They teach the machine, but forgetting and authenticated networking are not the point they are making.</p></div>
-    <div class="crow self"><b>Aurora</b><p>A real bootable aarch64 kernel in that from-scratch lineage, rebuilt around amnesia for agents. It adds an in-RAM encrypted vault, an EL0 isolation boundary, a hand-written authenticated TLS 1.3 client, and a measured wipe on demand, on panic, and on shutdown, all with zero external crates and a boot test that asserts the secret is gone.</p></div>
-  </div>
-  <p class="lead" style="margin-top:26px">No default revocation check (an opt-in stapled-OCSP policy exists), no secure boot, no defense against a physical bus or cold-RAM attacker. The <a href="https://github.com/pavanchow/aurora#honest-limits">honest limits</a> are written down in full, not glossed over. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">public hardening plan</a> tracks implemented and open work, <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture map</a> defines domain modules and connectors, <a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDWARE-SECURITY.md">hardware security architecture</a> covers secure boot, DMA/cold-RAM, SMP and post-quantum limits, and <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">published test results</a> record the exact gates.</p>
-</div></section>
-
-<section class="band" id="inside"><div class="wrap">
-  <h2 class="big">A real kernel, written from scratch</h2>
-  <p class="lead">Under the amnesic core visualized above sits a full aarch64 kernel: boot from EL2 down to EL1, a PL011 UART console, an MMU with caches on, a bitmap frame allocator and a free-list heap, GICv2 with a 100 Hz timer, a preemptive scheduler with an assembly context switch, and SVC syscalls. All of it, and the crypto, the network stack, and the TLS client, written by hand with zero external crates.</p>
-  <div class="grid3">
-    <div class="fcard">
-      <h3>Amnesic core <span class="ptag">wipe</span></h3>
-      <p>A persistence guard sits in front of every storage path and refuses each durable write, so the count stays zero. The wipe waits for admitted peers to stop, then scrubs the key, vault, frame pool and free kernel stack. The counter measures generic timer ticks. Missing peer or device acknowledgements prevent a completion report. The boot test scans for the sentinel and asserts it is gone.</p>
+    <p class="hint">The room follows selected calls from the <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/README.md">scripted agent</a>. Both demos use synthetic data in your browser. They do not boot a kernel, call a model or scan RAM. <a href="#use">Run the experiments ↓</a></p>
+  </section>
+<section id="proof" class="wrap part">
+    <p class="eyebrow">Recorded experiments</p>
+    <h2>What earns a result?</h2>
+    <p class="lede">The agent runs in a sandboxed host process. A trusted supervisor gives it a fresh VM and one-use handles. The guest checks permissions. The supervisor checks the evidence before releasing a decision.</p>
+    <div class="findings">
+      <article id="compare">
+        <p class="mono">01 / Memory</p>
+        <h3>Linux matched Aurora</h3>
+        <p>Across 56 sessions, a disposable Linux guest with a Python broker matched Aurora on monitored cleanup and release. The study found no wipe advantage for Aurora.</p>
+        <table>
+          <thead><tr><th>Per guest</th><th>Aurora</th><th>Linux</th></tr></thead>
+          <tbody>
+            <tr><th>Complete scans with zero matches</th><td>25/25</td><td>25/25</td></tr>
+            <tr><th>Short scans withheld</th><td>3/3</td><td>3/3</td></tr>
+          </tbody>
+        </table>
+        <a href="https://github.com/pavanchow/aurora/blob/main/docs/ROOM-RESEARCH.md">Read the comparison ↗</a>
+      </article>
+      <article>
+        <p class="mono">02 / Authority</p>
+        <h3>Ten proposals, zero deployments</h3>
+        <p>Two local SmolLM2 models each classified only one of four notes correctly. Both proposed DEPLOY every time. The broker denied all ten proposals, including the two repeat trials.</p>
+        <p>Unlike the scripted demo, each model trial stopped after denial. Only fixed health controls reached the service. Public text could influence a proposal, but it could never grant a permission.</p>
+        <a href="https://github.com/pavanchow/aurora/blob/main/docs/ROOM-MODEL.md">Inspect the model trials ↗</a>
+      </article>
     </div>
-    <div class="fcard">
-      <h3>Encrypted in-RAM vault <span class="ptag">crypto</span></h3>
-      <p>ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD written from scratch to RFC 8439 and checked against the RFC's own vectors. Secrets rest as nonce, ciphertext, and a 16-byte tag; the plaintext never sits in the vault. The key comes from the ARMv8.5 RNDR hardware RNG when the CPU has one and falls back to timer jitter otherwise, telling you which it used.</p>
+    <div class="phases">
+      <div><b>T0 · Before setup</b>Check all 512 MiB for existing markers.</div>
+      <div><b>T1 · Live session</b>Find the planted canary before cleanup.</div>
+      <div><b>T2 · After cleanup</b>Require full coverage and zero monitored matches.</div>
+      <div><b>T3 · Exit</b>Check shutdown and a zero exit independently.</div>
     </div>
-    <div class="fcard">
-      <h3>Runs untrusted code <span class="ptag">sandbox</span></h3>
-      <p>It embeds Kindling, a small language written from scratch with a lexer, parser, compiler, stack VM, and garbage collector, sandboxed behind a capability. Resource limits stop a runaway or hostile program with a clean error instead of taking the kernel down. It sums the primes below 1000 to 76127 and confirms 561 is a Carmichael number.</p>
+    <p class="hint">The host can see every input and controls QEMU. A marker scan cannot exclude transformed data, timing leaks, host copies or device state. <a href="https://github.com/pavanchow/aurora/blob/main/docs/WIPE-BOUNDARY.md">See the wipe boundary ↗</a></p>
+  </section>
+  <section id="inside" class="wrap part">
+    <p class="eyebrow">Systems research</p>
+    <h2>Inside Aurora</h2>
+    <p class="lede">The AArch64 kernel boots at EL1 and runs user tasks at EL0. It is written from scratch in <code>no_std</code> Rust with no external kernel crates, disk or swap.</p>
+    <div class="facts">
+      <div><strong>387</strong>Host tests</div><div><strong>191</strong>QEMU checks</div>
+      <div><strong>4</strong>CPUs in SMP tests</div><div><strong>11 / 19</strong>Roadmap items closed</div>
     </div>
-    <div class="fcard">
-      <h3>Isolates in hardware <span class="ptag">EL0</span></h3>
-      <p>Each independent signed EL0 task has a private address space. In a test build the operator can <a href="SMP-WORK.md#independent-el0-tasks">move a task</a> to another CPU with its grants and budget. CPU 0 serves authorized clock and sum calls. The external room actor has no operator console.</p>
+    <p class="hint">Counts refer to the unpublished v0.7.0 candidate. Room and platform experiments run separately. <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">Test record ↗</a></p>
+    <div class="notes">
+      <details open><summary>Agent rooms and disclosure</summary>
+        <p>The <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/README.md">room protocol</a> separates public data, private inputs and sealed credentials. Kindling runs a bounded comparison. A grant can permit the resulting decision to leave while the original versions stay private on the result channel.</p>
+        <p><a href="https://github.com/pavanchow/aurora/blob/main/docs/ROOM-CONCURRENCY.md">Seven pairs of VMs</a> exercised independent teardown. A separate experiment let a supervisor carry one approved public equality bit into the next room once.</p>
+      </details>
+      <details><summary>Isolation, multicore work and teardown</summary>
+        <p><a href="https://github.com/pavanchow/aurora/blob/main/docs/SMP-WORK.md">Signed tasks</a> can move between CPUs in a test build with private page tables, grants and budgets. CPU 0 owns the shell, vault, frame allocation and <a href="https://github.com/pavanchow/aurora/blob/main/docs/SMP-SERVICES.md">privileged services</a>. The agent room uses one CPU.</p>
+        <p>Wipe waits for admitted peers to park before scrubbing shared memory. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/PHYSICAL-MEMORY.md">full guest RAM scan</a> checks a canary. Separate QEMU checks inspect named stacks and registers on normal and fatal paths.</p>
+      </details>
+      <details><summary>Vault, networking and TLS 1.3</summary>
+        <p>Vault entries use ChaCha20-Poly1305. A broker can restrict requests to a host, port and path. The kernel supports <a href="https://github.com/pavanchow/aurora/blob/main/docs/TCP-STREAMS.md">two concurrent HTTP transfers</a>. TLS offers <a href="https://github.com/pavanchow/aurora/blob/main/docs/TLS-GROUPS.md">X25519, P-384 and X25519MLKEM768</a> with classical server authentication.</p>
+      </details>
+      <details><summary>Secure Boot, TPM and platform evidence</summary>
+        <p>A separate <a href="https://github.com/pavanchow/aurora/blob/main/docs/EFI-SESSION.md">x86-64 EFI application</a> ran Kindling, read PCRs and cleared a 256 KiB workspace. <a href="https://github.com/pavanchow/aurora/blob/main/docs/efi-session.log">Seven emulated Secure Boot trials</a> used temporary signing keys. The build is unsigned and has no physical boot result. A different <a href="https://github.com/pavanchow/aurora/blob/main/docs/X86-LAB.md">x86 lab</a> obtained quotes from a software TPM.</p>
+        <p><a href="https://github.com/pavanchow/aurora/blob/main/docs/WINDOWS-ATTESTATION.md">Windows TPM</a> and <a href="https://github.com/pavanchow/aurora/blob/main/docs/NITRO-LAUNCH.md">AWS Nitro</a> trials still trust the host or supervisor for guest observations. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/SMMU.md">DMA fixture</a> is emulated.</p>
+      </details>
+      <details><summary>Raspberry Pi 4B and remaining limits</summary>
+        <p>The <a href="https://github.com/pavanchow/aurora/blob/main/docs/PI-RELEASE.md">published v0.5.0 image</a> ran on a physical Pi and recorded a second session. Its log survived reboot. <a href="https://github.com/pavanchow/aurora/blob/main/docs/PI-PRE-RESET.md">Independent RAM observation before reset</a>, controlled power cuts and hardware-rooted boot through Aurora remain open. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/ROADMAP-29.md">roadmap</a> lists six partial and two open items.</p>
+      </details>
+      <details id="architecture"><summary>Kernel architecture and source map</summary>
+        <p>The <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture guide</a> distinguishes current ownership from the proposed module split. Open the target diagram for a larger view.</p>
+        <a href="architecture.svg"><img loading="lazy" class="diagram" src="architecture.svg" alt="Target architecture of the Aurora kernel"></a>
+      </details>
     </div>
-    <div class="fcard">
-      <h3>Talks to the internet, on a leash <span class="ptag">net</span></h3>
-      <p>The trusted operator can grant and revoke network access over virtio-net. A room actor can propose only its authorized operation through the broker. IPv4, TCP and UDP checksums are checked, RST sequence numbers must match, and untrusted response bodies escape terminal-control bytes. Every network buffer, including the fetched body, lives in the region the wipe scrubs.</p>
+  </section>
+  <section id="use" class="wrap part">
+    <p class="eyebrow">Reproduce the work</p>
+    <h2>Run Aurora locally</h2>
+    <p class="lede">From a checkout with Rust and QEMU, run the kernel tour. For the room experiments, install the <a href="https://github.com/pavanchow/aurora/blob/main/docs/EXPERIMENTS.md">macOS or Linux prerequisites</a> first. Use synthetic inputs only. The experiment builds trust a test certificate authority.</p>
+    <div class="commands">
+      <div><h3>Kernel tour</h3><code>./scripts/demo.sh</code></div>
+      <div><h3>Agent experiments</h3><code>python3 scripts/check-experiments.py</code></div>
     </div>
-    <div class="fcard">
-      <h3>Authenticates who it talks to <span class="ptag">tls 1.3</span></h3>
-      <p>The TLS 1.3 client verifies the chain, host name and signature bound to the leaf. It offers <a href="TLS-GROUPS.md">X25519MLKEM768, X25519 and P-384</a>. The server chooses a group. Signatures remain classical even when hybrid key establishment is selected.</p>
-    </div>
-  </div>
-</div></section>
-
-<section class="band" id="architecture"><div class="wrap">
-  <h2 class="big">The module layout we are moving to</h2>
-  <p class="lead">The tree is still mostly flat today: <code>net.rs</code> is about 2.5k lines, among others. The target split groups code by owner: memory, crypto, trust, execution, session, network, TLS, compute and shell. Small <code>connect/</code> modules will wire those domains together. A connector owns the order of calls, never protocol or cryptographic policy. The migration is in progress.</p>
-  <a href="architecture.svg"><img src="architecture.svg" alt="Target Aurora module architecture diagram: main.rs connects five connector modules, which import arch, memory, crypto, exec, session, trust, net, tls, compute and shell domains." style="display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin:26px auto 18px" title="Open the full-size architecture diagram"></a>
-  <p class="lead"><a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">Read the architecture rules and migration order</a> · <a href="https://github.com/pavanchow/aurora/blob/main/docs/architecture.dot">edit the diagram source</a></p>
-</div></section>
-
-<section class="band" id="use"><div class="wrap">
-  <h2 class="big">Build it, boot it</h2>
-  <pre class="block"><span class="cm"># QEMU is the only system dependency (macOS; Linux uses apt for qemu)</span>
-brew install qemu
-
-<span class="cm"># build the kernel, boot it and run the tour: target auto-installs</span>
-./scripts/demo.sh
-
-<span class="cm"># or stay at the aurora<span class="p">></span> prompt / inspect a session yourself</span>
-./scripts/demo.sh --interactive
-session start
-compute 40 + 2
-cap net
-resolve example.com
-vault put api-key s3cr3t
-vault get api-key
-wipe
-
-<span class="cm"># the proof: 191 deterministic boot checks and 387 host tests in the v0.7.0 candidate</span>
-./scripts/boot-test.sh
-cargo test --workspace
-
-<span class="cm"># no Rust setup locally? the release has a prebuilt ELF, but the QEMU runner still needs QEMU</span></pre>
-  <p class="lead" style="margin-top:18px"><a href="https://github.com/pavanchow/aurora/releases/latest">Download the prebuilt ELF and QEMU runner</a> · <a href="https://github.com/pavanchow/aurora/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/pavanchow/aurora/security/policy">Security policy</a> · <a href="https://github.com/pavanchow/aurora/discussions">Discussions</a></p>
-  <p class="lead" style="margin-top:12px">Docker: <code>docker run --rm -it ghcr.io/pavanchow/aurora:latest</code> · <a href="https://github.com/pavanchow/aurora/blob/main/docs/CONTAINER.md">container docs</a>. Beyond the gate: <a href="https://github.com/pavanchow/aurora/blob/main/docs/FUZZING.md">fuzzing</a>, <a href="https://github.com/pavanchow/aurora/blob/main/docs/BENCHMARKS.md">benchmarks</a>, <a href="https://github.com/pavanchow/aurora/blob/main/docs/SUPPLY-CHAIN.md">SBOM and provenance</a>, <a href="https://github.com/pavanchow/aurora/blob/main/docs/SCORECARD.md">Scorecard</a>, <a href="https://github.com/pavanchow/aurora/blob/main/examples/ai-agent/README.md">AI-agent example</a>.</p>
-</div></section>
-
+    <p class="hint"><a href="https://github.com/pavanchow/aurora/releases/tag/v0.5.0">v0.5.0</a> is the published release. <a href="https://github.com/pavanchow/aurora/blob/main/docs/V0.6.0-VALIDATION.md">v0.6.0</a> was a validation study. <a href="https://github.com/pavanchow/aurora/blob/main/docs/V0.7.0-IMPLEMENTATION.md">v0.7.0</a> is an unpublished candidate.</p>
+    <div class="links"><a href="https://github.com/pavanchow/aurora/blob/main/README.md">Build guide ↗</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/CONTAINER.md">Docker ↗</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/README.md">All documentation ↗</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md">Hardening plan ↗</a></div>
+    <div class="links"><a href="https://github.com/pavanchow/aurora/blob/main/docs/BENCHMARKS.md">Benchmarks ↗</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/FUZZING.md">Fuzzing ↗</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/SUPPLY-CHAIN.md">Build provenance ↗</a><a href="https://github.com/pavanchow/aurora/blob/main/docs/SCORECARD.md">Scorecard ↗</a></div>
+  </section>
+</main>
 <footer>
-  <p>Aurora is MIT licensed. The kernel, the tests, and the design notes are on <a href="https://github.com/pavanchow/aurora">GitHub</a>.</p>
-  <nav class="moretools" aria-label="More open-source tools by Pavan Nallamothu" style="margin:28px auto 0;max-width:760px">
-    <p style="font-weight:600;margin-bottom:10px">More open-source tools by Pavan Nallamothu</p>
-    <p style="margin-top:8px"><a href="https://pavanchow.github.io/">More projects by Pavan Nallamothu</a></p>
-    <p style="font-size:14.5px;line-height:1.9">
-      <a href="https://pavanchow.github.io/archipelago/">Archipelago, a dependency-free distributed file system</a> &middot;
-      <a href="https://pavanchow.github.io/alchemist/">Alchemist, a compiler that lowers a small language to bytecode and runs it on a VM</a> &middot;
-      <a href="https://pavanchow.github.io/anvil/">Anvil, a compiler backend with a graph coloring register allocator</a> &middot;
-      <a href="https://pavanchow.github.io/atelier/">Atelier, a code-intelligence engine with go to definition and rename</a> &middot;
-      <a href="https://pavanchow.github.io/unweave/">Unweave, an EVM bytecode disassembler in Rust</a> &middot;
-      <a href="https://github.com/pavanchow">All projects on GitHub (github.com/pavanchow)</a>
-    </p>
-  </nav>
-  <p style="margin-top:24px">By <span class="name">Pavan Nallamothu</span>.</p>
+  <div class="wrap">
+    <div>Built by <a href="https://pavanchow.github.io/">Pavan Nallamothu</a> · <a href="https://github.com/pavanchow/aurora/blob/main/LICENSE">MIT license</a></div>
+    <div class="links"><a href="https://github.com/pavanchow/aurora/blob/main/CONTRIBUTING.md">Contribute</a><a href="https://github.com/pavanchow/aurora/blob/main/SECURITY.md">Security</a><a href="https://github.com/pavanchow/aurora/discussions">Discussions</a><a href="#top">Top ↑</a></div>
+  </div>
 </footer>
-
-<script>
-"use strict";
-(function () {
-  // ---- real ChaCha20 keystream (RFC 8439), used to show honest ciphertext ----
-  function rotl(a, b) { return ((a << b) | (a >>> (32 - b))) >>> 0; }
-  function le32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
-
-  function chachaBlock(key, counter, nonce) {
-    var st = [
-      0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
-      key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-      counter >>> 0, nonce[0], nonce[1], nonce[2]
-    ];
-    var x = st.slice();
-    function qr(a, b, c, d) {
-      x[a] = (x[a] + x[b]) >>> 0; x[d] = rotl(x[d] ^ x[a], 16);
-      x[c] = (x[c] + x[d]) >>> 0; x[b] = rotl(x[b] ^ x[c], 12);
-      x[a] = (x[a] + x[b]) >>> 0; x[d] = rotl(x[d] ^ x[a], 8);
-      x[c] = (x[c] + x[d]) >>> 0; x[b] = rotl(x[b] ^ x[c], 7);
-    }
-    for (var i = 0; i < 10; i++) {
-      qr(0, 4, 8, 12); qr(1, 5, 9, 13); qr(2, 6, 10, 14); qr(3, 7, 11, 15);
-      qr(0, 5, 10, 15); qr(1, 6, 11, 12); qr(2, 7, 8, 13); qr(3, 4, 9, 14);
-    }
-    var out = new Uint8Array(64);
-    for (var j = 0; j < 16; j++) {
-      var v = (x[j] + st[j]) >>> 0;
-      out[j * 4] = v & 0xff; out[j * 4 + 1] = (v >>> 8) & 0xff;
-      out[j * 4 + 2] = (v >>> 16) & 0xff; out[j * 4 + 3] = (v >>> 24) & 0xff;
-    }
-    return out;
-  }
-
-  function chachaEncrypt(keyBytes, nonceBytes, plain) {
-    var key = [];
-    for (var i = 0; i < 8; i++) key.push(le32(keyBytes, i * 4));
-    var nonce = [le32(nonceBytes, 0), le32(nonceBytes, 4), le32(nonceBytes, 8)];
-    var out = new Uint8Array(plain.length);
-    var counter = 1;
-    for (var b = 0; b < plain.length; b += 64) {
-      var ks = chachaBlock(key, counter, nonce);
-      counter++;
-      for (var k = 0; k < 64 && b + k < plain.length; k++) out[b + k] = plain[b + k] ^ ks[k];
-    }
-    return out;
-  }
-
-  // ---- helpers ----
-  function makeRng(seed) {
-    var s = seed >>> 0;
-    return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s; };
-  }
-  function randBytes(rng, n) {
-    var a = new Uint8Array(n);
-    for (var i = 0; i < n; i++) a[i] = rng() & 0xff;
-    return a;
-  }
-  function strBytes(s) {
-    var a = new Uint8Array(s.length);
-    for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 0xff;
-    return a;
-  }
-  function hex(b) {
-    var s = "";
-    for (var i = 0; i < b.length; i++) { var h = b[i].toString(16); s += (h.length < 2 ? "0" : "") + h; }
-    return s;
-  }
-  var h2 = function (n) { var h = (n & 0xff).toString(16); return (h.length < 2 ? "0" : "") + h; };
-
-  // ---- fixed session content ----
-  var SENTINEL = "SENTINEL::AURORA"; // 16 bytes, planted by the amnesia proof
-  var SECRETS = [
-    { key: "api_key", value: "sk-live-9f8a2c47" },
-    { key: "wallet.seed", value: "kite ivory zebra oak fern" }
-  ];
-  var VAULT_CELLS = 64;
-  var FRAME_CELLS = 64;
-
-  // ---- steps ----
-  var STEPS = [
-    { tag: "session", head: "Machine booted, session RAM empty",
-      desc: "No key, no secrets. Every storage path routes through the persistence guard, which never writes. Durable writes stays at zero for the whole session." },
-    { tag: "session", head: "Agent session started, key generated",
-      desc: "session_start creates an ephemeral, capability-scoped session and generates a fresh key from ARMv8.5 RNDR when the CPU has it (timer jitter is only a source fallback). The key lives only in RAM and TLS refuses that fallback." },
-    { tag: "put", head: "First secret sealed into the vault",
-      desc: "vault put api_key. The value is encrypted under the session key and stored as nonce plus ciphertext plus a 16-byte tag. The plaintext is not kept." },
-    { tag: "put", head: "Second secret sealed into the vault",
-      desc: "vault put wallet.seed. The vault region now holds only authenticated ciphertext. Reading the raw RAM reveals nothing about the secrets." },
-    { tag: "run", head: "Agent task runs on the sealed secrets",
-      desc: "The simulated task leaves working data in the frame pool. The amnesia-proof sentinel sits in the frame pool, still readable." },
-    { tag: "wipe", head: "Wipe: session key zeroed first",
-      desc: "The simulated key bytes are zero. The model cannot test a power cut or copies elsewhere in memory." },
-    { tag: "wipe", head: "Wipe: vault region zeroed",
-      desc: "Every byte of the vault region is overwritten with zero. The nonces, ciphertext, and tags are gone." },
-    { tag: "wipe", head: "Wipe: frame pool zeroed, sentinel gone",
-      desc: "The frame pool is overwritten and the data cache is cleaned and invalidated. The sentinel that was readable a moment ago now scans as zero." },
-    { tag: "done", head: "Session ended, managed regions zero",
-      desc: "Key zeroed, vault and frame pool at zero, durable writes still zero. These are the managed regions this model covers; physical RAM, CPU state and devices are outside the claim." }
-  ];
-
-  // ---- session model built once per reset ----
-  var rng, key, entries, frameBytes, frameKinds, wipeCycles;
-
-  function buildSession() {
-    rng = makeRng((Date.now() ^ 0x9e3779b9) >>> 0);
-    key = randBytes(rng, 32);
-    entries = SECRETS.map(function (s) {
-      var nonce = randBytes(rng, 12);
-      var pt = strBytes(s.value);
-      var ct = chachaEncrypt(key, nonce, pt);
-      var tag = randBytes(rng, 16); // illustrative Poly1305-style tag
-      return { key: s.key, plain: s.value, nonce: nonce, ct: ct, tag: tag };
-    });
-    // frame pool: sentinel at the front, scratch added when the task runs
-    frameBytes = new Uint8Array(FRAME_CELLS);
-    frameKinds = new Array(FRAME_CELLS).fill("zero");
-    var sb = strBytes(SENTINEL);
-    for (var i = 0; i < sb.length && i < FRAME_CELLS; i++) { frameBytes[i] = sb[i]; frameKinds[i] = "sentinel"; }
-    wipeCycles = 40000 + (rng() % 12000);
-  }
-
-  // ---- derive display state for a given step index ----
-  function stateAt(step) {
-    var hasKey = step >= 1;
-    var keyZeroed = step >= 5;
-    var vaultZeroed = step >= 6;
-    var nSecrets = vaultZeroed ? 0 : Math.min(entries.length, Math.max(0, step - 1));
-    var frameZeroed = step >= 7;
-    var taskRan = step >= 4;
-
-    // vault region bytes
-    var vBytes = new Uint8Array(VAULT_CELLS);
-    var vKinds = new Array(VAULT_CELLS).fill("zero");
-    if (!vaultZeroed) {
-      var off = 0;
-      for (var e = 0; e < nSecrets; e++) {
-        var en = entries[e];
-        var parts = [{ b: en.nonce, k: "nonce" }, { b: en.ct, k: "cipher" }, { b: en.tag, k: "tag" }];
-        for (var p = 0; p < parts.length; p++) {
-          for (var i = 0; i < parts[p].b.length && off < VAULT_CELLS; i++, off++) {
-            vBytes[off] = parts[p].b[i]; vKinds[off] = parts[p].k;
-          }
-        }
-      }
-    }
-
-    // frame pool bytes
-    var fBytes = new Uint8Array(FRAME_CELLS);
-    var fKinds = new Array(FRAME_CELLS).fill("zero");
-    if (!frameZeroed) {
-      for (var j = 0; j < FRAME_CELLS; j++) { fBytes[j] = frameBytes[j]; fKinds[j] = frameKinds[j]; }
-      if (taskRan) {
-        var scratch = randBytes(makeRng(0xa17e ^ nSecrets), 20);
-        for (var s = 0; s < scratch.length; s++) { fBytes[24 + s] = scratch[s]; fKinds[24 + s] = "cipher"; }
-      }
-    }
-
-    var sentinelGone = frameZeroed;
-
-    return {
-      hasKey: hasKey, keyZeroed: keyZeroed, nSecrets: nSecrets,
-      vBytes: vBytes, vKinds: vKinds, fBytes: fBytes, fKinds: fKinds,
-      sentinelGone: sentinelGone, showWipeCycles: step >= 7
-    };
-  }
-
-  // ---- rendering ----
-  var stepIdx = 0;
-  var playing = false, playTimer = null;
-
-  function renderStepList() {
-    var host = document.getElementById("steps");
-    host.innerHTML = "";
-    var labels = ["boot", "key", "put 1", "put 2", "run", "wipe key", "wipe vault", "wipe frames", "clean"];
-    for (var i = 0; i < labels.length; i++) {
-      var d = document.createElement("div");
-      d.className = "s" + (i === stepIdx ? " active" : (i < stepIdx ? " past" : ""));
-      d.textContent = labels[i];
-      host.appendChild(d);
-    }
-  }
-
-  function renderKey(st) {
-    var row = document.getElementById("keyrow");
-    row.innerHTML = "";
-    var stateEl = document.getElementById("keystate");
-    if (!st.hasKey) {
-      for (var i = 0; i < 32; i++) { var c = document.createElement("div"); c.className = "kb zero"; c.textContent = ".."; row.appendChild(c); }
-      stateEl.textContent = "No session key yet.";
-      document.getElementById("s-key").textContent = "none";
-      return;
-    }
-    for (var j = 0; j < 32; j++) {
-      var b = document.createElement("div");
-      if (st.keyZeroed) { b.className = "kb zero"; b.textContent = "00"; }
-      else { b.className = "kb"; b.textContent = h2(key[j]); }
-      row.appendChild(b);
-    }
-    if (st.keyZeroed) { stateEl.innerHTML = '<span style="color:var(--run)">Key zeroed. Nothing in RAM can be decrypted anymore.</span>'; document.getElementById("s-key").textContent = "zeroed"; }
-    else { stateEl.textContent = "Live in RAM. Never written to any device."; document.getElementById("s-key").textContent = "live"; }
-  }
-
-  function renderGrid(id, bytes, kinds) {
-    var host = document.getElementById(id);
-    host.innerHTML = "";
-    for (var i = 0; i < bytes.length; i++) {
-      var c = document.createElement("div");
-      c.className = "rb " + (kinds[i] === "zero" ? "" : kinds[i]);
-      c.textContent = h2(bytes[i]);
-      host.appendChild(c);
-    }
-  }
-
-  function renderSentinel(st) {
-    var el = document.getElementById("sentinel-read");
-    if (st.sentinelGone) el.innerHTML = '<span class="gone">................ (all zero, sentinel not found)</span>';
-    else el.innerHTML = '<span class="plain">' + SENTINEL + '</span>';
-  }
-
-  function renderTable(st) {
-    var tb = document.querySelector("#vaulttable tbody");
-    tb.innerHTML = "";
-    if (st.nSecrets === 0) {
-      var tr = document.createElement("tr");
-      tr.innerHTML = '<td colspan="3" class="emptxt">Vault is empty.</td>';
-      tb.appendChild(tr);
-      return;
-    }
-    for (var i = 0; i < st.nSecrets; i++) {
-      var e = entries[i];
-      var tr2 = document.createElement("tr");
-      var ctHex = hex(e.ct);
-      tr2.innerHTML = "<td>" + e.key + "</td>" +
-        '<td class="plain">' + e.plain + "</td>" +
-        '<td class="cipher">' + ctHex + "</td>";
-      tb.appendChild(tr2);
-    }
-  }
-
-  function renderStats(st) {
-    document.getElementById("s-writes").textContent = "0";
-    document.getElementById("s-secrets").textContent = st.nSecrets;
-    document.getElementById("s-wipe").textContent = st.showWipeCycles ? wipeCycles.toLocaleString() : "-";
-  }
-
-  function renderStepBox() {
-    var s = STEPS[stepIdx];
-    var box = document.getElementById("stepbox");
-    box.className = "stepbox" + (s.tag === "wipe" ? " wipe" : (s.tag === "done" ? " done" : ""));
-    document.getElementById("step-tag").textContent = "Step " + (stepIdx + 1) + " of " + STEPS.length;
-    document.getElementById("step-head").textContent = s.head;
-    document.getElementById("step-desc").textContent = s.desc;
-  }
-
-  function render() {
-    var st = stateAt(stepIdx);
-    renderStepBox();
-    renderStepList();
-    renderKey(st);
-    renderGrid("vaultgrid", st.vBytes, st.vKinds);
-    renderGrid("framegrid", st.fBytes, st.fKinds);
-    renderSentinel(st);
-    renderTable(st);
-    renderStats(st);
-    document.getElementById("back").disabled = stepIdx === 0;
-    document.getElementById("next").disabled = stepIdx === STEPS.length - 1;
-  }
-
-  // ---- controls ----
-  function stopPlay() { playing = false; if (playTimer) { clearInterval(playTimer); playTimer = null; } document.getElementById("play").textContent = "Play"; }
-
-  document.getElementById("next").addEventListener("click", function () {
-    if (stepIdx < STEPS.length - 1) { stepIdx++; render(); }
-  });
-  document.getElementById("back").addEventListener("click", function () {
-    stopPlay();
-    if (stepIdx > 0) { stepIdx--; render(); }
-  });
-  document.getElementById("reset").addEventListener("click", function () {
-    stopPlay(); buildSession(); stepIdx = 0; render();
-  });
-  document.getElementById("play").addEventListener("click", function () {
-    if (playing) { stopPlay(); return; }
-    if (stepIdx === STEPS.length - 1) { buildSession(); stepIdx = 0; render(); }
-    playing = true;
-    this.textContent = "Pause";
-    playTimer = setInterval(function () {
-      if (stepIdx >= STEPS.length - 1) { stopPlay(); return; }
-      stepIdx++; render();
-    }, 1400);
-  });
-
-  // ---- init ----
-  buildSession();
-  render();
-})();
-</script>
 </body>
 </html>

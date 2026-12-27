@@ -69,8 +69,10 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 | [OpenSSF Scorecard](SCORECARD.md) | Scorecard workflow, results and limits |
 | [Changelog](../CHANGELOG.md) | version history |
 
-The public site is [docs/index.html](index.html): a browser model of the amnesic
-session with links to the real kernel and its proof.
+The [public playground](https://pavanchow.github.io/aurora/#sim) models the
+[scripted room](../examples/room/README.md) and a separate vault wipe. Its
+[static page](index.html) uses local assets and synthetic data. The recorded
+[comparison](ROOM-RESEARCH.md) and [model trials](ROOM-MODEL.md) ran separately.
 
 
 - [v0.7.0 implementation and remaining dependencies](V0.7.0-IMPLEMENTATION.md)
