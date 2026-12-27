@@ -38,7 +38,7 @@ same laptop as the guest still runs outside the guest.
 | What can it access? | In the local model trial, the model sees only a public note. A separate confined actor holds handles and may read the private inputs. | A future provider would need to confine session-specific inference state before receiving a private input. |
 | What may leave? | The model proposes one action. The broker checks authority and labels. The host holds final confirmation through teardown. | The same disclosure checks plus successful observation of the declared inference boundary would be required. |
 | What was verified? | The host checks selected markers in guest RAM and observes shutdown separately. | No provider qualifies. Refuse before launch. No wipe claim. |
-| What is excluded? | Host copies, model state, devices, CPU state and physical remanence. | No inference memory is covered today. Future reports must list any unobserved copies and state. |
+| What is excluded? | Host copies, model state, devices, CPU state and physical remanence. | No inference provider meets the admission criteria today. Future reports must list any unobserved copies and state. |
 
 **No silent downgrade.** Missing, ambiguous or unknown selections fail closed.
 An unsupported request cannot become external inference, run a fallback
@@ -163,6 +163,15 @@ transcript, continuity ticket or hint containing the answer.
 
 This is a measurement experiment with synthetic inputs. It cannot enable
 contained admission while copies can escape the declared scope.
+
+**First observations.** In two [disposable inference VM blocks](../examples/room/recall/README.md),
+neither fresh worker reproduced the previous synthetic fact. Both source
+workers reproduced it twice. Each ordinary inference VM still contained
+its own complete input text after worker exit. In the second block both
+full ordinary scans after driver removal found zero monitored matches.
+The retained copies remained visible and the zero-hit short scan was
+incomplete. Worker exit alone failed the residue test. These synthetic
+probes leave the external room contract and contained refusal unchanged.
 
 ### 3. Qualify a contained provider
 

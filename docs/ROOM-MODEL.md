@@ -13,8 +13,10 @@ invocation. Use `--privacy-mode external` for this experiment. The name
 describes where inference runs relative to the measured boundary, even
 when the model runs offline on the same host. The supervisor rejects
 `--privacy-mode contained` before inspecting the ELF, starting an actor or
-VM, or invoking the model. No inference memory observer is available.
-The recorded trials below predate this selection flag.
+VM, or invoking the model. This host process has no inference memory
+observer. The recorded trials below predate this selection flag. The
+separate [Phase 2 experiment](../examples/room/recall/README.md) measures
+two representations in a disposable inference VM.
 
 ## Reproduce offline
 

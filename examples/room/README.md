@@ -27,6 +27,10 @@ historical comparison harnesses select the external boundary in source.
 This describes the scope of guest observation even when no model runs.
 The mode is separate from the workload and absent from the actor protocol.
 
+The [disposable inference VM](recall/README.md) pairs an external room
+with a separate CPU inference guest. It tests exact recall and residue
+with synthetic data. No action or result is released during the probe.
+
 The [local model runner](../../docs/ROOM-MODEL.md) requires an explicit
 operator choice. From the same checkout as above, the following checks
 need no model weights. The last command must refuse with status 2.

@@ -8,6 +8,7 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 | --- | --- |
 | [Research thesis](THESIS.md) | Privacy modes, evidence boundaries and the research roadmap |
 | [Concurrent rooms](ROOM-CONCURRENCY.md) | Overlapping VMs, withholding and one-use continuity across sessions |
+| [Disposable inference VM](../examples/room/recall/README.md) | Phase 2 paired rooms, exact recall and post-exit RAM measurements |
 | [Local model trials](ROOM-MODEL.md) | Two pinned model sizes, both scoring 1/4, and ten denied proposals |
 | [Task services](SMP-SERVICES.md) | Bounded clock and sum calls across CPU migration |
 | [TLS groups](TLS-GROUPS.md) | Three offers, OpenSSL interoperability and classical signatures |
