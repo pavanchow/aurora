@@ -124,7 +124,9 @@ def validate(report):
     check(type(rows) is list and len(rows) == len(ROLES), "trial count")
     for role, row in zip(ROLES, rows, strict=True):
         verify_row(row, role, report["protocol"])
-    check(classify(rows) == report["outcome"], "inconsistent conclusions")
+    # Python equality would accept boolean counts in the derived observations.
+    check(json.dumps(classify(rows), sort_keys=True) == json.dumps(report["outcome"], sort_keys=True),
+          "inconsistent conclusions")
 
 
 if __name__ == "__main__":

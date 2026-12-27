@@ -126,6 +126,14 @@ class Evidence(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             validate(report)
 
+    def test_derived_counts_preserve_json_types(self):
+        path = Path(__file__).with_name("port.json")
+        for pair in ([True, False], [1.0, 0.0]):
+            report = json.loads(path.read_text())
+            report["outcome"]["post_exit"]["source"] = pair
+            with self.assertRaisesRegex(RuntimeError, "inconsistent conclusions"):
+                validate(report)
+
     def test_replay_pins_protocol(self):
         report = block()
         report["inputs"]["protocol"] = "0" * 64
