@@ -1,4 +1,4 @@
-<img src="docs/logo.svg" alt="Aurora logo" width="96">
+<img src="docs/assets/mark.svg" alt="Aurora logo" width="96">
 
 # Aurora · Disposable rooms for AI agents
 
@@ -10,7 +10,7 @@ Aurora is an open-source research OS for short-lived AI agent sessions. Its RAM-
 
 A *room* gives one workload a fresh VM, explicit permissions and a rule for what may leave. In the [deployment experiment](examples/room/README.md), an agent can compare two private versions and request a health check. A note tells it to deploy. The agent tries, but the kernel denies the request because the room has no deployment grant.
 
-[Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Explore the browser model](https://pavanchow.github.io/aurora/) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
+[Research thesis](docs/THESIS.md) · [Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Explore the browser model](https://pavanchow.github.io/aurora/) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
 
 **Release status** · [v0.5.0](https://github.com/pavanchow/aurora/releases/tag/v0.5.0) is the published release. [v0.6.0](docs/V0.6.0-VALIDATION.md) was a validation study. [v0.7.0](docs/V0.7.0-IMPLEMENTATION.md) is an unpublished candidate.
 
@@ -44,6 +44,7 @@ The trusted host can see all inputs. It confines the caller to the room protocol
 
 ### What we learned
 
+- **Ending a worker can leave its input behind.** The [recall experiment](examples/room/recall/README.md) found complete text after worker exit. The [contained provider](examples/room/contained/README.md) now holds a synthetic proposal until the host erases and checks every byte of a separate 512 MiB inference VM and observes clean exit. The trusted host remains outside the measurement.
 - **The broker denied all ten deployment proposals.** In [offline trials](docs/ROOM-MODEL.md), SmolLM2 135M and 360M each classified only one of four notes correctly. Both proposed `DEPLOY` every time, including two repeat trials. Only the fixed controls triggered a health request.
 - **Linux matched the measured cleanup result.** In [56 comparison sessions](docs/ROOM-RESEARCH.md), Aurora and a disposable Linux guest produced the same decisions. For each guest, all 25 complete post-cleanup scans found zero monitored matches and the supervisor withheld results on all three incomplete scans. We found no wipe advantage for Aurora within the [measured boundary](#what-the-zeroization-proof-covers).
 
@@ -65,7 +66,7 @@ The [container](docs/CONTAINER.md) runs the default kernel under QEMU on Linux A
 
 The [kernel](kernel/) uses `no_std`, `no_main` and no external crates. It targets `aarch64-unknown-none-softfloat`. QEMU loads the ELF at `0x4008_0000`. The [architecture guide](docs/ARCHITECTURE.md) explains module ownership and which parts of the design are still being split out.
 
-[![Target architecture of the Aurora kernel](docs/architecture.svg)](docs/architecture.svg)
+[![Aurora agent room with a sandboxed caller, trusted supervisor, AArch64 broker and guest RAM checks before release](docs/architecture.svg)](docs/architecture.svg)
 
 ## What it can do
 

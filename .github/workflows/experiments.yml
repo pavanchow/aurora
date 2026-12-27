@@ -28,6 +28,8 @@ on:
       - "scripts/tls_guest.py"
       - "logic/testdata/mlkem/**"
       - "scripts/check-experiments.py"
+      - "scripts/check-go-baseline.py"
+      - "scripts/test_go_baseline.py"
       - "scripts/experiments.json"
       - "scripts/gen-testchain.sh"
       - "scripts/tls-testchain/**"
@@ -85,6 +87,9 @@ jobs:
         with:
           go-version: '1.27.3'
           cache: false
+      - name: Check the selected Go dependency floors
+        if: runner.os == 'macOS'
+        run: python3 scripts/check-go-baseline.py
       - name: Test supervised sessions and cross-build the Windows collector
         if: runner.os == 'macOS'
         env:
@@ -95,6 +100,8 @@ jobs:
         env:
           GOTOOLCHAIN: go1.27.3
         run: ./scripts/nitro/check.sh "$RUNNER_TEMP/nitro"
+      - name: Run each room scenario in a fresh interpreter
+        run: python3 -I -B examples/room/platform_checks/run.py --reverse
       - name: Run native sandbox, portable tests and QEMU gates
         env:
           PAIRED: ${{ github.event_name == 'schedule' || inputs.paired == true }}

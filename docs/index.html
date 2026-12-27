@@ -315,9 +315,9 @@
       <details><summary>Raspberry Pi 4B and remaining limits</summary>
         <p>The <a href="https://github.com/pavanchow/aurora/blob/main/docs/PI-RELEASE.md">published v0.5.0 image</a> ran on a physical Pi and recorded a second session. Its log survived reboot. <a href="https://github.com/pavanchow/aurora/blob/main/docs/PI-PRE-RESET.md">Independent RAM observation before reset</a>, controlled power cuts and hardware-rooted boot through Aurora remain open. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/ROADMAP-29.md">roadmap</a> lists six partial and two open items.</p>
       </details>
-      <details id="architecture"><summary>Kernel architecture and source map</summary>
-        <p>The <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture guide</a> distinguishes current ownership from the proposed module split. Open the target diagram for a larger view.</p>
-        <a href="architecture.svg"><img loading="lazy" class="diagram" src="architecture.svg" alt="Target architecture of the Aurora kernel"></a>
+      <details id="architecture"><summary>Agent room and kernel architecture</summary>
+        <p>Follow a deployment check through the room. The <a href="https://github.com/pavanchow/aurora/blob/main/docs/ARCHITECTURE.md">architecture guide</a> also maps kernel ownership and the proposed module split.</p>
+        <a href="architecture.svg"><img loading="lazy" class="diagram" src="architecture.svg" alt="Aurora agent room with a sandboxed caller, trusted supervisor, AArch64 broker and guest RAM checks before release"></a>
       </details>
     </div>
   </section>

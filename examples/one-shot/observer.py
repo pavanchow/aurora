@@ -52,18 +52,31 @@ class Observer:
         return reply["return"]
 
     def scan(self, canary, token, marker, size=SIZE, *, extra=()):
+        needles = (canary, token, marker, token.hex().encode(), canary.hex().encode(), *extra)
+        return self.scan_patterns(needles, size)
+
+    def scan_patterns(self, needles, size=SIZE):
+        require(needles and all(type(n) is bytes and n for n in needles)
+                and type(size) is int and 0 < size <= SIZE, "invalid scan request")
         self.command("stop")
+        try:
+            return self.scan_stopped(needles, size)
+        finally:
+            self.command("cont")
+
+    def scan_stopped(self, needles, size=SIZE, *, count_nonzero=False):
+        require(type(size) is int and 0 < size <= SIZE
+                and bool(needles) != count_nonzero and all(type(n) is bytes and n for n in needles), "invalid scan request")
         require(self.command("query-status")["running"] is False, "guest still running")
         fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)
         try:
             args = {"val": BASE, "size": size, "filename": str(self.fifo)}
             self.sock.sendall(json.dumps({"execute": "pmemsave", "arguments": args}).encode() + b"\n")
-            needles = (canary, token, marker, token.hex().encode(), canary.hex().encode(), *extra)
-            overlap = max(map(len, needles)) - 1
+            overlap = max(map(len, needles), default=1) - 1
             tail = b""
             seen = 0
             in_pool = 0
-            matches = [0] * len(needles)
+            matches = [0] * (len(needles) or 1)
             deadline = time.monotonic() + 40
             while seen < size:
                 left = deadline - time.monotonic()
@@ -72,6 +85,8 @@ class Observer:
                 require(fd in ready, "short QMP scan")
                 block = os.read(fd, 1024 * 1024)
                 require(block, "empty QMP block")
+                if count_nonzero:
+                    matches[0] += len(block) - block.count(0)
                 data = tail + block
                 for i, needle in enumerate(needles):
                     start = max(0, len(tail) - len(needle) + 1)
@@ -82,10 +97,9 @@ class Observer:
                         if i == 0 and self.frames[0] <= address < self.frames[1] and address % 4096 == 0:
                             in_pool += 1
                         pos = data.find(needle, pos + 1)
-                tail = data[-overlap:]
+                tail = data[-overlap:] if overlap else b""
                 seen += len(block)
             require(seen == size and "return" in self.read(), "incomplete scan")
             return seen, in_pool, matches
         finally:
             os.close(fd)
-            self.command("cont")

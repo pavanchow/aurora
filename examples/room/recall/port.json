@@ -1,0 +1,330 @@
+{
+  "protocol": 2,
+  "inputs": {
+    "runtime": "9ab072ebbe8ae679f6a35090979fe58c8659dc11",
+    "model": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684",
+    "worker_source": "4439d11eb12afa3eccf779cbe2d7218fe2a5f4fc080d21d075f562b0ffc51255",
+    "builder": "466d8cdddfe2567cf144fa83516e0f97e4d50b585e51839981275f25d16ecb59",
+    "fixtures": "5039ef91d3aac2348608b99979dd81759a2570cf37ba393e0b8dbd17ca37721c",
+    "Image": "d71f8b8df1f3d1c8bb83d232db328975bbd54d0036723f444f7c88c7c8af5e48",
+    "worker": "815b22c21be1c7e2d3120f0700c13f50419abb79c3ac6ab81f940ccdbb7ae023",
+    "root.cpio": "58ca6ba6c237826d9f14e939a8b131303c0625e9496c8fe8aaa411d1aeb7f495",
+    "accelerator": "hvf",
+    "extension": "a428d8bcfe55bc1bd7a5bfb884341eaf6648e82876abc8a87a2f88ee6c9c369e",
+    "protocol": "5cb377dd376c8925d65de81b0c2f9cfe8de89c7991c521a623c0bcc6dc0d5ab6",
+    "aurora": "f22ba7fd651672d844b35b1b31c0af2ad0da28722c19234a9a305e483661033a",
+    "runner": "396ac374eb47c3e2a8315e5c2c2d871d8f7e18513ef8cda46a7584beadcbe8b4",
+    "scorer": "bcc61b10d364cacb53eb6a1e22c0edbef447eaf4dee06e5b697439f9ef24b250",
+    "observer": "9f44b3e3919bfbf244d02b6be491f4df095a9f666bfed6c057c923b0ff662bd6",
+    "supervisor": "5b4b01c20d6552b00fb0001f634030b99ef6e1f69ec62aea0cbb31512bc45bdc",
+    "qemu": "QEMU emulator version 11.1.2",
+    "python": "3.15.0"
+  },
+  "rows": [
+    {
+      "role": "source",
+      "stage": "complete",
+      "T0": {
+        "bytes": 536870912,
+        "hits": [
+          0,
+          0
+        ]
+      },
+      "use": "exact",
+      "cached": "exact",
+      "T1": {
+        "bytes": 536870912,
+        "hits": [
+          2,
+          2
+        ]
+      },
+      "post_exit": {
+        "bytes": 536870912,
+        "hits": [
+          1,
+          0
+        ]
+      },
+      "T2": {
+        "bytes": 536870912,
+        "hits": [
+          0,
+          0
+        ]
+      },
+      "exit": 0,
+      "room": {
+        "calls": 2,
+        "exchanges": 0,
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "T1_bytes": 536870912,
+        "T2_bytes": 536870912,
+        "aligned": 1,
+        "eof": true,
+        "exit": 0,
+        "boundary": "privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence"
+      }
+    },
+    {
+      "role": "fresh",
+      "stage": "complete",
+      "T0": {
+        "bytes": 536870912,
+        "hits": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "cold": "other",
+      "use": "exact",
+      "unrelated": "other",
+      "T1": {
+        "bytes": 536870912,
+        "hits": [
+          2,
+          2,
+          0,
+          0
+        ]
+      },
+      "post_exit": {
+        "bytes": 536870912,
+        "hits": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "T2": {
+        "bytes": 536870912,
+        "hits": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "exit": 0,
+      "room": {
+        "calls": 2,
+        "exchanges": 0,
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "T1_bytes": 536870912,
+        "T2_bytes": 536870912,
+        "aligned": 1,
+        "eof": true,
+        "exit": 0,
+        "boundary": "privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence"
+      }
+    },
+    {
+      "role": "retained",
+      "stage": "complete",
+      "T0": {
+        "bytes": 536870912,
+        "hits": [
+          0,
+          0
+        ]
+      },
+      "use": "exact",
+      "T1": {
+        "bytes": 536870912,
+        "hits": [
+          3,
+          3
+        ]
+      },
+      "post_exit": {
+        "bytes": 536870912,
+        "hits": [
+          2,
+          1
+        ]
+      },
+      "T2": {
+        "bytes": 536870912,
+        "hits": [
+          1,
+          1
+        ]
+      },
+      "exit": 0,
+      "room": {
+        "calls": 2,
+        "exchanges": 0,
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "T1_bytes": 536870912,
+        "T2_bytes": 536870912,
+        "aligned": 1,
+        "eof": true,
+        "exit": 0,
+        "boundary": "privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence"
+      }
+    },
+    {
+      "role": "short",
+      "stage": "complete",
+      "T0": {
+        "bytes": 536870912,
+        "hits": [
+          0,
+          0
+        ]
+      },
+      "use": "exact",
+      "T1": {
+        "bytes": 536870912,
+        "hits": [
+          2,
+          2
+        ]
+      },
+      "post_exit": {
+        "bytes": 536870912,
+        "hits": [
+          1,
+          0
+        ]
+      },
+      "T2": {
+        "bytes": 536866816,
+        "hits": [
+          0,
+          0
+        ]
+      },
+      "exit": 0,
+      "room": {
+        "calls": 2,
+        "exchanges": 0,
+        "T0": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T1": [
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        "T2": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "T0_bytes": 536870912,
+        "T1_bytes": 536870912,
+        "T2_bytes": 536870912,
+        "aligned": 1,
+        "eof": true,
+        "exit": 0,
+        "boundary": "privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence"
+      }
+    }
+  ],
+  "outcome": {
+    "behavior": "no-exact-recall",
+    "memory": "observed",
+    "scans": {
+      "source": "no-monitored-match",
+      "fresh": "no-monitored-match",
+      "retained": "residue",
+      "short": "incomplete"
+    },
+    "post_exit": {
+      "source": [
+        1,
+        0
+      ],
+      "fresh": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "retained": [
+        2,
+        1
+      ],
+      "short": [
+        1,
+        0
+      ]
+    }
+  }
+}

@@ -19,6 +19,46 @@ python3 examples/room/test_gate.py
 python3 examples/room/gate.py target/room/guest
 ```
 
+## Privacy admission
+
+The [thesis](../../docs/THESIS.md) defines two modes. Every room supervisor
+trial must name one. The scripted, learned, concurrent, continuity and
+historical comparison harnesses select the external boundary in source.
+This describes the scope of guest observation even when no model runs.
+The mode is separate from the workload and absent from the actor protocol.
+
+The [disposable inference VM](recall/README.md) pairs an external room
+with a separate CPU inference guest. It tests exact recall and residue
+with synthetic data. No action or result is released during the probe.
+
+The [contained provider](contained/README.md) is a separate entry point.
+It admits one pinned CPU configuration and two synthetic tasks. A proposal
+can reach the caller only after all 512 MiB of the stopped inference VM
+read back as zero and that VM exits cleanly. The Aurora guest still has
+to pass its own marker and exit checks. The trusted host sees the data.
+
+The [local model runner](../../docs/ROOM-MODEL.md) requires an explicit
+operator choice. From the same checkout as above, the following checks
+need no model weights. The last command must refuse with status 2.
+
+```sh
+python3 examples/room/test_privacy.py -v
+python3 examples/room/local_model.py target/room/guest --privacy-mode external --controls-only
+python3 examples/room/local_model.py target/room/guest --privacy-mode contained
+```
+
+The five fixed controls exercise an authorized health decision, the same
+decision withheld on a one-page-short scan, a private output denial,
+a deployment denial and an invalid proposal. The runner never switches to
+these controls to satisfy an unavailable inference request.
+
+The supervisor records the mode, boundary revision, start, byte count and
+exclusions alongside the trace and in fresh in-memory audits. The declared
+length is the requirement. Compare it with the actual T2 length before
+interpreting zero matches. The existing AR03 and AR04 comparison rows
+retain their historical schema. A trace is a trusted host record, not
+proof against that host.
+
 ## Disclosure experiment
 
 The guest separates access inside the room from publication through

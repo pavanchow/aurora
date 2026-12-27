@@ -138,7 +138,7 @@ def run_one(kernel, frames, job, session):
             directory = Path(tmp)
             certificates(directory)
             trial(kernel, directory, frames, job.versions, session.action == "short",
-                  job=job, session=session, audit=audit)
+                  privacy_mode="external", job=job, session=session, audit=audit)
         audit.update(probes=session.probes, foreign=session.foreign)
         return audit
     except Exception:
@@ -213,4 +213,5 @@ def main(kernel):
 
 
 if __name__ == "__main__":
+    require(len(sys.argv) == 2, "expected guest only")
     main(Path(sys.argv[1]).resolve())

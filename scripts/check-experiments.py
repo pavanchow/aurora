@@ -145,8 +145,10 @@ def main():
     for script in ("one-shot/test_boundary", "one-shot/test_sandbox",
                    "one-shot/comparison/test_comparison", "room/test_gate", "room/test_workload",
                    "room/test_ordering", "room/test_learned", "room/test_concurrent_rooms",
-                   "room/test_continuity", "room/test_local_model"):
+                   "room/test_continuity", "room/test_local_model", "room/test_privacy",
+                   "room/recall/test_recall", "room/test_contained", "room/platform_checks/replay"):
         check(script, python, "examples/" + script + ".py")
+    check("Go dependency floor controls", python, "scripts/test_go_baseline.py")
     check("Launch controls", python, "scripts/test_measured_launch.py")
     check("SMP observer controls", python, "scripts/test_smp_restart.py")
     check("historical pilot", python, COMPARE / "report.py", COMPARE / "pilot.jsonl")
@@ -161,9 +163,12 @@ def main():
     check("learned actor", python, "examples/room/learned.py", room)
     check("concurrent rooms", python, "examples/room/concurrent_rooms.py", room)
     check("one-use continuity", python, "examples/room/continuity.py", room)
+    check("privacy controls", python, "examples/room/local_model.py", room,
+          "--privacy-mode", "external", "--controls-only")
     if os.environ.get("AURORA_ROOM_MODELS") == "1":
         for size in ("135m", "360m"):
-            check("local model " + size, python, "examples/room/local_model.py", room, "--size", size)
+            check("local model " + size, python, "examples/room/local_model.py", room,
+                  "--privacy-mode", "external", "--size", size)
     check("Independent SMP tasks", python, "scripts/check-smp-tasks.py")
     check("Cross-core services", python, "scripts/check-smp-services.py")
     check("SMP teams", python, "scripts/check-smp-team.py")

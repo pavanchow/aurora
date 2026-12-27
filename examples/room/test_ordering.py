@@ -107,7 +107,7 @@ class Ordering(unittest.TestCase):
     def test_invalid_collection_keeps_partial(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "measurement"
-            bad = list(rows())
+            bad = [dict(row, boundary=paired.EXTERNAL.declaration()) for row in rows()]
             bad[-1]["raw_ns"]["total"] = 0
             with (patch.object(paired, "certificates"), patch.object(paired, "frame_range"),
                   patch.object(paired.image, "build", return_value=(None, None)),

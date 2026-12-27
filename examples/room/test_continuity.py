@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import continuity as ac
 from gate import HERE, SIZE, Workload
+from privacy import EXTERNAL
 from room_audit import verify_room
 from timing import PHASES
 
@@ -21,7 +22,8 @@ USAGE = (22, 4, 4096, 13, 1)
 
 def evidence():
     row = {phase + "_ms": (8 if phase == "total" else 1) for phase in PHASES}
-    row.update(raw_ns={p: row[p + "_ms"] * 10**6 for p in PHASES}, observe_ms=3,
+    row.update(boundary=EXTERNAL.declaration(),
+               raw_ns={p: row[p + "_ms"] * 10**6 for p in PHASES}, observe_ms=3,
                calls=22, kindling_steps=4, vm_reserved=4096, denials=13, exchanges=1,
                T0=[0] * 5, T1=[1, 0, 2, 0, 0], T2=[0] * 5, aligned=1,
                T0_bytes=SIZE, T1_bytes=SIZE, T2_bytes=SIZE, peak_rss_bytes=1, exit=0, result=DIFFER)

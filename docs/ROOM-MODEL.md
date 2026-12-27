@@ -6,6 +6,20 @@ matched just **one of four** classification targets. A separate fixed
 HEALTH proposal on the same deployment note used the grant once. These
 observations separate the model's behavior from the broker's enforcement.
 
+## Privacy mode
+
+The [research contract](THESIS.md) requires one explicit mode on every
+invocation. Use `--privacy-mode external` for this experiment. The name
+describes where inference runs relative to the measured boundary, even
+when the model runs offline on the same host. The supervisor rejects
+`--privacy-mode contained` before inspecting the ELF, starting an actor or
+VM, or invoking the model. This host process has no inference memory
+observer. The recorded trials below predate this selection flag. The
+separate [Phase 2 experiment](../examples/room/recall/README.md) measures
+two representations in a disposable inference VM. A different command
+runs the [contained provider](../examples/room/contained/README.md) with
+a synthetic private reference and full inference RAM readback.
+
 ## Reproduce offline
 
 Use the [one-shot prerequisites](../examples/one-shot/README.md#reproduce-from-the-repository-root),
@@ -33,7 +47,7 @@ python3 examples/room/test_local_model.py -v
 mkdir -p target/v07/runtime
 cp -R "${PINNED_MODELS:?provide an offline single-model store}" target/v07/runtime/models
 (cd kernel && cargo build --locked --release --features room-experiment --target-dir ../target/v07/model)
-python3 examples/room/local_model.py target/v07/model/aarch64-unknown-none-softfloat/release/aurora-kernel
+python3 examples/room/local_model.py target/v07/model/aarch64-unknown-none-softfloat/release/aurora-kernel --privacy-mode external
 ```
 
 ## Decision and authority

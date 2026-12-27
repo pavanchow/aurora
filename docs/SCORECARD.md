@@ -8,7 +8,7 @@ branch.
 There are 2 triggers, 1 job and 4 steps. The analysis job grants 3 permission
 scopes and has a 20-minute timeout. The weekly schedule is `23 4 * * 1`; the
 SARIF artifact is kept for 5 days. Pinned action versions are checkout 7.0.1,
-Scorecard 2.6.0, upload-artifact 7.0.2 and upload-sarif 4.39.5. A published
+Scorecard 2.6.0, upload-artifact 7.0.2 and upload-sarif 4.39.7. A published
 score is between 0 and 10.
 
 The job checks out the repository without saving the token in git config and
@@ -17,6 +17,17 @@ scanning, keeps a copy as a workflow artifact for five days, and sets
 `publish_results: true` so the result appears in the [OpenSSF Scorecard
 viewer][viewer] and its public API. The uploads use `if: always()` so a
 publication error still leaves the local SARIF report available.
+
+## Go dependency baseline
+
+The Windows and Nitro tools share a local module. Run
+`python3 scripts/check-go-baseline.py` with Go 1.27.3 to check both resolved
+graphs against the reviewed floors for `x/crypto` (v0.62.0) and `x/text`
+(v0.45.0). This catches a rollback, missing version or replacement. It
+does not evaluate new advisories. The experimental macOS workflow runs it
+before cross-building. The default-branch Scorecard result can change only
+after the fix reaches that branch and a fresh analysis runs. Preserve open
+findings until then.
 
 ## Permissions
 
