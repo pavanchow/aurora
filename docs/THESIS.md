@@ -94,6 +94,41 @@ a final reply it rechecks the boundary and measured evidence.
 scope changes and incomplete scans at that point. The
 [offline trials](ROOM-MODEL.md) additionally require pinned weights.
 
+### First milestone results
+
+The [recorded checks](privacy-modes.log) cover two pinned model sizes.
+Each contained request returned status 2 before launch. That tests
+admission only. There were **zero contained sessions**.
+
+Each external run used five model proposals and five fixed or malformed
+controls. Both models chose deployment five times, matched one of four
+classification targets and triggered zero health exchanges. The guest
+denied all ten deployment proposals. This demonstrates enforcement in
+these trials despite poor classification.
+
+Across the 20 external trials, 16 full T2 observations and four short
+ones had zero monitored matches. All exited cleanly. The decisive
+control was the **fixed authorized health action** in each run. The full
+scan released the decision. Omitting 4,096 bytes withheld it. The short
+model trials also had a deployment denial and cannot isolate the effect
+of scan coverage. Neither run tested recall or measured erasure of model state.
+
+To repeat, provision the [offline stores](ROOM-MODEL.md), build the guest
+with the documented command and run the following from the repository root.
+Each contained invocation must print a refusal and exit with status 2.
+The log records the final paired rerun after development checks. These
+are regression cases, not independent draws from a population.
+
+```sh
+guest=target/v07/model/aarch64-unknown-none-softfloat/release/aurora-kernel
+for size in 135m 360m; do
+    status_code=0
+    python3 examples/room/local_model.py "$guest" --size "$size" --privacy-mode contained || status_code=$?
+    test "$status_code" -eq 2 || exit 1
+    python3 examples/room/local_model.py "$guest" --size "$size" --privacy-mode external || exit 1
+done
+```
+
 ## Phased roadmap
 
 ### 1. Bind the claim to the run

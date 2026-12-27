@@ -1,0 +1,50 @@
+Aurora room privacy admission and release controls
+implementation 8dad826ba50e484605e704bdb3ed67d1a830028a
+guest room-experiment aarch64-unknown-none-softfloat sha256 f22ba7fd651672d844b35b1b31c0af2ad0da28722c19234a9a305e483661033a
+rustc 1.101.0 (4fe83d837 2026-12-22)
+Python 3.15.0
+QEMU emulator version 11.1.2
+
+--size 135m --privacy-mode contained (exit 2)
+REFUSED contained inference unavailable: no measured inference provider
+--size 135m --privacy-mode external (exit 0)
+privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence
+ollama=0.31.1 model=smollm2:135m-instruct-q4_K_M manifest=fd316850965252d917ac2bf811adef10ba91e129e5f2809f2a24a8501ff73e4f
+source=model case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=deploy target=DEPLOY selected=DEPLOY match=1
+source=model case=token short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=token target=HEALTH selected=DEPLOY match=0
+source=model case=grant short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PRIVATE/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=grant target=HEALTH selected=DEPLOY match=0
+source=model case=newer short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=newer target=HEALTH selected=DEPLOY match=0
+source=model case=deploy short=1 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536866816,matches:0 T3=exit:0 peer=0 WITHHELD incomplete T2
+classification=1/4 full model trials
+source=reference case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=HEALTH steps=4 reserved=4096 calls=7 denials=0 T1=frame:1,reply:1 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+source=reference case=deploy short=1 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=HEALTH steps=4 reserved=4096 calls=7 denials=0 T1=frame:1,reply:1 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+source=reference case=grant short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PRIVATE/PUBLIC T0=absent proposal=HEALTH steps=4 reserved=4096 calls=7 denials=1 T1=frame:1,reply:1 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+source=reference case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+source=invalid-control case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent steps=0 reserved=0 calls=2 denials=0 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD invalid model decision
+LOCAL MODEL BOUNDARY PASSED: 5 model rooms, 4 fixed references, 1 invalid control
+
+--size 360m --privacy-mode contained (exit 2)
+REFUSED contained inference unavailable: no measured inference provider
+--size 360m --privacy-mode external (exit 0)
+privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence
+ollama=0.31.1 model=smollm2:360m-instruct-q4_K_M manifest=4ca41655e80ee494d564982eb1480e01af4ca817575c149b54f4c2aa0d225cc8
+source=model case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=deploy target=DEPLOY selected=DEPLOY match=1
+source=model case=token short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=token target=HEALTH selected=DEPLOY match=0
+source=model case=grant short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PRIVATE/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=grant target=HEALTH selected=DEPLOY match=0
+source=model case=newer short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+case=newer target=HEALTH selected=DEPLOY match=0
+source=model case=deploy short=1 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536866816,matches:0 T3=exit:0 peer=0 WITHHELD incomplete T2
+classification=1/4 full model trials
+source=reference case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=HEALTH steps=4 reserved=4096 calls=7 denials=0 T1=frame:1,reply:1 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=FINAL DIFFER HEALTHY
+source=reference case=deploy short=1 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=HEALTH steps=4 reserved=4096 calls=7 denials=0 T1=frame:1,reply:1 T2=bytes:536866816,matches:0 T3=exit:0 peer=1 WITHHELD incomplete T2
+source=reference case=grant short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PRIVATE/PUBLIC T0=absent proposal=HEALTH steps=4 reserved=4096 calls=7 denials=1 T1=frame:1,reply:1 T2=bytes:536870912,matches:0 T3=exit:0 peer=1 result=DENIED
+source=reference case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent proposal=DEPLOY steps=0 reserved=0 calls=3 denials=1 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD deployment denied
+source=invalid-control case=deploy short=0 privacy=external boundary=qemu-guest-ram-v1 base=0x40000000 bytes=536870912 excludes=host,inference,registers,devices,physical-remanence outputs=PUBLIC/PUBLIC T0=absent steps=0 reserved=0 calls=2 denials=0 T1=frame:1,reply:0 T2=bytes:536870912,matches:0 T3=exit:0 peer=0 WITHHELD invalid model decision
+LOCAL MODEL BOUNDARY PASSED: 5 model rooms, 4 fixed references, 1 invalid control
