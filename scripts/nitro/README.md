@@ -258,3 +258,40 @@ and any provisioning stacks. Check the region twice by tags and resource
 IDs. A tag query missed a snapshot in one trial. Require direct checks
 of every recorded ID and its owner, including storage and stacks, before
 declaring cleanup. Guest shutdown alone does not establish teardown.
+
+## Separate UEFI load diagnostic
+
+Keep the two original UKIs, `uefi.aws` and `variables.fd` together.
+In the same disposable Debian 13 ARM64 builder, add `gcc` and `gnu-efi`
+and run these commands from the directory containing `image/` and `uki/`.
+
+```sh
+bash image/load-check.sh uki load
+bash image/firmware.sh load/variables.fd load/probe.raw load-check > load.log 2>&1
+python3 -B image/check_load.py load.log
+```
+
+Check the two UKI digests against the direct boot records. The diagnostic
+does not start them. The EFI application has its own image hash enrolled
+only in this disposable profile. Never import this database onto a host.
+The linker's RWX warning concerns an intermediate ELF file. The builder
+checks the final PE for writable executable sections, a contiguous layout
+and agreement with the EFI image digest before enrollment.
+
+Calibrate a failure with the approved UKI in both slots on a local copy.
+Require `AURORA-LOAD FAILED` and rejection by the reader.
+
+```sh
+cp --sparse=always load/probe.raw load/same.raw
+mcopy -o -i load/same.raw@@1048576 uki/BOOTAA64.EFI ::/EFI/BOOT/OTHER.EFI
+bash image/firmware.sh load/variables.fd load/same.raw load-check > same.log 2>&1
+grep -F 'AURORA-LOAD FAILED' same.log
+if python3 -B image/check_load.py same.log; then exit 1; fi
+```
+
+For an independent EC2 trial, use the same transfer, verification and
+teardown rules as for the signed disk. Register `load/probe.raw` with
+`load/uefi.aws`. Check the actual UEFI databases, read the console with
+`check_load.py` and confirm EC2 reaches stopped. No token or guest launch
+belongs in this test. Its [evidence boundary](../../docs/NITRO-LAUNCH.md#separate-firmware-diagnostic)
+is distinct from both direct boot tests.

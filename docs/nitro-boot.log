@@ -53,3 +53,79 @@ UKI Aurora launch, local proof and exit observed
 session stopped: missing instance binding
 BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl BENCH 1" [device path omitted]: Access Denied
 BdsDxe: No bootable option or device was found.
+
+Approved signed profile d08b2d5, EC2 c7g.large, 2026-12-27 UTC
+Run with the locally predicted PCRs above. PK, KEK, db and dbx from
+GetInstanceUefiData matched the four local databases byte for byte.
+00:08:29 approved verified disk and UEFI pins 76 of 2048 blocks
+00:09:39 EBS direct readback and block map identical
+00:09:40 private AMI registered, UEFI store verified
+00:09:48 instance requested c7g.large auto-delete root no public address
+00:09:53 observed running mode uefi tpm v2.0
+
+Selected serial lines, terminal escapes and evidence body omitted.
+UKI SecureBoot=1 SetupMode=0
+UKI Aurora launch, local proof and exit observed
+AURORA-BOOT-1 BEGIN 4964 fce31058efaec2109346e7904a28b4b608e71fa2a8b294a859bfd0e3bb96ec57
+AURORA-BOOT-1 END
+
+Verifier and operator output
+00:10:25 wrong-measurement refused PCR mismatch
+00:10:25 wrong-challenge refused attestation binding mismatch
+00:10:25 wrong-instance refused attestation binding mismatch
+00:10:25 NitroTPM PCR4/7/12 matched, challenge consumed, supervised self-test bound, document_sha256=a145683f74945bde2360c3ab08645f23b5842de90ad553322f279d24e2cfce34
+00:10:25 replayed refused challenge already used
+00:10:50 shutdown reached EC2 stopped state
+00:11:17 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 3
+00:11:25 cleanup confirmed in two inventories
+
+Separate reader of retained evidence, signatures and signed bindings
+Verified UKI signature chain, PCR4/7/12, nonce and launch binding, captured document SHA256 a145683f74945bde2360c3ab08645f23b5842de90ad553322f279d24e2cfce34
+
+Direct other-signer boot on EC2, 2026-12-27 UTC, same firmware databases
+PK, KEK, db and dbx matched the approved UKI trial.
+00:11:53 refused verified disk and UEFI pins 76 of 2048 blocks
+00:13:03 EBS direct readback and block map identical
+00:13:04 private AMI registered, UEFI store verified
+00:13:10 instance requested c7g.large auto-delete root no public address
+00:13:15 observed running mode uefi tpm v2.0
+
+Longest serial capture, excluding firmware banner and terminal escapes
+No bootable device found.
+Rebooting in 1 minute.
+No bootable device found.
+Rebooting in 1 minute.
+No bootable device found.
+Rebooting in 1 minute.
+
+No specific policy reason appeared. Direct refusal remains inconclusive.
+The instance was terminated by the operator, including a targeted
+forced termination request while the instance was shutting down.
+00:18:16 inventory instance=0 network-interface=0 volume=0 image=0 snapshot=0 key-pair=0 security-group=0 grouped-interfaces=0 stack=DELETE_COMPLETE terminated tombstones 4
+00:18:32 cleanup confirmed in two inventories
+stopped TimeoutError
+
+Separate LoadImage diagnostic before its EC2 trial, 2026-12-27 UTC
+The first local probe contained trailing symbol data. Its enrollment
+digest differed after padding. AAVMF refused the probe itself, then
+idled until timeout. No candidate status came from that build.
+The stripped probe passed a second PE digest check and had no RWX section.
+SHA256 values
+4f5fcd0c423da55333805c2f3bd4cb5e46b99c81f293091060b33c5ffbb741e5  load.efi
+4322eff0abc889a8c76b6f8ed1dead298a816924337b7585eaa4e699caad612c  uefi.aws
+c1eb89c27bb3aabc1ec01035399f648a24fa286bb38bcd2b937b35cb68d50d3e  probe.raw
+EFI image digest appended to db
+14016392d032550365666b7e6c780a96ce43b89fdc4463ecfed788acaf49f53a
+
+Local firmware, original UKIs
+AURORA-LOAD SecureBoot=1 SetupMode=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD \EFI\BOOT\OTHER.EFI 800000000000000F handle=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD END
+
+Local firmware, approved UKI in both slots
+AURORA-LOAD SecureBoot=1 SetupMode=0
+AURORA-LOAD \EFI\BOOT\GOOD.EFI 0 handle=1
+AURORA-LOAD \EFI\BOOT\OTHER.EFI 0 handle=1
+AURORA-LOAD FAILED

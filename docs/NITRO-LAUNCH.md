@@ -147,6 +147,39 @@ after emitting the frame. The UKI, nonce and temporary signing keys
 were rebuilt. The [second set of pins](nitro-boot.log) was computed
 locally before boot. The acceptance criteria above are unchanged.
 
+The [approved boot](nitro-boot.log) returned a valid NitroTPM document on
+an EC2 `c7g.large`. The verifier matched all three expected registers,
+the image and instance binding and the precommitted nonce. All three
+changed inputs and the second use failed. EC2 subsequently reported the
+instance stopped. With the other signer, the firmware printed only a
+generic no-boot-device message across three cycles. No guest markers
+appeared. **Direct rejection for a signature error remains inconclusive.**
+
+### Separate firmware diagnostic
+
+To distinguish a policy refusal from a missing file or a broken loader,
+the [diagnostic](../scripts/nitro/image/load-check.c) asks UEFI to
+`LoadImage` from the same disk three times. It checks Secure Boot and
+Setup Mode, then requests the approved UKI, the other UKI and the
+approved UKI again. It unloads each returned handle without calling
+`StartImage`. Both UKIs must match the exact files from the two direct
+boot tests. The [builder](../scripts/nitro/image/load-check.sh) extends
+the original db by one SHA-256 entry for the diagnostic alone. PK, KEK
+and dbx remain unchanged.
+
+Require success and a valid handle on both approved loads. On the
+middle load, accept only `EFI_ACCESS_DENIED` with no handle or
+`EFI_SECURITY_VIOLATION` with a handle. The latter means the image
+loaded but policy prohibits starting it. See the [UEFI 2.10 image
+services specification, §7.4.1](https://uefi.org/sites/default/files/resources/UEFI_Spec_2_10_Aug29.pdf#page=277).
+Require a single complete report, no launcher output and shutdown.
+The [reader](../scripts/nitro/image/check_load.py) rejects a generic
+boot error, missing file, swapped result or malformed sequence.
+
+This test trusts the diagnostic and the EC2 console. Its reports have
+no NitroTPM signature. It uses a different boot entry and a narrowly
+extended db. It cannot establish why the original boot manager failed.
+
 ## Local preparation
 
 The ARM64 rehearsal started the existing Aurora artifact, read back
