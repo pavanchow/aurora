@@ -1,0 +1,63 @@
+# Room checks on three hosts
+
+The [record](results.json) covers **100 distinct host-side scenarios**.
+Each ran in its own Python process on each host, once per snapshot.
+The six runs exercised 600 cases in total. All returned the expected
+verdicts. An earlier local rehearsal and a Windows transfer check are
+outside these counts.
+
+| Host | Python | Initial order | Staged order | Passed per run |
+| --- | --- | --- | --- | --- |
+| macOS on Apple Silicon | 3.13.0 | Reverse | Forward | 100 / 100 |
+| Windows on AMD64 | 3.13.13 | Forward | Reverse | 100 / 100 |
+| Linux on Raspberry Pi 4B | 3.13.5 | Forward | Reverse | 100 / 100 |
+
+The initial snapshot used the Phase 3 observer with the earlier external
+gate and privacy policy. The staged snapshot used the gate and policy
+from `031b58a`. Both snapshots used the same tests. The record identifies
+the exact 25 source and fixture files in each by SHA-256. A digest of the
+archive used for transfer identifies that packaging only.
+
+## What ran
+
+| Checks | Count | Scope |
+| --- | ---: | --- |
+| [Documents, framing and proposals](policy_cases.py) | 30 | File schema, limits, socket pairs, actor deadlines, UART events and host model adapter |
+| [Grants and completion](broker_cases.py) | 20 | Python reference broker, one-use reads and health, two predicates, labels and buffer cleanup |
+| [Accounting, receipts and sessions](lifecycle_cases.py) | 30 | Budget records, timings, cancellation, EOF, sibling checks, barriers and public continuity |
+| [Inference and verdicts](recall_cases.py) | 20 | Synthetic token sequences and replay of both saved [Phase 2 blocks](../recall/README.md) |
+
+Each scenario has a separate name, input or transition, and assertion.
+The Python broker runs through its existing entry point with in-memory
+setup, test transport and a stub health service. The receipt cases
+exercise the actual supervisor with simulated actor and observation
+events. No network service, inference model, QEMU kernel, platform
+sandbox or firmware ran in this suite. The Pi and Windows runs establish
+portability of these checks only. Phase 3 VM teardown is tested separately.
+
+## Reproduce
+
+From the repository root, use Python 3.11+ and its standard library.
+On Windows the [embeddable 64-bit package](https://www.python.org/downloads/release/python-31313/)
+ran without an installation. Its SHA-256 was
+`8766a8775746235e23cf5aee5027ab1060bb981d93110577adcf3508aa0cbd55`.
+The first attempt to stream an archive into PowerShell stalled before
+execution. The operator removed that scratch directory, used a checked
+file transfer and verified removal of the temporary workspaces after
+the remote runs.
+
+```sh
+python3 -I -B examples/room/platform_checks/run.py
+python3 -I -B examples/room/platform_checks/run.py --reverse
+python3 -I -B examples/room/platform_checks/run.py --case lifecycle_cases.Receipt.test_cancelled_session_sends_nothing
+python3 -I -B examples/room/platform_checks/replay.py --current
+```
+
+Use the Python executable name for the host. The runner prints JSON
+and exits unsuccessfully for any failure, skip or 15-second child
+timeout. A single case prints its diagnostics. The record stores one
+shared outcome map because every execution agreed. Replay reconstructs
+each full report and checks its digest with LF line endings. The
+optional `--current` also checks the staged file hashes and will report
+later source or line-ending changes. These records are trusted host
+observations and give no independent attestation.
