@@ -1,0 +1,48 @@
+Local Q35 lab. Image source c55bfc7, harness 319cab9. Selected command output.
+No physical firmware, hardware TPM or board evidence.
+
+$ ./scripts/x86/build.sh "$IMAGES"
+test memory::tests::require_bounded_disjoint_sections_and_rx_entry ... ok
+test tpm::tests::checks_header_and_empty_password_response ... ok
+test tpm::tis::tests::waits_share_one_budget ... ok
+test tpm::tests::counter_profile_checks_type_name_size_and_initialization ... ok
+test tpm::tests::quote_checks_binding_selection_and_framing_before_copy ... ok
+test hpke_output_does_not_depend_on_initial_contents ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+4e724b2defd0f2716c47fbfc0e1b33c29d3862941e2d013787ac3653fcf820b6 current.efi
+467184764fba1090b75e3d62a83221b7e0221156a3fcc6b1057ae229b3e988d2 fault.efi
+a7bd67f9f28041e0c180762921072317e662b0a747ed87eedf5b408bc65ec9c9 retired.efi
+
+$ ./scripts/x86/check.sh --prebuilt "$IMAGES"
+Ran 11 tests in 1.732s
+OK
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+TPM emulator version 0.7.1, Copyright (c) 2014-2021 IBM Corp.
+OVMF sha256=1a46295574430cfb7f825ee3e4dc64b052acbef08e310377ed7c64cb757a9dc1
+current unsigned=4e724b2defd0f2716c47fbfc0e1b33c29d3862941e2d013787ac3653fcf820b6 signed=3ed4fc6070debec4f779ac0d16f48385bbc080de853718730619ed2addc5b44b
+retired unsigned=a7bd67f9f28041e0c180762921072317e662b0a747ed87eedf5b408bc65ec9c9 signed=5a4004e9588d00d5f74d342c8fe162f10bc7bfec2a32795c27f4eecb995f087a
+fault unsigned=467184764fba1090b75e3d62a83221b7e0221156a3fcc6b1057ae229b3e988d2 signed=a0b6ec99224c874e214db22f42e3be7a81cc72c12f31663ba3f7d046da9198a0
+other unsigned=4e724b2defd0f2716c47fbfc0e1b33c29d3862941e2d013787ac3653fcf820b6 signed=b2498662683d84f4ba6636040c8de3e1649e17ca247b1d9bcdbacecedbe61e41
+software TPM counter=1
+trial enroll: verified quote, live challenge, pin=afaf699a5dbcaa0bc0534b79c60637cb21d6d9ea48c310123692f5a20ac46f02 SCRUB-DENIED stack=zero exit=verified
+trial ahead: COUNTER SCRUB-DENIED stack=zero exit=verified
+software TPM counter=2
+trial rollback: ROLLBACK SCRUB-DENIED stack=zero exit=verified
+trial enroll: verified quote, live challenge, pin=c1b26a520164d1a7d5e742be6ffbed947c9bc08d9cf29453ca8c82f81881660c SCRUB-DENIED stack=zero exit=verified
+trial issue: verified quote, live challenge, proof verified, SCRUB-OK stack=zero exit=verified
+trial replay: verified quote, live challenge, AUTH, SCRUB-DENIED stack=zero exit=verified
+trial bad-tag: verified quote, live challenge, AUTH, SCRUB-DENIED stack=zero exit=verified
+trial changed-image: verified quote, live challenge, PCR mismatch, withheld, #PF=0x03 RX store, SCRUB-FAULT stack=zero exit=verified
+trial missing-tpm: COUNTER SCRUB-DENIED stack=zero exit=verified
+retired: OVMF Access Denied, no bootable option
+other: OVMF Access Denied, no bootable option
+blank variable store: SECURE-BOOT-REQUIRED
+X64 LAB PASSED: 12 local boots, 1 synthetic proof, no physical TPM evidence
+
+Independent clean archive of 319cab9. Same commands, fresh test state. Selected output.
+Ran 11 tests in 0.203s
+OK
+current unsigned=4e724b2defd0f2716c47fbfc0e1b33c29d3862941e2d013787ac3653fcf820b6 signed=08d89be09c2f0208c4ff5306ab137759f5d0acc9ddb88071d389d4fadc914617
+trial issue: verified quote, live challenge, proof verified, SCRUB-OK stack=zero exit=verified
+trial changed-image: verified quote, live challenge, PCR mismatch, withheld, #PF=0x03 RX store, SCRUB-FAULT stack=zero exit=verified
+X64 LAB PASSED: 12 local boots, 1 synthetic proof, no physical TPM evidence

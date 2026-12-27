@@ -14,6 +14,8 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 | [ML-KEM-768](MLKEM.md) | Hybrid key establishment and test vectors |
 | [Terminal wipe](WIPE-BOUNDARY.md) | QMP register and stack observations at ten CPU/path combinations |
 | [Supervised launch](SUPERVISED-LAUNCH.md) | Host verification of a paused guest and optional host TPM evidence |
+| [Native x86-64 lab](X86-LAB.md) | [OVMF and swtpm controls](x86-lab.log), with six verified quotes, one synthetic proof and two firmware refusals |
+| [x64 firmware application](EFI-SESSION.md) | [Seven emulated Secure Boot trials](efi-session.log) with console, read-only TPM and workspace checks |
 | [Windows and Mac](WINDOWS-ATTESTATION.md) | Enrolled host TPM, supervised launch and synthetic guest token [trials](windows-attestation.log) |
 | [Nitro launch experiments](NITRO-LAUNCH.md) | [Live Sandbox trials](nitro-sandbox.log), [EC2 signed boot and EFI diagnostic](nitro-boot.log) and [local controls](nitro-local.log) |
 | [SMMUv3](SMMU.md) | Standalone QEMU DMA fixture and revocation |

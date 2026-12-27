@@ -82,6 +82,10 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   PCRs for a signed Linux supervisor. The direct alternate boot was
   inconclusive. A [separate EFI probe](nitro-boot.log) observed a policy
   violation for the unenrolled signer under an extended database.
+  The [x86-64 emulator](X86-LAB.md) rejects an old signed image by
+  guest counter policy and separately by an OVMF dbx entry.
+  A [boot-services application](EFI-SESSION.md) runs from emulated USB.
+  OVMF refused unsigned, unknown-signer and revoked copies.
   An immutable board verifier, validated firmware chain through
   Aurora and hardware-protected rollback state remain missing.
 - [ ] **29.12 DMA confinement · partial.** The [SMMUv3 fixture](SMMU.md)
@@ -105,7 +109,10 @@ Neither a new implementation nor a QEMU result establishes physical assurance.
   Windows can supply false guest claims. The [Sandbox exchange](NITRO-LAUNCH.md#2914-confidential-sandbox)
   verified [ten live sessions](nitro-sandbox.log) with a measured Linux
   supervisor, six withheld tokens and four verified proofs. The supervisor
-  and QEMU still supply the guest observations. OEM reference measurements
+  and QEMU still supply the guest observations. In the [local x86-64
+  run](x86-lab.log), Aurora itself requested a session-bound quote
+  from a host-controlled software TPM. The separate [UEFI application](efi-session.log)
+  reads PCRs through TCG2 without issuing a quote. OEM reference measurements
   and hardware binding directly to a native Aurora session remain open.
   The Pi has no TPM on this bench.
 - [ ] **29.15 Board bring-up · partial.** The [Pi 4B candidate](raspi4-v0.5.0-candidate.log)
