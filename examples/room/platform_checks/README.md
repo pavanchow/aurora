@@ -64,3 +64,23 @@ even across different input snapshots. The optional `--current` checks
 the final file hashes and flags later source or line-ending changes.
 These records are trusted host observations and give no independent
 attestation.
+
+## Phase 3 portability check
+
+The [provider checks](../test_contained.py) ran separately from the
+100 scenarios. At `0cf5111` macOS and Pi Linux passed all 27. Windows
+reported one error. The simulated FIFO read used the POSIX constant
+`os.O_NONBLOCK`, which Windows lacks. Mocking the flag along with the
+file operations fixed the fixture. The production observer still needs
+a supported host.
+
+At `8c8682d` each host passed 28 tests, including the added source
+manifest control. All three returned identical decisions on the aligned
+block and rejected the incomplete one. The [transcript](phase3.txt)
+lists the initial error and corrected results. Cases 0, 1 and 2 are the
+test suite, aligned replay and incomplete replay, respectively. The
+23-file Git source archive used to stage these tests had SHA-256
+`dd4f8582dae3841f44a3687f8687b822500f8837e08b338a8dc2c3d0d1928b71`.
+Use the [replay commands](../contained/README.md#recheck-saved-evidence)
+with both reports. Only the separate [live run](../contained/README.md#recorded-evidence)
+on Apple Silicon exercised inference guest teardown.

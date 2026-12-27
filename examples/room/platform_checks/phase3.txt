@@ -1,0 +1,95 @@
+0cf5111 Windows, original excerpt with local paths omitted
+Windows AMD64 3.13.13
+ERROR: test_final_byte_is_counted_without_resume (__main__.Observation.test_final_byte_is_counted_without_resume)
+AttributeError: module 'os' has no attribute 'O_NONBLOCK'
+Ran 27 tests in 0.726s
+FAILED (errors=1)
+
+8c8682d, corrected suite, saved evidence only
+
+Darwin arm64 3.13.0
+case 0 status 0
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 0.741s
+
+OK
+
+case 1 status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified released
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 2
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+case 2 status 1
+Contained gate incomplete. No fallback. Check the sanitized report.
+
+Windows AMD64 3.13.13
+case 0 status 0
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 0.747s
+
+OK
+
+case 1 status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified released
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 2
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+case 2 status 1
+Contained gate incomplete. No fallback. Check the sanitized report.
+
+Linux aarch64 3.13.5
+case 0 status 0
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 2.421s
+
+OK
+
+case 1 status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified released
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 2
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+case 2 status 1
+Contained gate incomplete. No fallback. Check the sanitized report.
