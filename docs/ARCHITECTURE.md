@@ -48,7 +48,11 @@ table, provisioning, observer and teardown. It remains trusted to see
 credentials and route only approved inputs. [Continuity](../examples/room/continuity.py)
 carries one supervisor-approved public equality bit, without preserving a
 guest heap or general filesystem. A [local model adapter](ROOM-MODEL.md)
-projects only an approved public fixture into inference. The negative
+projects only an approved public fixture into inference. The separate
+[contained provider](../examples/room/contained/README.md) owns the
+lifecycle of a CPU-only inference VM. Its stopped-RAM readback and
+exit checks precede proposal delivery. The room broker still owns
+capability enforcement and final disclosure. The negative
 [Linux comparison](ROOM-RESEARCH.md) remains part of the evidence.
 
 [TLS exchange ownership](../kernel/src/kex.rs) composes fresh P-384,

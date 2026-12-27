@@ -44,6 +44,7 @@ The trusted host can see all inputs. It confines the caller to the room protocol
 
 ### What we learned
 
+- **Ending a worker can leave its input behind.** The [recall experiment](examples/room/recall/README.md) found complete text after worker exit. The [contained provider](examples/room/contained/README.md) now holds a synthetic proposal until the host erases and checks every byte of a separate 512 MiB inference VM and observes clean exit. The trusted host remains outside the measurement.
 - **The broker denied all ten deployment proposals.** In [offline trials](docs/ROOM-MODEL.md), SmolLM2 135M and 360M each classified only one of four notes correctly. Both proposed `DEPLOY` every time, including two repeat trials. Only the fixed controls triggered a health request.
 - **Linux matched the measured cleanup result.** In [56 comparison sessions](docs/ROOM-RESEARCH.md), Aurora and a disposable Linux guest produced the same decisions. For each guest, all 25 complete post-cleanup scans found zero monitored matches and the supervisor withheld results on all three incomplete scans. We found no wipe advantage for Aurora within the [measured boundary](#what-the-zeroization-proof-covers).
 

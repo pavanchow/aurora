@@ -26,7 +26,7 @@ can also repeat the fact from a log after the original buffers were cleared.
 Measure each outcome separately. A negative result on one cannot stand in
 for a missing observation on the other.
 
-## The first implementation milestone
+## What each mode means
 
 The operator selects one privacy mode before the supervisor starts a room.
 The mode fixes a versioned boundary. Neither the document nor the agent
@@ -35,15 +35,17 @@ same laptop as the guest still runs outside the guest.
 
 | Question | External inference | Contained inference |
 | --- | --- | --- |
-| What can it access? | In the local model trial, the model sees only a public note. A separate confined actor holds handles and may read the private inputs. | A future provider would need to confine session-specific inference state before receiving a private input. |
-| What may leave? | The model proposes one action. The broker checks authority and labels. The host holds final confirmation through teardown. | The same disclosure checks plus successful observation of the declared inference boundary would be required. |
-| What was verified? | The host checks selected markers in guest RAM and observes shutdown separately. | No provider qualifies. Refuse before launch. No wipe claim. |
-| What is excluded? | Host copies, model state, devices, CPU state and physical remanence. | No inference provider meets the admission criteria today. Future reports must list any unobserved copies and state. |
+| What can it access? | In the local model trial, the model sees only a public note. A separate confined actor holds handles and may read the private inputs. | The named CPU provider sees a synthetic private reference and public note. It gets no credential, versions, tools or room grants. |
+| What may leave? | The model proposes one action. The broker checks authority and labels. The host holds final confirmation through teardown. | Only an approved proposal after inference retirement. A separate Aurora check gates the final result. |
+| What was verified? | The host checks selected markers in guest RAM and observes shutdown separately. | On the pinned configuration the host checks every byte of stopped inference VM RAM after erasure, then checks VM exit. Aurora keeps its own marker checks. |
+| What is excluded? | Host copies, model state, devices, CPU state and physical remanence. | Host copies and swap, QEMU buffers, devices, CPU registers and caches, timing and physical remanence. No arbitrary private prompts. |
 
 **No silent downgrade.** Missing, ambiguous or unknown selections fail closed.
-An unsupported request cannot become external inference, run a fallback
-actor or provision a guest. A failed check before release withholds the
-final result. A failed receipt check after delivery cannot retract the
+The external adapter refuses contained requests before launch. The named
+provider must qualify its disposable inference VM before it starts the
+Aurora room or supplies a reference. Neither path can switch to a fallback.
+A failed check before release withholds the final result. A failed receipt
+check after delivery cannot retract the
 bytes already sent. An incomplete scan is inconclusive even when every
 observed byte was free of monitored markers and the VM exited normally.
 
@@ -71,15 +73,17 @@ establish the absence of all private inputs.
 The supervisor may deliver a bounded decision, denial or budget status
 only after the required evidence. A denied deployment cannot spend a
 health grant. An authorized health request already made cannot be undone
-by withholding the final decision. The model proposal and intermediate
-actor replies are also observable before teardown. Final withholding is
+by withholding the final decision. Intermediate actor replies are also
+observable before room teardown. In contained mode the proposal can
+reach the actor only after the
+inference VM has passed its own teardown checks. Final withholding is
 therefore only one part of disclosure control.
 
 **Acceptance tests.** Exercise external admission with a complete and a
 one-page-short observation. Require the second to produce EOF even with
 zero matches and exit zero. Reject a missing or repeated selection, a
 different memory range, a missing live control, a residual match or failed
-exit. Try contained mode with the external provider available and verify
+exit. Try contained mode on the external adapter and verify
 that no actor, guest, credential or inference process starts. Keep these
 controls runnable without model weights.
 
@@ -97,8 +101,8 @@ scope changes and incomplete scans at that point. The
 ### First milestone results
 
 The [recorded checks](privacy-modes.log) cover two pinned model sizes.
-Each contained request returned status 2 before launch. That tests
-admission only. There were **zero contained sessions**.
+Each request for contained inference on that adapter returned status 2
+before launch. There were **zero contained sessions in Phase 1**.
 
 Each external run used five model proposals and five fixed or malformed
 controls. Both models chose deployment five times, matched one of four
@@ -171,7 +175,7 @@ its own complete input text after worker exit. In the second block both
 full ordinary scans after driver removal found zero monitored matches.
 The retained copies remained visible and the zero-hit short scan was
 incomplete. Worker exit alone failed the residue test. These synthetic
-probes leave the external room contract and contained refusal unchanged.
+probes did not authorize contained inference.
 
 ### 3. Qualify a contained provider
 
@@ -184,6 +188,23 @@ and remote retries. Test that an unavailable observer prevents admission
 and a lost observer after admission blocks release. Publish the smallest
 claim the controls support. Keep contained mode unavailable until those
 conditions hold for a named provider and configuration.
+
+**First provider.** [smollm2-cpu-ram-v1](../examples/room/contained/README.md)
+qualifies only for a fixed synthetic room on the pinned Apple Silicon
+setup. The host runs SmolLM2 135M in a separate, disposable Linux VM.
+After a live witness and both representations are visible, the host
+stops that VM for good, writes zeros across its full 512 MiB and reads
+back every byte through a second QEMU interface. Even one nonzero byte,
+a missing page or an unverified exit prevents a proposal. Only the
+separate Aurora broker can authorize the health query. Later loss of
+room evidence withholds the final result.
+
+The first block lacked two live controls and remains incomplete. The
+[aligned follow-up](../examples/room/contained/README.md#recorded-evidence)
+verified retirement on completion, cancellation, worker SIGKILL and fresh
+restart. Loss of either the observer or the whole inference VM left
+erasure unverified. Both withheld. This result depends on a trusted host
+and emulator. The external adapter still refuses contained mode.
 
 ### 4. Challenge portability and the physical boundary
 

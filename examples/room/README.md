@@ -31,6 +31,12 @@ The [disposable inference VM](recall/README.md) pairs an external room
 with a separate CPU inference guest. It tests exact recall and residue
 with synthetic data. No action or result is released during the probe.
 
+The [contained provider](contained/README.md) is a separate entry point.
+It admits one pinned CPU configuration and two synthetic tasks. A proposal
+can reach the caller only after all 512 MiB of the stopped inference VM
+read back as zero and that VM exits cleanly. The Aurora guest still has
+to pass its own marker and exit checks. The trusted host sees the data.
+
 The [local model runner](../../docs/ROOM-MODEL.md) requires an explicit
 operator choice. From the same checkout as above, the following checks
 need no model weights. The last command must refuse with status 2.

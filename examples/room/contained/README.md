@@ -33,8 +33,9 @@ can substitute for the other after a failure.
    weights, QEMU version and executable digest, job, mode and scope.
    This configuration requires Apple Silicon and HVF. The host
    hypervisor is trusted and is outside the digest check.
-   It brings up a new VM before the caller, Aurora VM, certificates or
-   room credentials. Linux has 510 MiB of the 512 MiB physical interval.
+   The supervisor starts the inference VM before the caller, Aurora VM,
+   certificates or room credentials. Linux has 510 MiB of the 512 MiB
+   physical interval.
    The supervisor writes a fresh witness at the end of the reserved
    space using QEMU's private physical writer. T0 reads all 512 MiB
    via QMP and must find the witness once and neither input pattern.
@@ -60,15 +61,15 @@ can substitute for the other after a failure.
 5. Only a verified, successful worker can release a proposal through
    the [supervisor](../gate.py). At the live barrier the caller has
    already made two calls and consumed the note read. A failed observer,
-   cancellation or crash there prevents the proposal and health request. The supervisor consumes the pending
-   confirmation once and checks both records before returning the final
-   result. Failure of the later Aurora check cannot retract an already
-   disclosed proposal or undo the local query.
+   cancellation or crash there prevents the proposal and health request.
+   The supervisor consumes the pending confirmation once and checks both
+   records before returning the final result. A later Aurora failure
+   cannot retract an already disclosed proposal or undo the local query.
 
 ### Boundary inventory
 
-The pinned source weights stay on the host. Each inference VM gets its own
-root-owned, read-only weight file in an initramfs. The worker drops its
+The pinned source weights stay on the host. Each inference VM gets a
+root-owned, read-only weight file in its own initramfs. The worker drops its
 groups and user privileges before opening it. The guest has no disk,
 swap device, shared directory, network, GPU or fallback. Core dumps are
 disabled in the guest. The model, prompts, tokens, KV cache, intermediate
@@ -81,7 +82,7 @@ QEMU and host socket buffers, registers, caches, devices, timing channels
 and physical remanence are outside this experiment. The probe does not
 establish whole-host erasure, attest the observer or protect against a
 malicious runtime. A lost VM or observer can leave erasure unverified.
-No body of evidence survives by virtue of process exit. Restart is a
+Process exit alone cannot establish erasure. Restart is a
 new operation after a worker crash. A host power cut, a supervisor crash
 and mid-token cancellation are different experiments.
 

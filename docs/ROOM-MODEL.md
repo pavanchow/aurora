@@ -16,7 +16,9 @@ when the model runs offline on the same host. The supervisor rejects
 VM, or invoking the model. This host process has no inference memory
 observer. The recorded trials below predate this selection flag. The
 separate [Phase 2 experiment](../examples/room/recall/README.md) measures
-two representations in a disposable inference VM.
+two representations in a disposable inference VM. A different command
+runs the [contained provider](../examples/room/contained/README.md) with
+a synthetic private reference and full inference RAM readback.
 
 ## Reproduce offline
 

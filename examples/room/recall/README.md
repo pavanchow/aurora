@@ -97,8 +97,9 @@ a memory owner. Absence says nothing about fragments, alternate encodings,
 KV tensors, intermediate activations, registers, device state, host copies,
 physical remanence or crash recovery. No scan follows destruction of a
 VM's address space. One cold probe per block cannot estimate recall rates.
-This experiment never authorizes sensitive inputs. Contained mode still
-refuses admission.
+This experiment never authorizes sensitive inputs. The separate
+[Phase 3 provider](../contained/README.md) adds a full stopped-RAM
+readback before a proposal can leave its synthetic session.
 
 ## Reproduce
 

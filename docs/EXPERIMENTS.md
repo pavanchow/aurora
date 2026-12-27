@@ -14,11 +14,15 @@ test PKI inputs, historical pilot and Alpine package manifest. A changed or
 missing fixture stops the run. Review intentional fixture changes alongside
 their new hashes.
 
-The quick suite includes [privacy admission tests](../examples/room/test_privacy.py).
+The quick suite includes [privacy admission tests](../examples/room/test_privacy.py),
+[contained provider checks](../examples/room/test_contained.py), both
+retained inference records and the [three-host report](../examples/room/platform_checks/README.md).
+These checks exercise the evidence rules offline.
 The full suite runs five [fixed controls](../examples/room/README.md#privacy-admission)
 under the external boundary. Setting `AURORA_ROOM_MODELS=1` explicitly adds
-the two [offline model runs](ROOM-MODEL.md) in external mode. This harness
-has no contained inference provider.
+the two [offline model runs](ROOM-MODEL.md) in external mode. The [contained VM gate](../examples/room/contained/README.md#build-and-run)
+is a separate, explicitly selected run on a pinned host. A passing replay
+never substitutes for live readback.
 
 ## Prerequisites
 
