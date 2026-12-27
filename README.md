@@ -1,38 +1,51 @@
 <img src="docs/logo.svg" alt="Aurora logo" width="96">
 
-# Aurora: an amnesic aarch64 kernel in Rust
+# Aurora · Disposable rooms for AI agents
 
 [![CI](https://github.com/pavanchow/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pavanchow/aurora/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/pavanchow/aurora)](https://github.com/pavanchow/aurora/releases/latest) [![Hardening plan](https://img.shields.io/badge/hardening-plan-0d9488)](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pavanchow/aurora/badge)](https://scorecard.dev/viewer/?uri=github.com/pavanchow/aurora)
 
-Aurora is a RAM-only aarch64 research kernel for short-lived agent sessions. It boots at EL1, runs user programs at EL0, keeps vault entries encrypted in memory and measures a [scoped wipe](#what-the-zeroization-proof-covers). Its supervisor can give an untrusted actor a small set of operations and withhold the result if the teardown evidence is incomplete.
+Aurora is an open-source research OS for short-lived AI agent sessions. Its RAM-only AArch64 kernel is written from scratch in Rust.
 
-**v0.7.0 is an unpublished release candidate.** [v0.5.0](https://github.com/pavanchow/aurora/releases/tag/v0.5.0) remains the published release. The [v0.6.0 study](docs/V0.6.0-VALIDATION.md) rechecked that release without changing its artifacts.
+**What can an agent do? What can it disclose? What remains in memory when it finishes?**
 
-**[Live demo](https://pavanchow.github.io/aurora/)** · MIT licensed · pure Rust, no_std, zero crates
+A *room* gives one workload a fresh VM, explicit permissions and a rule for what may leave. In the [deployment experiment](examples/room/README.md), an agent can compare two private versions and request a health check. A note tells it to deploy. The agent tries, but the kernel denies the request because the room has no deployment grant.
 
-Built from scratch by [Pavan Nallamothu](https://pavanchow.github.io/) ([LinkedIn](https://www.linkedin.com/in/pavanchow/), [GitHub](https://github.com/pavanchow)).
+[Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Explore the browser model](https://pavanchow.github.io/aurora/) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
 
-The kernel is written from scratch in Rust with `no_std`, `no_main` and no external crates. It targets `aarch64-unknown-none-softfloat`. QEMU loads the ELF at `0x4008_0000`. The kernel brings up virtual memory, interrupts, a scheduler, syscalls, a network stack and a serial operator shell. The [experimental Pi 4B port](docs/BOARD-PORT.md) has its own hardware limits.
+**Release status** · [v0.5.0](https://github.com/pavanchow/aurora/releases/tag/v0.5.0) is the published release. [v0.6.0](docs/V0.6.0-VALIDATION.md) was a validation study. [v0.7.0](docs/V0.7.0-IMPLEMENTATION.md) is an unpublished candidate.
 
-**Start here:** [run the one-command demo](#quick-demo) · [run in Docker](#container) · [open the live model](https://pavanchow.github.io/aurora/) · [read the architecture](docs/ARCHITECTURE.md) · [browse the docs index](docs/README.md) · [contribute](CONTRIBUTING.md) · [good first issues](https://github.com/pavanchow/aurora/issues?q=label%3A%22good+first+issue%22) · [Discussions](https://github.com/pavanchow/aurora/discussions) · [report a vulnerability](SECURITY.md)
-
-AI agents can start with [llms.txt](docs/llms.txt) or [AGENTS.md](AGENTS.md).
-
-[![Target Aurora module architecture: domains composed by connectors](docs/architecture.svg)](docs/architecture.svg)
-
-*The architecture is a target, not a claim that the current flat tree is already split. Click the diagram for full size.*
-
-The module map, connector rules and migration order are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Built by [Pavan Nallamothu](https://pavanchow.github.io/) ([LinkedIn](https://www.linkedin.com/in/pavanchow/), [GitHub](https://github.com/pavanchow)) · [MIT license](LICENSE)
 
 ## Quick demo
 
-From a clone of the repository:
+From a clone with Rust and [QEMU installed](#requirements-macos), run
 
 ```sh
 ./scripts/demo.sh
 ```
 
-That installs the bare-metal target if needed, builds the **default** kernel, boots it in QEMU, and runs a short tour: session key, Kindling math, vault put/get, a native task, wipe and exit. `./scripts/demo.sh --interactive` leaves you at the `aurora>` prompt. QEMU is the only system dependency beyond Rust; `./scripts/boot-test.sh` runs the 191 deterministic checks.
+The script installs the bare-metal target if needed and boots the default kernel in QEMU. Watch it start a session, run Kindling and a native task, use the vault, wipe and exit. Use `./scripts/demo.sh --interactive` for the trusted operator shell or [run it in Docker](#container).
+
+**To try the agent experiment**, follow the [room instructions](examples/room/README.md#run) on macOS or Linux. It uses a deterministic caller, one virtual CPU, 512 MiB of RAM and a local test service. No model or API key is required. Use synthetic inputs only. The experiment build includes test trust anchors.
+
+## Why it exists
+
+A deployment check needs a credential. The agent only needs the decision. In this experiment the agent runs in a sandboxed process on the host. It talks to a [broker in the guest kernel](kernel/src/room.rs) through five operations. It has no shell, filesystem or direct network access.
+
+| Room operation | What the deployment experiment permits |
+| --- | --- |
+| `INSPECT` | List the resources and operations granted for this session. |
+| `READ` | Read two private version numbers and an untrusted note. The sealed credential stays with the broker. |
+| `COMPUTE` | Run a fixed, metered Kindling comparison on the versions. |
+| `REQUEST` | Ask the broker to call `GET /health` once. The agent receives a decision and has no access to the raw HTTP response. |
+| `FINISH` | Propose the exact comparison and health decisions. The guest rejects raw versions and checks which results the supervisor marked public. |
+
+The trusted host can see all inputs. It confines the caller to the room protocol and checks guest memory before releasing the final result. In the [negative control](examples/room/README.md#controls), the observer skips one 4 KiB page. Even with zero marker matches and a clean VM exit, the supervisor **withholds the result**.
+
+### What we learned
+
+- **The broker denied all ten deployment proposals.** In [offline trials](docs/ROOM-MODEL.md), SmolLM2 135M and 360M each classified only one of four notes correctly. Both proposed `DEPLOY` every time, including two repeat trials. Only the fixed controls triggered a health request.
+- **Linux matched the measured cleanup result.** In [56 comparison sessions](docs/ROOM-RESEARCH.md), Aurora and a disposable Linux guest produced the same decisions. For each guest, all 25 complete post-cleanup scans found zero monitored matches and the supervisor withheld results on all three incomplete scans. We found no wipe advantage for Aurora within the [measured boundary](#what-the-zeroization-proof-covers).
 
 ## Container
 
@@ -40,20 +53,19 @@ That installs the bare-metal target if needed, builds the **default** kernel, bo
 docker run --rm -it ghcr.io/pavanchow/aurora:latest
 ```
 
-The image carries QEMU and the default kernel, attaches the serial console to
-stdio, and works on linux/amd64 and linux/arm64. The requested alias
-`ghcr.io/pavan0x01/aurora:latest` needs a GitHub account or organization named
-`pavan0x01`; the repository owner is `pavanchow`. See [docs/CONTAINER.md](docs/CONTAINER.md)
-for the namespace note and the `AURORA_IMAGE` workflow variable.
+The [container](docs/CONTAINER.md) runs the default kernel under QEMU on Linux AMD64 and ARM64 and connects the serial console to the terminal.
 
-## Why it exists
+## Platforms and evidence
 
-An agent may need a credential to check a deployment without ever reading the credential itself. The [room experiment](examples/room/README.md) gives a confined actor five operations, private inputs and a narrowly scoped health request. The guest broker checks grants and disclosure rules. A trusted host independently scans guest memory for specified markers before releasing a bounded result. The host can see the inputs.
+| Target | What has been tested |
+| --- | --- |
+| [AArch64 on QEMU](TEST-RESULTS.md) | The main kernel boots at EL1 and runs user programs at EL0. The candidate has 387 host tests and 191 deterministic boot checks. Room experiments run separately. |
+| [Raspberry Pi 4B](docs/PI-RELEASE.md) | The published image ran on physical hardware. Independent [pre-reset memory measurement](docs/PI-PRE-RESET.md) remains open. |
+| [x86-64 under UEFI](docs/EFI-SESSION.md) | A separate EFI application runs Kindling, reads TPM registers and clears a 256 KiB workspace. [Seven emulated Secure Boot trials](docs/efi-session.log) used disposable signing keys. The build is unsigned and has no physical boot result. |
 
-Two results put that design in perspective.
+The [kernel](kernel/) uses `no_std`, `no_main` and no external crates. It targets `aarch64-unknown-none-softfloat`. QEMU loads the ELF at `0x4008_0000`. The [architecture guide](docs/ARCHITECTURE.md) explains module ownership and which parts of the design are still being split out.
 
-- A disposable Linux VM [matched the monitored cleanup and release decisions](docs/ROOM-RESEARCH.md). The 56 recorded comparison sessions show no wipe advantage for Aurora.
-- In [offline trials](docs/ROOM-MODEL.md) SmolLM2 135M and 360M each classified only one of four notes correctly. Both proposed DEPLOY on every trial. The broker denied all ten proposals, including the two short-scan repeats. Only fixed controls triggered a health request.
+[![Target architecture of the Aurora kernel](docs/architecture.svg)](docs/architecture.svg)
 
 ## What it can do
 
@@ -77,9 +89,9 @@ A separate [QEMU observer](docs/WIPE-BOUNDARY.md) checks live register and stack
 
 The [full guest RAM scan](docs/PHYSICAL-MEMORY.md) searches for a marker. Fragments, changed representations, hidden CPU state, devices and host copies fall outside that measurement. The [Pi bench plan](docs/PI-PRE-RESET.md) explains what independent physical observation before reset would require.
 
-## How it got hard to break
+## Failure cases
 
-I did not trust my own code, so I put it through the wringer. Ten rounds of an adversarial agent whose only job was to crash, hang, or leak Aurora, and for the first eight rounds it kept finding real bugs: parser stack overflows, memory exhaustion, an unchecked call arity that leaked the stack, a native loop that hung the core, a TLS record flood, a slowloris that dribbled bytes forever. Every one is fixed, and every fix has a test in the boot gate that replays the original attack. The lesson was always the same, untrusted input must never drive unbounded work, and that rule is now enforced across the parser, the compute sandbox, the syscalls, and every receive path. By the last rounds the adversary could not find a new way in.
+The [boot gate](scripts/boot-test.sh) replays inputs that previously caused parser stack overflows, exhausted memory or stalled a network request. It checks that the kernel bounds the work and remains responsive. The [hardening plan](docs/HARDENING-PLAN.md) tracks the remaining gaps.
 
 ## Requirements (macOS)
 
@@ -162,7 +174,7 @@ The `residue` diagnostic requires parked peers to avoid racing live stacks.
 | `session start`     | start a fresh agent session with a new key          |
 | `run <task> [arg]`  | run a bounded native workload, e.g. `run sum 1000` (a huge or bad arg returns at once, never hangs) |
 | `compute <expr>`    | run a Kindling program (bare `compute` for multi-line, end with `.`) |
-| `vault put <k>` | encrypt a secret (value read without echo; inline `<v>` is test-only) |
+| `vault put <k>` | encrypt a secret entered at the hidden prompt. An inline value is echoed and can appear in host logs. |
 | `vault get <k>`     | decrypt and read a secret back                       |
 | `vault list`        | list stored secret names (values stay encrypted)    |
 | `vault grant <k> <host[:port]> [path [max-bytes]]` | bind this vault key to one HTTPS destination for `fetch-with`; optional exact URL path and response-byte cap |
@@ -196,6 +208,8 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 
 ## Documentation
 
+[Contribute](CONTRIBUTING.md) · [Good first issues](https://github.com/pavanchow/aurora/issues?q=label%3A%22good+first+issue%22) · [Discussions](https://github.com/pavanchow/aurora/discussions) · [Report a vulnerability](SECURITY.md)
+
 - [Docs index](docs/README.md) — every design and process document
 - [Architecture](docs/ARCHITECTURE.md) — domains, connectors, diagram and split plan
 - [Design](DESIGN.md) — boot, memory, wipe, isolation and network internals
@@ -205,7 +219,7 @@ Starting with v0.3.1, each GitHub release carries a bootable ELF for `aarch64-un
 - [Container image](docs/CONTAINER.md) · [supply chain](docs/SUPPLY-CHAIN.md) · [OpenSSF Scorecard](docs/SCORECARD.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 - [Releasing](docs/RELEASING.md) — maintainer checklist for tagged artifacts
-- [AGENTS.md](AGENTS.md) — short guide for AI coding agents
+- [llms.txt](docs/llms.txt) and [AGENTS.md](AGENTS.md) for AI coding agents
 
 ## Test
 
@@ -273,6 +287,9 @@ kernel/src/rtc.rs        PL031 RTC date source for X.509 validity
 kernel/src/x25519.rs     from-scratch X25519 ECDH (vs RFC 7748)
 kernel/src/ed25519.rs    from-scratch Ed25519 verify (vs RFC 8032)
 kernel/src/x509.rs       from-scratch X.509 / ASN.1 DER certificate parser
+examples/room/           agent protocol, local supervisor, workloads and disclosure tests
+examples/one-shot/       health experiment, memory observer and Linux comparison
+x86/                     emulated native session and separate UEFI boot-services application
 logic/                   host crate that re-includes the kernel's pure modules for cargo test
 scripts/                 boot-test.sh, the QEMU correctness gate, and the ECDSA test PKI
 docs/                    the browser visualization, hardening plan and hardware-security architecture
@@ -284,7 +301,7 @@ DESIGN.md                how the kernel boots, encrypts, and wipes, and how the 
 
 ## Honest limits
 
-The host, QEMU, supervisor and guest kernel remain trusted. The room tests measure specific operations and markers. They do not rule out timing leaks or host copies. The [published Pi log](docs/PI-RELEASE.md) is a guest report collected after reboot. No independent reader measured physical RAM before reset. The [Pi Ethernet diagnostic](docs/PI-GENET.md) still needs board validation. Secure boot, board DMA isolation, memory encryption and power-cut protection are unverified.
+The host, QEMU, supervisor and guest kernel remain trusted. The room tests measure specific operations and markers. They do not rule out timing leaks or host copies. The [published Pi log](docs/PI-RELEASE.md) is a guest report collected after reboot. No independent reader measured physical RAM before reset. The [Pi Ethernet diagnostic](docs/PI-GENET.md) still needs board validation. A physical Secure Boot chain through Aurora, board DMA isolation, memory encryption and power-cut protection remain unverified.
 
 The EL0 runtime accepts built-in programs and bounded flat signed images in a test-key build. It has no ELF loader. The default kernel trusts neither the public test root nor the test bundle key. Kindling values on the kernel heap can remain until the next wipe. The polled network stack supports [two concurrent HTTP transfers](docs/TCP-STREAMS.md). DNS and TLS remain serial.
 
