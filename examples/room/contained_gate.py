@@ -75,7 +75,10 @@ def cli(argv=None):
     for case, (memory, release) in zip(CASES, results, strict=True):
         print(case, memory, release)
     print("Classifier final releases:", sum(release == "released" for _, release in results[:10]))
-    print("CONTAINED GATE PASSED: 14 cases, synthetic guest RAM only")
+    if args.replay:
+        print("CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement")
+    else:
+        print("CONTAINED GATE PASSED: 14 cases, synthetic guest RAM only")
 
 
 if __name__ == "__main__":

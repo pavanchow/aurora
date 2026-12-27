@@ -290,7 +290,8 @@ class Observation(unittest.TestCase):
         observer.command = Mock(return_value={"running": False})
         observer.read = Mock(return_value={"return": {}})
         observer.fifo = Path("unused")
-        with (patch("observer.os.open", return_value=9), patch("observer.os.close"),
+        with (patch("observer.os.O_NONBLOCK", 0, create=True),
+              patch("observer.os.open", return_value=9), patch("observer.os.close"),
               patch("observer.select.select", return_value=([9], [], [])),
               patch("observer.os.read", side_effect=[bytes(7), b"\x01"])):
             self.assertEqual(observer.scan_stopped((), 8, count_nonzero=True), (8, 0, [1]))
@@ -337,6 +338,15 @@ class Evidence(unittest.TestCase):
                           "receipt-crash", "receipt-restart", "receipt-room-short"])
         self.assertEqual([c for c, (_, d) in zip(self.rows, outcomes, strict=True) if d == "released"],
                          ["normal", "restart", "receipt", "receipt-restart"])
+
+    def test_require_exact_source_manifest(self):
+        for name in ("contained/worker.cpp", "contained/vm.py"):
+            with patch.dict(self.data["inputs"]["source"], {name: "f" * 64}), self.assertRaises(RuntimeError):
+                evidence.validate(self.data)
+        self.data["inputs"] = evidence.inputs()
+        evidence.validate(self.data)
+        with patch.dict(self.data["inputs"]["source"], {"gate.py": "0" * 64}), self.assertRaises(RuntimeError):
+            evidence.validate(self.data)
 
     def test_reject_reused_identity_or_reordered_block(self):
         normal = self.rows["normal"]["inference"]
