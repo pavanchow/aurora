@@ -45,9 +45,9 @@ The external adapter refuses contained requests before launch. The named
 provider must qualify its disposable inference VM before it starts the
 Aurora room or supplies a reference. Neither path can switch to a fallback.
 A failed check before release withholds the final result. A failed receipt
-check after delivery cannot retract the
-bytes already sent. An incomplete scan is inconclusive even when every
-observed byte was free of monitored markers and the VM exited normally.
+check after delivery cannot retract bytes already sent. An incomplete
+scan is inconclusive even when every observed byte was free of monitored
+markers and the VM exited normally.
 
 ### Boundary and release rule
 
@@ -75,9 +75,8 @@ only after the required evidence. A denied deployment cannot spend a
 health grant. An authorized health request already made cannot be undone
 by withholding the final decision. Intermediate actor replies are also
 observable before room teardown. In contained mode the proposal can
-reach the actor only after the
-inference VM has passed its own teardown checks. Final withholding is
-therefore only one part of disclosure control.
+reach the actor only after the inference VM has passed its own teardown
+checks. Final withholding is therefore only one part of disclosure control.
 
 **Acceptance tests.** Exercise external admission with a complete and a
 one-page-short observation. Require the second to produce EOF even with
@@ -203,8 +202,11 @@ The first block lacked two live controls and remains incomplete. The
 [aligned follow-up](../examples/room/contained/README.md#recorded-evidence)
 verified retirement on completion, cancellation, worker SIGKILL and fresh
 restart. Loss of either the observer or the whole inference VM left
-erasure unverified. Both withheld. This result depends on a trusted host
-and emulator. The external adapter still refuses contained mode.
+erasure unverified. Both withheld. In the [review regression](../examples/room/contained/README.md#review-regression)
+one fresh restart passed its memory checks and proposed deployment.
+Aurora denied the action and made zero health exchanges. The experiment
+requires a trusted host and emulator. The external adapter still refuses
+contained mode.
 
 ### 4. Challenge portability and the physical boundary
 

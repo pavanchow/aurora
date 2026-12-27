@@ -93,3 +93,146 @@ CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
 
 case 2 status 1
 Contained gate incomplete. No fallback. Check the sanitized report.
+
+b5dba3e, both completed blocks, saved evidence only
+
+Darwin arm64 3.13.0
+test_contained.py status 0
+.............................
+----------------------------------------------------------------------
+Ran 29 tests in 0.590s
+
+OK
+
+02-aligned.json status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified released
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 2
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+03-regression.json status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified withheld
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 1
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+01-incomplete.json status 1
+Contained gate incomplete. No fallback. Check the sanitized report.
+
+Windows AMD64 3.13.13
+test_contained.py status 0
+.............................
+----------------------------------------------------------------------
+Ran 29 tests in 0.740s
+
+OK
+
+02-aligned.json status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified released
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 2
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+03-regression.json status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified withheld
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 1
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+01-incomplete.json status 1
+Contained gate incomplete. No fallback. Check the sanitized report.
+
+Linux aarch64 3.13.5
+test_contained.py status 0
+.............................
+----------------------------------------------------------------------
+Ran 29 tests in 2.247s
+
+OK
+
+02-aligned.json status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified released
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 2
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+03-regression.json status 0
+unavailable refused refused
+normal verified released
+cancel verified withheld
+crash verified withheld
+restart verified withheld
+residue residue withheld
+short incomplete withheld
+observer-lost unverified withheld
+vm-lost unverified withheld
+room-short verified withheld
+receipt verified released
+receipt-crash verified withheld
+receipt-restart verified released
+receipt-room-short verified withheld
+Classifier final releases: 1
+CONTAINED REPLAY PASSED: 14 recorded cases, no live measurement
+
+01-incomplete.json status 1
+Contained gate incomplete. No fallback. Check the sanitized report.

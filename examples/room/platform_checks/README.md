@@ -83,6 +83,16 @@ lists the initial error and corrected results. Cases 0, 1 and 2 are the
 test suite, aligned replay and incomplete replay, respectively. The
 23-file Git source archive used to stage these tests had SHA-256
 `dd4f8582dae3841f44a3687f8687b822500f8837e08b338a8dc2c3d0d1928b71`.
+
+At `b5dba3e` the 24-file archive added the post-review regression.
+Its SHA-256 was
+`3592ad08993a59fb228a4d5a1b6a038f3fe64cfd923f509a27dbeb7cef0239f9`.
+All three hosts passed 29 tests, accepted both completed blocks and
+refused the incomplete one. In the first completed block restart
+released a decision. In the regression it withheld after a deployment
+denial. Every host reproduced this difference. The final section of
+the [transcript](phase3.txt) identifies each case by filename.
+
 Use the [replay commands](../contained/README.md#recheck-saved-evidence)
-with both reports. Only the separate [live run](../contained/README.md#recorded-evidence)
+with all three reports. Only the [live blocks](../contained/README.md#recorded-evidence)
 on Apple Silicon exercised inference guest teardown.
