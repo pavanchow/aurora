@@ -291,3 +291,68 @@ footer a { color: var(--ink) }
 @media (max-width: 370px) {
   .version { display: none }
 }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.lab { border-top: 1px solid var(--line) }
+.scope { color: var(--text); margin: -4px 0 20px; font-size: 14px }
+#trace-toggle { display: flex; gap: 9px; align-items: center; min-height: 32px }
+#trace-toggle::after { content: '−'; color: var(--blue) }
+#trace-toggle[aria-expanded=false]::after { content: '+' }
+#missing-run { margin-top: 22px; color: var(--amber) }
+#viewer { margin-top: 28px; --gutter: clamp(17px,2.6vw,34px) }
+.comparison-note { max-width: 890px; padding-left: 19px; margin-top: 28px; border-left: 2px solid var(--amber) }
+.comparison-note h3 { font-size: 19px; margin-bottom: 8px }
+.comparison-note p { font-size: 15px }
+.record-controls,.pair-heading,.row-source,#pair h3,#comparison,.record-controls label {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+}
+.record-controls { background: #111e30; border-bottom: 1px solid var(--line); padding: 16px var(--gutter); flex-wrap: wrap }
+.record-controls label,#record-case,.row-source,.pair-heading a { font-size: 14px }
+#comparison { background: #070e19; padding: 4px; border-radius: 10px; gap: 4px }
+#comparison button { min-height: 40px; padding: 6px 17px; font-size: 14px; font-weight: 550; border-radius: 7px }
+#comparison button:hover { color: white }
+#comparison [aria-pressed=true] { background: #1b3c43; color: #7dffdf }
+.pair-heading { margin: 24px var(--gutter) 9px; flex-wrap: wrap }
+#permalink { color: var(--blue) }
+#permalink svg { vertical-align: -2px; width: 14px; height: 14px }
+#record-story { margin: 0 var(--gutter) 22px; max-width: 840px; font-size: 16px; color: #d6e0ef }
+#pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-top: 1px solid var(--line) }
+#pair article { min-width: 0; padding: 24px var(--gutter) 20px; background: linear-gradient(125deg,#101d30,#0a121e 78%) }
+#pair h3 { margin-bottom: 23px; font-size: 21px; flex-wrap: wrap }
+.pass { --tone: var(--mint) }
+.hold { --tone: var(--amber) }
+#pair h3 span { color: var(--tone); letter-spacing: .05em; text-transform: uppercase; font: 600 13px var(--mono) }
+.checkpoint { position: relative; padding: 0 0 15px 24px; display: grid; grid-template-columns: 1fr auto; font-size: 15px }
+.checkpoint::before { content: ''; position: absolute; left: 0; top: 7px; border-radius: 50%; width: 7px; height: 7px; border: 2px solid var(--tone) }
+.checkpoint:nth-child(-n+3)::after { content: ''; position: absolute; left: 5px; top: 21px; bottom: -4px; border-left: 1px dashed #466079 }
+.checkpoint b { color: var(--tone); font-weight: 540 }
+.checkpoint small { grid-column: 1/-1; font: 13px/1.7 var(--mono); color: var(--dim) }
+#pair details { margin-top: 12px; color: var(--text); font: 13px/1.8 var(--mono); overflow-wrap: anywhere }
+#pair summary { color: var(--blue); font: 14px/2.2 Inter,sans-serif }
+#pair details p { color: var(--ink) }
+.row-source { border-top: 1px solid var(--line); padding-top: 17px; flex-wrap: wrap }
+.row-source code { font-size: 14px; color: var(--ink) }
+@media (max-width: 900px) {
+  #comparison button { padding-inline: 11px }
+  .checkpoint small,.row-source code { font-size: 12px }
+}
+@media (max-width: 735px) {
+  .record-controls { display: grid; grid-template-columns: 1fr }
+  #comparison button { flex: auto; padding-inline: 6px; font-size: 13px }
+  #record-case { max-width: 84%; min-height: 44px }
+  .pair-heading { margin-top: 18px; gap: 4px }
+  #record-title { font-size: 11px; letter-spacing: .05em }
+  #record-story { font-size: 14px; margin-bottom: 17px }
+  #pair article { padding: 15px 10px }
+  #pair h3 { display: grid; gap: 6px; margin-bottom: 14px; font-size: 16px }
+  #pair h3 span { font-size: 12px }
+  .checkpoint { display: flex; flex-direction: column; padding-left: 0; font-size: 13px }
+  .checkpoint::before,.checkpoint::after { display: none }
+  .checkpoint small { margin-top: 3px; font: 12px/1.45 Inter,sans-serif; max-width: 117px; min-height: 35px }
+  .row-source { display: grid; gap: 6px; padding-top: 10px }
+  .row-source code { min-height: 36px; line-height: 1.5; font-size: 11px }
+  .row-source a { padding-block: 7px }
+  #pair details { font-size: 12px; margin-top: 2px }
+  #pair summary { font-size: 13px }
+  .scope { font-size: 13px }
+}

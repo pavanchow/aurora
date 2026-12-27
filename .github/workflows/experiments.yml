@@ -28,6 +28,8 @@ on:
       - "scripts/tls_guest.py"
       - "logic/testdata/mlkem/**"
       - "scripts/check-experiments.py"
+      - "scripts/site-records.py"
+      - "docs/assets/records.js"
       - "scripts/check-go-baseline.py"
       - "scripts/test_go_baseline.py"
       - "scripts/experiments.json"

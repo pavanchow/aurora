@@ -2,6 +2,10 @@
 
 > Aurora is a RAM-only research OS for short-lived AI agent sessions. Pavan Nallamothu wrote the AArch64 kernel from scratch in no_std Rust.
 
+Persistent intelligence. Disposable experience. The thesis at https://github.com/pavanchow/aurora/blob/main/docs/THESIS.md asks what the agent could access, what could leave, what was verified and what remains outside the measurement.
+
+The recorded view at https://pavanchow.github.io/aurora/#evidence compares decisions in the same interface as their memory evidence. Phase 2 observed input after worker exit. Phase 3 required a full all-zero readback of 512 MiB of stopped inference guest RAM before forwarding a proposal. Phase 4 uses 768 MiB for both SmolLM2 135M and 360M, comparing a separate 512 MiB Aurora room with a Linux room. The host uses marker scans on both rooms. In block 02 all 28 paired outcomes matched (including two pairs refused before admission) but the 360M worker abstained on six receipt controls and did not qualify. The interrupted ten-attempt first block remains separate. The trusted host can see everything. These are synthetic fixtures. Independent physical RAM observation before reset is blocked.
+
 The browser playground at https://pavanchow.github.io/aurora/#sim models a scripted agent with explicit grants and a separate vault wipe. Its seven room scenarios use synthetic data. It does not run a real kernel or model, scan memory or collect evidence.
 
 v0.7.0 is an unpublished release candidate with 387 host tests and 191 deterministic QEMU checks. v0.5.0 is the published release. The v0.6.0 validation study reproduced all 56 recorded comparison outcomes. A disposable Linux VM matched the monitored cleanup and release decisions. There was no measured wipe advantage.
@@ -10,7 +14,7 @@ The separate x86-64 UEFI application in EFI-SESSION.md uses a read-only TPM inte
 
 Aurora boots at EL1 in QEMU. Its Rust kernel has no external crates, disk or swap. It runs private EL0 tasks with per-task grants, an encrypted in-memory vault and the Kindling interpreter. An operator can move independent signed tasks across CPUs in a test build. CPU 0 owns the shell, session and privileged services. The TLS 1.3 client offers X25519MLKEM768, X25519 and P-384. Authentication remains classical. Interoperability tests do not establish side-channel resistance.
 
-The agent-room supervisor and host are trusted. The confined actor sees only the bounded protocol. Seven pairs of concurrent VMs exercise separate teardown. Seven more VMs test one-use transfer of a public equality bit between consecutive rooms. In separate offline trials, SmolLM2 135M and 360M each scored 1/4 on four synthetic notes. The guest denied all ten DEPLOY proposals, including the two short-scan repeats. Only fixed controls triggered health requests.
+The agent-room supervisor and host are trusted. The confined actor sees only the bounded protocol. Seven pairs of concurrent VMs exercise separate teardown. Seven more VMs test one-use transfer of a public equality bit between consecutive rooms. In earlier external-mode trials, SmolLM2 135M and 360M each scored 1/4 on four synthetic notes. The guest denied all ten DEPLOY proposals, including the two short-scan repeats. Only fixed controls triggered health requests.
 
 Terminal wipe checks inspect architectural registers and named stacks in QEMU. Signed prelaunch checks trust the host. The SMMUv3 experiment is a separate emulation fixture. The Raspberry Pi 4B reboot log records session restart on the published v0.5.0 image. Independent physical RAM observation before reset, board DMA isolation, hardware-rooted Aurora boot and power-cut survival remain unverified.
 
@@ -24,6 +28,7 @@ Terminal wipe checks inspect architectural registers and named stacks in QEMU. S
 - Docker: `docker run --rm -it ghcr.io/pavanchow/aurora:latest` (the requested `ghcr.io/pavan0x01` namespace has no GitHub account; see docs/CONTAINER.md).
 - Manual build: `cd kernel && cargo run --release`; target is `aarch64-unknown-none-softfloat`.
 - Shell commands: `session start`, `compute`, `vault put/get`, `cap net`, `fetch`, `bundle`, `wipe`, etc.
+- Paired inference records and reproduction: https://github.com/pavanchow/aurora/tree/main/examples/room/paired_inference
 - Room protocol: `INSPECT`, `READ`, `COMPUTE`, `REQUEST` and `FINISH`. The untrusted actor has no shell.
 - Candidate docs in this tree: docs/ROOM-CONCURRENCY.md, docs/ROOM-MODEL.md, docs/SMP-WORK.md, docs/TLS-GROUPS.md, docs/WIPE-BOUNDARY.md, docs/PI-PRE-RESET.md.
 - Published bootable ELF bundle: https://github.com/pavanchow/aurora/releases/tag/v0.5.0

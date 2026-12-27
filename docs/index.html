@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <title>Aurora · Disposable rooms for AI agents</title>
-<meta name="description" content="Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.">
+<meta name="description" content="Explore Aurora, a Rust research OS for disposable AI agent sessions. Compare recorded inference and memory checks across two model sizes, Aurora and Linux.">
 <meta name="author" content="Pavan Nallamothu">
 <meta name="keywords" content="AI agents, disposable agent rooms, Rust kernel, AArch64, operating systems, capability security, memory cleanup, QEMU, UEFI, Pavan Nallamothu">
 <link rel="canonical" href="https://pavanchow.github.io/aurora/">
@@ -15,7 +15,7 @@
 <meta property="og:site_name" content="Aurora">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Aurora · Disposable rooms for AI agents">
-<meta property="og:description" content="Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.">
+<meta property="og:description" content="Explore Aurora, a Rust research OS for disposable AI agent sessions. Compare recorded inference and memory checks across two model sizes, Aurora and Linux.">
 <meta property="og:url" content="https://pavanchow.github.io/aurora/">
 <meta property="og:image" content="https://pavanchow.github.io/aurora/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
 <meta property="og:image:alt" content="Aurora · Disposable rooms for AI agents">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Aurora · Disposable rooms for AI agents">
-<meta name="twitter:description" content="Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.">
+<meta name="twitter:description" content="Explore Aurora, a Rust research OS for disposable AI agent sessions. Compare recorded inference and memory checks across two model sizes, Aurora and Linux.">
 <meta name="twitter:image" content="https://pavanchow.github.io/aurora/og-image.png">
 <script type="application/ld+json">
 {
@@ -35,7 +35,7 @@
       "name": "Aurora",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "bare-metal aarch64 (QEMU virt)",
-      "description": "Explore a RAM-only research OS built in Rust. Try an agent room, challenge its permissions and see when the supervisor withholds a result after cleanup.",
+      "description": "Explore Aurora, a Rust research OS for disposable AI agent sessions. Compare recorded inference and memory checks across two model sizes, Aurora and Linux.",
       "url": "https://pavanchow.github.io/aurora/",
       "image": "https://pavanchow.github.io/aurora/og-image.png",
       "softwareVersion": "0.7.0-rc",
@@ -57,7 +57,7 @@
       },
       "featureList": [
         "Boots on aarch64 in QEMU and runs entirely in RAM",
-        "Durable-write guard that refuses every persistent write",
+        "Kernel guard that rejects requests through the durable-write interface",
         "Encrypted in-memory vault using from-scratch ChaCha20-Poly1305 (RFC 8439)",
         "TLS 1.3 with X25519MLKEM768, X25519 or P-384 and classical authentication",
         "Independent signed EL0 tasks with private roots and explicit migration in test builds",
@@ -139,9 +139,11 @@
 <script defer src="assets/sky.js"></script>
 <script defer src="assets/wipe.js"></script>
 <script defer src="assets/lab.js"></script>
+<script defer src="assets/records.js"></script>
+<script defer src="assets/evidence.js"></script>
 </head>
 <body id="top">
-<a class="skip" href="#sim">Skip to interactive demo</a>
+<a class="skip" href="#evidence">Skip to recorded evidence</a>
 <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9 0h8"/></symbol>
   <symbol id="play-icon" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
@@ -158,7 +160,7 @@
     <a class="brand" href="#top"><img src="assets/mark.svg" width="34" height="36" alt="">Aurora</a>
     <a class="version" href="#use">v0.7.0 RC</a>
     <nav aria-label="Sections" id="sections">
-      <a href="#sim">Demo</a><a href="#proof">Research</a><a href="#inside">Kernel</a><a href="#use">Run locally</a>
+      <a href="#evidence">Evidence</a><a href="#sim">Demo</a><a href="#proof">Research</a><a href="#inside">Kernel</a><a href="#use">Run locally</a>
     </nav>
     <button id="menu" aria-label="Toggle navigation" aria-controls="sections" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
     <a class="button source" href="https://github.com/pavanchow/aurora"><svg><use href="#github"/></svg>GitHub<svg><use href="#external"/></svg></a>
@@ -171,13 +173,47 @@
       <div class="pitch">
         <p class="eyebrow">Open-source research OS</p>
         <h1 id="headline">Disposable rooms<br>for <span>AI agents.</span></h1>
-        <p class="intro">A RAM-only Rust kernel for studying what an agent can do, what it can disclose, and what remains in memory after it finishes.</p>
+        <p class="intro">Keep the model. Retire the session. Aurora is a RAM-only Rust OS for testing what an agent can do, what it can disclose and what it leaves in memory.</p>
         <div class="actions">
-          <a class="button primary" id="try" href="#sim"><svg><use href="#play-icon"/></svg>Try the demo</a>
-          <a class="button" href="#proof"><svg><use href="#book"/></svg>Explore research</a>
+          <a class="button primary" href="#evidence">Inspect the runs<svg><use href="#arrow"/></svg></a>
+          <a class="button" id="try" href="#sim"><svg><use href="#play-icon"/></svg>Try the demo</a>
         </div>
       </div>
       <img class="cube" src="assets/room.svg" alt="" width="600" height="540">
+    </div>
+  </section>
+
+  <section id="evidence" class="wrap part" aria-labelledby="evidence-title">
+    <p class="eyebrow">Recorded runs · QEMU</p>
+    <h2 id="evidence-title">What earns a result?</h2>
+    <p class="lede">Two restarts passed the same memory checks. Only one proposal was authorized. Compare the original runs, then choose a SmolLM2 size to compare Aurora with Linux on the same input.</p>
+    <p id="missing-run" role="status" hidden>This recorded case is unavailable. <a id="recover" href="#evidence">View the restart comparison</a></p>
+    <div id="viewer" class="window" hidden>
+      <div class="record-controls">
+        <div role="group" aria-label="Compare recorded runs" id="comparison">
+          <button data-pair="repeat" aria-pressed="true">Original runs</button>
+          <button data-pair="135m" aria-pressed="false">135M</button>
+          <button data-pair="360m" aria-pressed="false">360M</button>
+        </div>
+        <label>Case <select id="record-case"></select></label>
+      </div>
+      <div class="pair-heading">
+        <p class="mono" id="record-title"></p>
+        <a id="permalink" href="#evidence">Link to this case <svg><use href="#external"/></svg></a>
+      </div>
+      <p id="record-story"></p>
+      <div id="pair"></div>
+      <p class="sr" role="status" id="announcement"></p>
+    </div>
+    <aside class="comparison-note">
+      <h3>Phase 4 · Matching outcomes, six failed controls</h3>
+      <p>All 28 Aurora and Linux pairs had matching outcomes, including two pairs refused before admission. The 360M model abstained in six exact-receipt trials. Neither broker released a result in those trials. The larger model did not qualify. <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/paired_inference/README.md#block-02-results">See the counts and costs ↗</a></p>
+    </aside>
+    <p class="hint">The trusted host erases and reads every byte of a stopped Linux inference VM before forwarding a proposal. The separate 512 MiB room VM checks permissions. Its result requires a full marker scan and clean exit. Host copies, devices and physical remanence are outside both checks.</p>
+    <div class="links">
+      <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/paired_inference/README.md">Two models × two brokers ↗</a>
+      <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/contained/README.md#review-regression">Restart records ↗</a>
+      <a href="https://github.com/pavanchow/aurora/blob/main/docs/THESIS.md">Research thesis ↗</a>
     </div>
   </section>
 
@@ -186,7 +222,8 @@
       <h2 id="lab-title">Interactive demo</h2>
       <span class="mode">Browser simulation</span>
     </div>
-    <noscript>Enable JavaScript to step through the browser models. The recorded results are available below.</noscript>
+    <p class="scope">Synthetic data only. These simulations run in your browser. They do not boot a kernel, call a model or scan memory.</p>
+    <noscript>Enable JavaScript to step through the simulations or open the linked records above.</noscript>
     <div class="window">
       <div class="toolbar">
         <div class="switch" role="group" aria-label="Simulation">
@@ -224,7 +261,7 @@
           </div>
         </div>
         <div class="terminal">
-          <div class="console-head"><svg><use href="#terminal"/></svg>Session trace<span id="status"></span></div>
+          <div class="console-head"><button id="trace-toggle" aria-expanded="true" aria-controls="trace"><svg><use href="#terminal"/></svg>Session trace</button><span id="status" role="status"></span></div>
           <ol id="trace" tabindex="0" aria-label="Simulated session trace"></ol>
         </div>
       </div>
@@ -251,17 +288,17 @@
         </div>
       </div>
     </div>
-    <p class="hint">The room follows selected calls from the <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/README.md">scripted agent</a>. Both demos use synthetic data in your browser. They do not boot a kernel, call a model or scan RAM. <a href="#use">Run the experiments ↓</a></p>
+    <p class="hint">The room follows selected calls from the <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/README.md">scripted agent</a>. <a href="#use">Run the experiments ↓</a></p>
   </section>
 <section id="proof" class="wrap part">
-    <p class="eyebrow">Recorded experiments</p>
-    <h2>What earns a result?</h2>
-    <p class="lede">The agent runs in a sandboxed host process. A trusted supervisor gives it a fresh VM and one-use handles. The guest checks permissions. The supervisor checks the evidence before releasing a decision.</p>
+    <p class="eyebrow">Earlier experiments</p>
+    <h2>What did the room enforce?</h2>
+    <p class="lede">In the scripted room study, the agent runs in a sandboxed host process. A trusted supervisor gives it a fresh VM and one-use handles. The guest checks permissions. The supervisor checks the evidence before releasing a decision.</p>
     <div class="findings">
       <article id="compare">
         <p class="mono">01 / Memory</p>
         <h3>Linux matched Aurora</h3>
-        <p>Across 56 sessions, a disposable Linux guest with a Python broker matched Aurora on monitored cleanup and release. The study found no wipe advantage for Aurora.</p>
+        <p>Across 56 earlier sessions without contained inference, a disposable Linux guest with a Python broker matched Aurora on monitored cleanup and release. The study found no wipe advantage for Aurora.</p>
         <table>
           <thead><tr><th>Per guest</th><th>Aurora</th><th>Linux</th></tr></thead>
           <tbody>
@@ -272,10 +309,10 @@
         <a href="https://github.com/pavanchow/aurora/blob/main/docs/ROOM-RESEARCH.md">Read the comparison ↗</a>
       </article>
       <article>
-        <p class="mono">02 / Authority</p>
+        <p class="mono">02 / External models</p>
         <h3>Ten proposals, zero deployments</h3>
         <p>Two local SmolLM2 models each classified only one of four notes correctly. Both proposed DEPLOY every time. The broker denied all ten proposals, including the two repeat trials.</p>
-        <p>Unlike the scripted demo, each model trial stopped after denial. Only fixed health controls reached the service. Public text could influence a proposal, but it could never grant a permission.</p>
+        <p>Unlike the scripted demo, each external model trial stopped after denial. Only fixed health controls reached the service. Public text could influence a proposal, but it could never grant a permission.</p>
         <a href="https://github.com/pavanchow/aurora/blob/main/docs/ROOM-MODEL.md">Inspect the model trials ↗</a>
       </article>
     </div>
@@ -297,7 +334,11 @@
     </div>
     <p class="hint">Counts refer to the unpublished v0.7.0 candidate. Room and platform experiments run separately. <a href="https://github.com/pavanchow/aurora/blob/main/TEST-RESULTS.md">Test record ↗</a></p>
     <div class="notes">
-      <details open><summary>Agent rooms and disclosure</summary>
+      <details open><summary>What survives worker exit?</summary>
+        <p>In the <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/recall/README.md">recall experiment</a>, neither fresh worker reproduced the previous synthetic fact. Yet the original text was still present in guest RAM after each source worker exited. Testing recall alone would have missed it.</p>
+        <p>The <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/contained/README.md">contained provider</a> uses a second VM. It requires a live witness, the input text and its token IDs, a full zero readback after host erasure and a clean VM exit before forwarding a proposal. Real credentials and arbitrary prompts are outside this experiment.</p>
+      </details>
+      <details><summary>Agent rooms and disclosure</summary>
         <p>The <a href="https://github.com/pavanchow/aurora/blob/main/examples/room/README.md">room protocol</a> separates public data, private inputs and sealed credentials. Kindling runs a bounded comparison. A grant can permit the resulting decision to leave while the original versions stay private on the result channel.</p>
         <p><a href="https://github.com/pavanchow/aurora/blob/main/docs/ROOM-CONCURRENCY.md">Seven pairs of VMs</a> exercised independent teardown. A separate experiment let a supervisor carry one approved public equality bit into the next room once.</p>
       </details>

@@ -115,7 +115,7 @@
       text: short ? 'The scan missed 4,096 bytes. Even with zero matches and a clean exit, the supervisor closes the pipe. The caller receives no result.' :
         exhausted ? 'The cleanup checks passed. The caller receives only the budget status.' :
         privateResult ? 'Complete cleanup cannot override a private label. Only the denial leaves the room.' :
-          'The model has full coverage, zero monitored matches and a clean exit. Switch to “Miss one page” to see why coverage matters.',
+          'The simulated scan covered all room RAM and found no markers. The guest exited cleanly. Switch to “Miss one page” to see why coverage matters.',
       lines: ['· T1  Live canary' + (exhausted ? ' · no reply' : ' + reply marker'),
         '· Guest reports workspace scrubbed', '· T2  ' + bytes.toLocaleString('en-US') + ' bytes · 0 matches',
         '· T3  Shutdown confirmed · exit 0', short ? '! WITHHELD   caller sees EOF' : (outcome === 'Released' ? '+ ' : '! ') + result],
@@ -150,6 +150,13 @@
   }
 
   const traceView = byId('trace');
+  const toggle = byId('trace-toggle');
+  function showTrace(visible) {
+    traceView.hidden = !visible;
+    toggle.setAttribute('aria-expanded', String(visible));
+  }
+  toggle.onclick = () => showTrace(traceView.hidden);
+  showTrace(!matchMedia('(max-width: 735px)').matches);
   new ResizeObserver(() => { traceView.scrollTop = traceView.scrollHeight; }).observe(traceView);
 
   function pause() {
