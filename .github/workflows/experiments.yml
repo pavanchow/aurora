@@ -85,6 +85,9 @@ jobs:
         with:
           go-version: '1.27.3'
           cache: false
+      - name: Check the selected Go dependency floors
+        if: runner.os == 'macOS'
+        run: python3 scripts/check-go-baseline.py
       - name: Test supervised sessions and cross-build the Windows collector
         if: runner.os == 'macOS'
         env:
