@@ -44,6 +44,9 @@ static void run() {
     llama_backend_init();
     auto mp = llama_model_default_params();
     mp.n_gpu_layers = 0;
+#ifdef EXPLICIT_LOAD
+    mp.use_mmap = false;
+#endif
     auto model = llama_model_load_from_file("/model", mp);
     check(model);
     auto vocab = llama_model_get_vocab(model);

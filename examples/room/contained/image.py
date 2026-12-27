@@ -29,14 +29,18 @@ def pack(path, worker, weights, words):
 
 
 if __name__ == "__main__":
-    check(sys.argv[1:] in ([], ["--360m"]), "expected --360m or no arguments")
-    large = bool(sys.argv[1:])
+    check(sys.argv[1:] in ([], ["--paired", "135m"], ["--paired", "360m"]),
+          "expected --paired 135m, --paired 360m or no arguments")
+    paired = bool(sys.argv[1:])
+    large = paired and sys.argv[2] == '360m'
     model = LARGE if large else MODEL
     words = alphabet(model, LARGE_DIGEST if large else DIGEST)
     check(words == alphabet(), "different token table")
-    worker = OUT / ("contained-360-init" if large else "contained-init")
-    image = OUT / ("contained-360.cpio" if large else "contained.cpio")
-    subprocess.run(["aarch64-linux-musl-g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
+    stem = "paired-" + sys.argv[2] if paired else "contained"
+    worker = OUT / (stem + "-init")
+    image = OUT / (stem + ".cpio")
+    flags = ["-DEXPLICIT_LOAD"] if paired else []
+    subprocess.run(["aarch64-linux-musl-g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     f"-DMODEL_BYTES={model.stat().st_size}", f"-ffile-prefix-map={ROOT}=.", "-static", "-s", "-Wl,-z,stack-size=4194304",
                     "-Illama/include", "-Illama/ggml/include", HERE / "worker.cpp", "-o", worker,
                     "-Lbuild/src", "-Lbuild/ggml/src", "-Wl,--start-group", "-lllama", "-lggml",

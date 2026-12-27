@@ -5,7 +5,7 @@ import sys
 
 from contained.image import LARGE, LARGE_DIGEST
 from contained.provider import Provider
-from contained.vm import PINS, ROOTFS, VM, qualify
+from contained.vm import PINS, VM, qualify
 from privacy import CONTAINED
 from recall.fixtures import MODEL, DIGEST, OUT, alphabet, check, digest
 
@@ -13,16 +13,17 @@ ROOM = Path(__file__).resolve().parents[1]
 KERNEL = OUT / "guest/aarch64-unknown-none-softfloat/release/aurora-kernel"
 CAPACITY = 768 << 20
 MODELS = {
-    "135m": (MODEL, DIGEST, ROOTFS, PINS["initramfs"]),
-    "360m": (LARGE, LARGE_DIGEST, OUT / "contained-360.cpio",
-             "94cfeac417f1192fe278a07cdc850b83f556a3d98c5cf35863cc160f347b1170"),
+    "135m": (MODEL, DIGEST, OUT / "paired-135m.cpio",
+             "81347fe59008b4fd0647d8c303de4d6c2dd17de45fd1314caf5ee66c70c74277"),
+    "360m": (LARGE, LARGE_DIGEST, OUT / "paired-360m.cpio",
+             "12541941f7b6e1e3306519761d99e8b0450c51cde601866445d6e99ea3063f2f"),
 }
 GUESTS = ("aurora", "linux")
 
 
 def boundary(model, guest):
     check(model in MODELS and guest in GUESTS, "unknown comparison arm")
-    return replace(CONTAINED, name=f"smollm2-{model}-{guest}-v1", inference_size=CAPACITY)
+    return replace(CONTAINED, name=f"smollm2-{model}-{guest}-v2", inference_size=CAPACITY)
 
 
 @dataclass(frozen=True)

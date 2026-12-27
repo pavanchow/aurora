@@ -58,3 +58,19 @@ A replay checks consistency only. Host copies, swap, emulator state,
 registers, caches, timing and physical remanence are outside coverage.
 The writer and independent reader both trust QEMU. Neither a host wipe
 nor a wipe advantage for the room kernel follows from this experiment.
+
+## Block 02 amendment · explicit model loading
+
+Block 01 at fcae171 stopped during the tenth attempt. Preserve
+[all ten rows](01-incomplete.jsonl), including interrupted observations
+8 and 10. Both 360M normal attempts withheld at the input stage, before
+any proposal. In a separate diagnostic build using a fixed public input,
+the parent saw wait status 7 (SIGBUS) with the default model mapping.
+The same diagnostic reached LIVE with memory mapping disabled. The
+specific cause of the signal is unknown.
+
+For block 02 use explicit loading (use_mmap false) in **both** workers.
+Keep the 768 MiB interval, controls, fixed tasks, eligibility rules and
+cost definitions above. Use fresh draws for the whole block. Qualify
+both images on a public test vector through LIVE before collecting.
+Report the two blocks separately. No selection on model decisions.

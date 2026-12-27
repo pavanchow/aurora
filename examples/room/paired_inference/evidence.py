@@ -11,7 +11,7 @@ from timing import PHASES
 from workload import unique
 from .provider import MODELS, GUESTS, ROOM, boundary
 
-PROTOCOL = "fb8290474b7aef3310377209255967189aae68225fd7b92f988ecbb8612d74f6"
+PROTOCOL = "49e00d393e361cc06ab44f7f979e756487d99b83b5502d12251c7fbd3baa3d40"
 FILES = (*SOURCES, "paired_inference/provider.py", "paired_inference/evidence.py",
          "compare_inference.py", "workload.py", "linux_broker.py", "local_model_actor.py",
          "../one-shot/planner.py", "../one-shot/timing.py", "../one-shot/peer.py",
@@ -31,6 +31,8 @@ def schedule():
 def manifest():
     check(digest(ROOM / "paired_inference/PROTOCOL.md") == PROTOCOL, "protocol")
     fixed = inputs()
+    for legacy in ("initramfs", "model"):
+        del fixed["artifacts"][legacy]
     fixed["source"] = {name: digest(ROOM / name) for name in FILES}
     fixed["paired"] = PROTOCOL
     fixed["models"] = {k: [m[1], m[3]] for k, m in MODELS.items()}
