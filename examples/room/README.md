@@ -37,6 +37,11 @@ can reach the caller only after all 512 MiB of the stopped inference VM
 read back as zero and that VM exits cleanly. The Aurora guest still has
 to pass its own marker and exit checks. The trusted host sees the data.
 
+The [matched comparison](paired_inference/README.md) runs both SmolLM2
+sizes with both Aurora and Linux room brokers. Each attempt has the
+same 768 MiB inference interval and separate 512 MiB room interval.
+The comparison does not extend admission for external models.
+
 The [local model runner](../../docs/ROOM-MODEL.md) requires an explicit
 operator choice. From the same checkout as above, the following checks
 need no model weights. The last command must refuse with status 2.

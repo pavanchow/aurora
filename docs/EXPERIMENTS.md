@@ -16,7 +16,8 @@ their new hashes.
 
 The quick suite includes [privacy admission tests](../examples/room/test_privacy.py),
 [contained provider checks](../examples/room/test_contained.py), all three
-retained inference records and the [three-host report](../examples/room/platform_checks/README.md).
+Phase 3 records, the [matched comparison](../examples/room/paired_inference/README.md)
+and the [three-host report](../examples/room/platform_checks/README.md).
 These checks exercise the evidence rules offline. Experimental CI also
 runs the 100 scenarios in separate interpreters on Linux and macOS with
 `python3 -I -B examples/room/platform_checks/run.py --reverse`.
@@ -24,7 +25,11 @@ The full suite runs five [fixed controls](../examples/room/README.md#privacy-adm
 under the external boundary. Setting `AURORA_ROOM_MODELS=1` explicitly adds
 the two [offline model runs](ROOM-MODEL.md) in external mode. The [contained VM gate](../examples/room/contained/README.md#build-and-run)
 is a separate, explicitly selected run on a pinned host. A passing replay
-never substitutes for live readback.
+never substitutes for live readback. The Phase 4 comparison also requires
+a separate live run with two pinned offline models. The quick suite
+regenerates the public evidence view in memory and checks it against
+the committed data. After reviewing a new archive, rebuild that view
+with `python3 scripts/site-records.py --write` and inspect the diff.
 
 ## Prerequisites
 

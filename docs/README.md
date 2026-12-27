@@ -9,6 +9,7 @@ rechecked its artifacts, board logs and 56 comparison outcomes.
 | [Research thesis](THESIS.md) | Privacy modes, evidence boundaries and the research roadmap |
 | [Concurrent rooms](ROOM-CONCURRENCY.md) | Overlapping VMs, withholding and one-use continuity across sessions |
 | [Disposable inference VM](../examples/room/recall/README.md) | Phase 2 paired rooms, exact recall and post-exit RAM measurements |
+| [Matched inference](../examples/room/paired_inference/README.md) | Phase 4 with two SmolLM2 sizes, Aurora and Linux brokers, interrupted evidence and replay |
 | [Contained inference](../examples/room/contained/README.md) | Phase 3 proposal and final release checks across completion, cancellation, crash and restart |
 | [Three-host checks](../examples/room/platform_checks/README.md) | 100 portable scenarios, Windows fixture correction and replay limits |
 | [Local model trials](ROOM-MODEL.md) | Two pinned model sizes, both scoring 1/4, and ten denied proposals |

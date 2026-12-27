@@ -53,7 +53,7 @@ the remote runs.
 python3 -I -B examples/room/platform_checks/run.py
 python3 -I -B examples/room/platform_checks/run.py --reverse
 python3 -I -B examples/room/platform_checks/run.py --case lifecycle_cases.Receipt.test_cancelled_session_sends_nothing
-python3 -I -B examples/room/platform_checks/replay.py --current
+python3 -I -B examples/room/platform_checks/replay.py
 ```
 
 Use the Python executable name for the host. The runner prints JSON
@@ -64,6 +64,8 @@ each full report and checks its digest with LF line endings. Identical
 host metadata, case order and outcomes yield identical report hashes
 even across different input snapshots. The optional `--current` checks
 the final file hashes and flags later source or line-ending changes.
+Phase 4 changed the provider and observer sources. Use ordinary replay
+for the historical report. A new local run checks that host alone.
 These records are trusted host observations and give no independent
 attestation.
 

@@ -218,6 +218,22 @@ Treat physical evidence as a separate experiment. The
 a reset witness. A rebooted Linux scan cannot substitute for that observation.
 A device or accelerator adds its own state and needs its own coverage.
 
+**First matched block.** The [Phase 4 comparison](../examples/room/paired_inference/README.md)
+kept the interrupted ten-attempt block and a fresh 56-attempt block
+separate. All 28 paired outcomes in the second block matched, including
+two pairs refused before admission. The shared 768 MiB inference VM design produced 36 complete
+all-zero readbacks. Eight losses of the VM or observer left retirement
+unverified. Four byte and four coverage controls withheld. Four
+unavailable observers blocked admission. No failure authorized a fallback.
+
+The two model sizes are from one family. SmolLM2 360M abstained on
+three receipt inputs on both brokers, so it failed six controls despite
+successful memory retirement. The 135M worker met those checks.
+A host can enforce withholding without making a model useful. This
+comparison establishes neither cross-family generality nor a kernel
+wipe advantage. The independent pre-reset and power-cut measurements
+remain blocked on the [physical apparatus](PI-PRE-RESET.md).
+
 ## Evidence to carry into the paper
 
 The [56-session study](ROOM-RESEARCH.md) includes a 42-session pilot.

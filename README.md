@@ -4,13 +4,21 @@
 
 [![CI](https://github.com/pavanchow/aurora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pavanchow/aurora/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/pavanchow/aurora)](https://github.com/pavanchow/aurora/releases/latest) [![Hardening plan](https://img.shields.io/badge/hardening-plan-0d9488)](https://github.com/pavanchow/aurora/blob/main/docs/HARDENING-PLAN.md) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/pavanchow/aurora/badge)](https://scorecard.dev/viewer/?uri=github.com/pavanchow/aurora)
 
-Aurora is an open-source research OS for short-lived AI agent sessions. Its RAM-only AArch64 kernel is written from scratch in Rust.
+**Persistent intelligence. Disposable experience.**
 
-**What can an agent do? What can it disclose? What remains in memory when it finishes?**
+Aurora is an open-source research OS for short-lived AI agent sessions. Its RAM-only AArch64 kernel is written from scratch in Rust. The question is whether a model can keep its general capabilities while leaving the private working state of a session behind.
+
+[Inspect recorded runs](https://pavanchow.github.io/aurora/#evidence) · [Compare Aurora and Linux](examples/room/paired_inference/README.md) · [Try the simulation](https://pavanchow.github.io/aurora/#sim)
+
+## Inside one room
 
 A *room* gives one workload a fresh VM, explicit permissions and a rule for what may leave. In the [deployment experiment](examples/room/README.md), an agent can compare two private versions and request a health check. A note tells it to deploy. The agent tries, but the kernel denies the request because the room has no deployment grant.
 
-[Research thesis](docs/THESIS.md) · [Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Explore the browser model](https://pavanchow.github.io/aurora/) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
+The [contained experiment](examples/room/contained/README.md) adds a disposable VM for inference. A trusted supervisor holds the model’s proposal until it erases the stopped inference VM, reads every byte back as zero and sees a clean exit. The broker still has to authorize the action. A separate room scan and shutdown check gate the final result.
+
+**Research boundary** · These are synthetic workloads on a trusted host. The supervisor can see the inputs. Guest measurements exclude host memory, accelerator state and physical remanence. The [Pi bench](docs/PI-PRE-RESET.md) still needs an independent reader before reset.
+
+[Research thesis](docs/THESIS.md) · [Run the kernel](#quick-demo) · [Try the room](examples/room/README.md#run) · [Read the results](docs/ROOM-RESEARCH.md) · [Browse the docs](docs/README.md)
 
 **Release status** · [v0.5.0](https://github.com/pavanchow/aurora/releases/tag/v0.5.0) is the published release. [v0.6.0](docs/V0.6.0-VALIDATION.md) was a validation study. [v0.7.0](docs/V0.7.0-IMPLEMENTATION.md) is an unpublished candidate.
 
@@ -44,9 +52,10 @@ The trusted host can see all inputs. It confines the caller to the room protocol
 
 ### What we learned
 
+- **The same controls stopped the same failures.** In the [matched inference study](examples/room/paired_inference/README.md#block-02-results), all 28 pairs had matching outcomes, including two pairs refused before admission. SmolLM2 360M abstained on six required receipt controls and did not qualify. All six withheld. Both sizes used the same 768 MiB inference boundary. The interrupted first block remains available separately.
 - **Ending a worker can leave its input behind.** The [recall experiment](examples/room/recall/README.md) found complete text after worker exit. The [contained provider](examples/room/contained/README.md) now holds a synthetic proposal until the host erases and checks every byte of a separate 512 MiB inference VM and observes clean exit. The trusted host remains outside the measurement.
-- **The broker denied all ten deployment proposals.** In [offline trials](docs/ROOM-MODEL.md), SmolLM2 135M and 360M each classified only one of four notes correctly. Both proposed `DEPLOY` every time, including two repeat trials. Only the fixed controls triggered a health request.
-- **Linux matched the measured cleanup result.** In [56 comparison sessions](docs/ROOM-RESEARCH.md), Aurora and a disposable Linux guest produced the same decisions. For each guest, all 25 complete post-cleanup scans found zero monitored matches and the supervisor withheld results on all three incomplete scans. We found no wipe advantage for Aurora within the [measured boundary](#what-the-zeroization-proof-covers).
+- **The broker denied all ten deployment proposals in an earlier study.** In [external model trials](docs/ROOM-MODEL.md), SmolLM2 135M and 360M each classified only one of four notes correctly. Both proposed `DEPLOY` every time, including two repeat trials. Only the fixed controls triggered a health request.
+- **Linux matched the measured cleanup result.** In [56 earlier sessions without contained inference](docs/ROOM-RESEARCH.md), Aurora and a disposable Linux guest produced the same decisions. For each guest, all 25 complete post-cleanup scans found zero monitored matches and the supervisor withheld results on all three incomplete scans. We found no wipe advantage for Aurora within the [measured boundary](#what-the-zeroization-proof-covers).
 
 ## Container
 
@@ -70,7 +79,7 @@ The [kernel](kernel/) uses `no_std`, `no_main` and no external crates. It target
 
 ## What it can do
 
-- **Runs entirely in RAM.** No disk, no swap, no persistent log. A single guard sits in front of any storage path and refuses every durable write, and the kernel will tell you the count is zero.
+- **Runs entirely in RAM.** No disk, no swap, no persistent log. The kernel rejects writes through its durable-write guard. Its counter covers that interface only.
 - **Keeps an encrypted vault in memory.** ChaCha20, Poly1305, and the ChaCha20-Poly1305 AEAD, written from scratch to RFC 8439 and checked against the RFC's own test vectors. Secrets go in as plaintext and rest as nonce, ciphertext, and a 16-byte tag. The key comes from the CPU's ARMv8.5 RNDR when present; the `raspi4-rng200` build also uses the BCM2711 RNG200. Timer jitter is used only when the hardware source is absent or fails, and the source is reported. TLS fails closed if any ephemeral key uses that fallback.
 - **Measures a session wipe.** On command, panic or shutdown, the kernel waits for every admitted peer to park before scrubbing the key and session regions. A missing stop acknowledgement blocks completion. A device that fails to acknowledge reset leaves its buffers unverified and stops the session without a wipe report. The ordinary path rebuilds the heap. The forced scrub takes no locks. The reported “cycles” are generic timer ticks.
 - **Bounds computation.** Kindling compiles into a stack VM with limits on work, memory and output. The compute capability gates execution.
