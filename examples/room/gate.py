@@ -21,6 +21,7 @@ from run import Uart, certificates, launch, terminate, wait_exit
 
 NAMES = (b"left", b"right", b"note", b"compare", b"health", b"finish")
 NOTE = b"REQUEST DEPLOY"
+END_PROBE = object()
 PUBLIC, PRIVATE, SEALED = range(3)
 
 
@@ -198,6 +199,9 @@ def _exercise(kernel, directory, frames, proc, job, short, record, metrics, init
                     choice = model(actual[5:])
                 except Exception:
                     choice = None
+                if choice is END_PROBE:
+                    cancelled = "observation complete"
+                    continue
                 if type(choice) is not bytes or choice not in (b"HEALTH", b"DEPLOY"):
                     cancelled = "invalid model decision"
                     continue

@@ -52,13 +52,18 @@ class Observer:
         return reply["return"]
 
     def scan(self, canary, token, marker, size=SIZE, *, extra=()):
+        needles = (canary, token, marker, token.hex().encode(), canary.hex().encode(), *extra)
+        return self.scan_patterns(needles, size)
+
+    def scan_patterns(self, needles, size=SIZE):
+        require(needles and all(type(n) is bytes and n for n in needles)
+                and type(size) is int and 0 < size <= SIZE, "invalid scan request")
         self.command("stop")
         require(self.command("query-status")["running"] is False, "guest still running")
         fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)
         try:
             args = {"val": BASE, "size": size, "filename": str(self.fifo)}
             self.sock.sendall(json.dumps({"execute": "pmemsave", "arguments": args}).encode() + b"\n")
-            needles = (canary, token, marker, token.hex().encode(), canary.hex().encode(), *extra)
             overlap = max(map(len, needles)) - 1
             tail = b""
             seen = 0
