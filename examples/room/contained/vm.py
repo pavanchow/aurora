@@ -13,7 +13,7 @@ from recall.fixtures import DIGEST, OUT, check, digest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "one-shot"))
 from observer import BASE, SIZE, Observer
-from run import terminate
+from run import terminate, wait_exit
 
 QEMU = "QEMU emulator version 11.1.2"
 IMAGE = OUT / "Image"
@@ -29,18 +29,21 @@ PINS = {
 CHUNK = 65536
 
 
-def qualify(kernel):
+def qualify(kernel, rootfs=ROOTFS, image_digest=PINS["initramfs"]):
     check(sys.platform == "darwin" and os.uname().machine == "arm64", "unsupported host")
     qemu = shutil.which("qemu-system-aarch64")
     check(qemu is not None and digest(Path(qemu)) == PINS["qemu"] and subprocess.check_output(
         [qemu, "--version"], timeout=5, text=True).splitlines()[0] == QEMU, "unsupported QEMU")
-    for name, path in (("room", kernel), ("kernel", IMAGE), ("initramfs", ROOTFS)):
+    for name, path in (("room", kernel), ("kernel", IMAGE)):
         check(digest(path) == PINS[name], "unqualified artifact")
+    check(digest(rootfs) == image_digest, "unqualified inference image")
     return qemu
 
 
 class RamWriter:
     """QEMU physical mode on a private socket. No listener or guest-selected address."""
+
+    size = SIZE
 
     def __init__(self, sock):
         self.sock = sock
@@ -72,7 +75,7 @@ class RamWriter:
 
     def tail(self, value):
         check(0 < len(value) <= 64, "invalid witness")
-        command = b"M%x,%x:" % (BASE + SIZE - len(value), len(value)) + value.hex().encode()
+        command = b"M%x,%x:" % (BASE + self.size - len(value), len(value)) + value.hex().encode()
         check(self.command(command) == b"OK", "witness write")
 
     def erase(self):
@@ -81,7 +84,7 @@ class RamWriter:
         page = b"00" * CHUNK
         checksum = sum(page)
         written = 0
-        while written < SIZE:
+        while written < self.size:
             check(time.monotonic() < deadline, "retirement deadline")
             header = b"M%x,%x:" % (BASE + written, CHUNK)
             check(self.command(header + page, checksum + sum(header)) == b"OK", "incomplete write")
@@ -94,16 +97,21 @@ class ObserverDisconnected(RuntimeError):
 
 
 class VM:
-    def __init__(self, stack: ExitStack, binary, directory):
+    size = SIZE
+
+    def __init__(self, stack: ExitStack, binary, directory, *, size=SIZE, image=ROOTFS):
+        check(size in (SIZE, 768 << 20), "unexpected inference capacity")
+        self.size = size
+        mib = size >> 20
         monitor, qmp, control, writer = [stack.enter_context(s)
                                          for s in (*socket.socketpair(), *socket.socketpair())]
         args = [binary, "-machine", "virt", "-cpu", "host", "-accel", "hvf",
-                "-m", "512", "-smp", "1", "-display", "none", "-nodefaults",
+                "-m", str(mib), "-smp", "1", "-display", "none", "-nodefaults",
                 "-no-reboot", "-nic", "none", "-serial", "stdio",
                 "-chardev", f"socket,id=qmp,fd={qmp.fileno()}", "-mon", "chardev=qmp,mode=control",
                 "-chardev", f"socket,id=writer,fd={writer.fileno()}", "-gdb", "chardev:writer",
-                "-kernel", IMAGE, "-initrd", ROOTFS,
-                "-append", "console=ttyAMA0 quiet loglevel=0 mem=510M init_on_free=1 panic=-1"]
+                "-kernel", IMAGE, "-initrd", image,
+                "-append", f"console=ttyAMA0 quiet loglevel=0 mem={mib - 2}M init_on_free=1 panic=-1"]
         self.proc = subprocess.Popen(args, pass_fds=(qmp.fileno(), writer.fileno()),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, bufsize=0, env={})
@@ -111,8 +119,10 @@ class VM:
         qmp.close()
         writer.close()
         self.writer = RamWriter(control)
+        self.writer.size = size
         stack.callback(self.writer.stream.close)
-        self.observer = Observer(monitor, directory, (BASE, BASE + SIZE))
+        self.observer = Observer(monitor, directory, (BASE, BASE + size))
+        self.observer.limit = size
         stack.callback(self.observer.reader.close)
         self.frozen = False
         self.retiring = False
@@ -160,13 +170,13 @@ class VM:
                 raise ObserverDisconnected("no admission observer") from error
             raise
         ram = self.observer.command("query-memory-size-summary")
-        check(ram["base-memory"] == SIZE and ram.get("plugged-memory", 0) == 0 and
+        check(ram["base-memory"] == self.size and ram.get("plugged-memory", 0) == 0 and
               len(self.observer.command("query-cpus-fast")) == 1, "unexpected VM shape")
         self.writer.physical()
 
     def observe(self, patterns):
         adjacent = patterns[1] + patterns[2]
-        count, aligned, hits = self.observer.scan_stopped((adjacent, *patterns))
+        count, aligned, hits = self.observer.scan_stopped((adjacent, *patterns), self.size)
         self.stopped()
         return {"bytes": count, "hits": hits[1:], "aligned": aligned}
 
@@ -181,7 +191,7 @@ class VM:
         record["written"] = self.written
         if control == "residue":
             self.writer.tail(b"\x01")
-        size = SIZE - 4096 if control == "short" else SIZE
+        size = self.size - 4096 if control == "short" else self.size
         try:
             count, _, (nonzero,) = self.observer.scan_stopped((), size, count_nonzero=True)
         except OSError as error:
@@ -191,7 +201,10 @@ class VM:
         self.stopped()
         record["T2"] = {"bytes": count, "nonzero": nonzero}
         self.observer.command("quit")
-        record["exit"] = self.proc.wait(timeout=15)
+        stats = {}
+        wait_exit(self.proc, stats)
+        self.peak = stats["peak_rss_bytes"]
+        record["exit"] = stats["exit"]
         check(record["exit"] == 0 and self.proc.stdout.read(1) == b"", "unclean shutdown")
 
     def abort(self):

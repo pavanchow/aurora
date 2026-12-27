@@ -266,9 +266,14 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
         boundary = admit(privacy_mode, observer.BASE, observer.SIZE)
     else:
         from contained.provider import Provider
-        require(type(provider) is Provider and model is None and job is not None
-                and versions == job.versions and frames == frame_range(kernel), "invalid provider")
-        boundary = provider.bind(privacy_mode, observer.BASE, observer.SIZE, kernel, job)
+        if type(provider) is not Provider:
+            from paired_inference.provider import PairedProvider
+            require(type(provider) is PairedProvider, "unknown provider")
+        area = (observer.BASE, observer.BASE + SIZE) if provider.linux else None
+        require(model is None and job is not None and versions == job.versions
+                and provider.linux == (initrd is not None)
+                and frames == (area or frame_range(kernel)), "invalid provider")
+        boundary = provider.bind(privacy_mode, observer.BASE, observer.SIZE, kernel, job, initrd)
         model = provider
     require(SIZE == boundary.size, "room size mismatch")
     job = job or Workload(versions, NOTE, outputs, (24, 64, 4096))
@@ -277,7 +282,7 @@ def trial(kernel, directory, frames, versions, short, outputs=(PUBLIC, PUBLIC), 
     started = time.monotonic_ns()
     actor = "learned_actor.py" if learned else "agent.py"
     if model is not None:
-        require(initrd is None and probe is None and not learned and session is None,
+        require((initrd is None or provider is not None) and probe is None and not learned and session is None,
                 "incompatible model trial")
         actor = "local_model_actor.py"
     if session:

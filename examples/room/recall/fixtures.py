@@ -20,9 +20,9 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def alphabet():
-    check(digest(MODEL) == DIGEST, "expected the offline 135M GGUF")
-    with MODEL.open("rb") as stream:
+def alphabet(model=MODEL, expected=DIGEST):
+    check(digest(model) == expected, "unexpected offline GGUF")
+    with model.open("rb") as stream:
         header = stream.read(4 << 20)
     key = b"tokenizer.ggml.tokens"
     offset = header.index(key) + len(key)

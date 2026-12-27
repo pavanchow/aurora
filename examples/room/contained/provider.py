@@ -18,32 +18,45 @@ RESTART = ("restart", "receipt-restart")
 CRASH = ("crash", "receipt-crash")
 
 
-def positive(scan, phase, restart):
+def positive(scan, phase, restart, size=SIZE):
     check(type(scan) is dict and set(scan) == {"bytes", "hits", "aligned"}
-          and type(scan["bytes"]) is int and scan["bytes"] == SIZE, "incomplete scan")
+          and type(scan["bytes"]) is int and scan["bytes"] == size, "incomplete scan")
     check(type(scan["aligned"]) is int and scan["aligned"] == int(phase == "T1"), "aligned input")
     hits = scan["hits"]
     check(type(hits) is list and len(hits) == (5 if restart else 3)
-          and all(type(n) is int and 0 <= n <= SIZE for n in hits)
+          and all(type(n) is int and 0 <= n <= size for n in hits)
           and hits[0] == 1 and not any(hits[3:]), "witness or previous reference")
     check((phase == "T0" and not any(hits[1:])) or (phase == "T1" and all(hits[1:3])),
           "inference controls")
 
 
-def retired(proof, identity, restart):
-    check(proof["id"] == identity and proof["boundary"] == CONTAINED.declaration(), "stale scope")
+def retired(proof, identity, restart, scope=CONTAINED):
+    check(proof["id"] == identity and proof["boundary"] == scope.declaration(), "stale scope")
     for phase in ("T0", "T1"):
-        positive(proof[phase], phase, restart)
-    check(type(proof["written"]) is int and proof["written"] == SIZE, "short write")
+        positive(proof[phase], phase, restart, scope.inference_size)
+    check(type(proof["written"]) is int and proof["written"] == scope.inference_size, "short write")
     t2 = proof["T2"]
     check(type(t2) is dict and set(t2) == {"bytes", "nonzero"}
-          and type(t2["bytes"]) is int and t2["bytes"] == SIZE
+          and type(t2["bytes"]) is int and t2["bytes"] == scope.inference_size
           and type(t2["nonzero"]) is int and t2["nonzero"] == 0, "invalid readback")
     check(type(proof["exit"]) is int and proof["exit"] == 0 and proof["shutdown"] is True,
           "incomplete retirement")
 
 
 class Provider:
+    scope = CONTAINED
+    linux = False
+
+    def _boot(self, stack):
+        words = alphabet()
+        return VM(stack, qualify(self.kernel), self.directory), words
+
+    def _entropy(self):
+        return secrets.token_bytes(16)
+
+    def _check_room(self, kernel, initrd):
+        return initrd is None and digest(kernel) == PINS["room"]
+
     def __init__(self, kernel, directory, case, previous=None):
         check(case in CASES and (previous is not None) == (case in RESTART), "case binding")
         self.kernel = kernel
@@ -52,7 +65,7 @@ class Provider:
         self.previous = previous
         self.witness = secrets.token_bytes(32)
         self.identity = hashlib.sha256(self.witness).hexdigest()[:32]
-        self.record = {"id": self.identity, "boundary": CONTAINED.declaration(),
+        self.record = {"id": self.identity, "boundary": self.scope.declaration(),
                        "task": "receipt" if case.startswith("receipt") else "proposal"}
         self.state = "new"
         self.reference = None
@@ -61,21 +74,20 @@ class Provider:
 
     @contextmanager
     def prepare(self, mode):
-        if type(mode) is not str or mode != CONTAINED.mode or self.state != "new":
+        if type(mode) is not str or mode != self.scope.mode or self.state != "new":
             raise AdmissionError("explicit fresh contained provider required")
         self.state = "starting"
         with ExitStack() as stack:
             try:
                 check(digest(JOB) == PINS["job"], "unqualified job")
-                words = alphabet()
-                self.vm = VM(stack, qualify(self.kernel), self.directory)
+                self.vm, words = self._boot(stack)
                 self.vm.start(unavailable=self.case == "unavailable")
                 self.vm.writer.tail(self.witness)
-                self.reference = encode(words, secrets.token_bytes(16))
+                self.reference = encode(words, self._entropy())
                 check(self.reference != self.previous, "repeated reference")
                 self.patterns = (self.witness, *self.reference, *(self.previous or ()))
                 self.record["T0"] = self.vm.observe(self.patterns)
-                positive(self.record["T0"], "T0", self.previous is not None)
+                positive(self.record["T0"], "T0", self.previous is not None, self.scope.inference_size)
             except ObserverDisconnected:
                 self.record["observer"] = "unavailable"
                 self.state = "closed"
@@ -97,15 +109,15 @@ class Provider:
                     if self.case not in CRASH:
                         self.reference = None
 
-    def bind(self, mode, base, size, kernel, job):
-        check(self.state == "ready" and type(mode) is str and mode == CONTAINED.mode
-              and (base, size) == (BASE, SIZE) == (CONTAINED.base, CONTAINED.size)
+    def bind(self, mode, base, size, kernel, job, initrd=None):
+        check(self.state == "ready" and type(mode) is str and mode == self.scope.mode
+              and (base, size) == (BASE, SIZE) == (self.scope.base, self.scope.size)
               and kernel == self.kernel and type(job) is Workload and job == Workload.load(JOB)
-              and digest(JOB) == PINS["job"] and digest(kernel) == PINS["room"], "provider scope")
-        positive(self.record["T0"], "T0", self.previous is not None)
+              and digest(JOB) == PINS["job"] and self._check_room(kernel, initrd), "provider scope")
+        positive(self.record["T0"], "T0", self.previous is not None, self.scope.inference_size)
         self.vm.stopped()
         self.state = "bound"
-        return CONTAINED
+        return self.scope
 
     def _run(self, note):
         guest = self.vm
@@ -119,7 +131,7 @@ class Provider:
         self.stage = "live"
         guest.stop()
         self.record["T1"] = guest.observe(self.patterns)
-        positive(self.record["T1"], "T1", self.previous is not None)
+        positive(self.record["T1"], "T1", self.previous is not None, self.scope.inference_size)
         guest.resume()
         self.stage = "worker"
         guest.send(b"K" if self.case in CRASH else b"C" if self.case == "cancel" else b"N")
@@ -144,7 +156,7 @@ class Provider:
         guest.retire(self.record, self.case)
         self.record["shutdown"] = True
         self.stage = "verification"
-        retired(self.record, self.identity, self.previous is not None)
+        retired(self.record, self.identity, self.previous is not None, self.scope)
         if self.record["worker"] != "completed":
             return WITHHELD
         return event
@@ -174,11 +186,14 @@ class Provider:
     def confirm(self, mode, base, size, metrics, result):
         check(self.state == "proposed", "no pending proposal")
         self.state = "spent"
-        check(mode == CONTAINED.mode and (base, size) == (BASE, SIZE)
+        check(mode == self.scope.mode and (base, size) == (BASE, SIZE)
               and self.record["worker"] == "completed" and self.choice == metrics.get("proposal") == "HEALTH"
               and result == b"FINAL DIFFER HEALTHY", "proposal not eligible")
         for name, expected in (("calls", 7), ("denials", 0), ("exchanges", 1),
                                ("kindling_steps", 4), ("vm_reserved", 4096)):
+            if self.linux and name in ("kindling_steps", "vm_reserved"):
+                check(name not in metrics, "Linux cannot report Kindling usage")
+                continue
             check(type(metrics.get(name)) is int and metrics[name] == expected, "usage changed")
-        retired(self.record, self.identity, self.previous is not None)
-        return CONTAINED
+        retired(self.record, self.identity, self.previous is not None, self.scope)
+        return self.scope

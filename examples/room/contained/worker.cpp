@@ -38,7 +38,7 @@ static void run() {
     check(prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0);
     struct stat st{};
     check(stat("/model", &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0);
-    check((st.st_mode & 0777) == 0444 && st.st_size == 105454144 && access("/model", W_OK) != 0);
+    check((st.st_mode & 0777) == 0444 && st.st_size == MODEL_BYTES && access("/model", W_OK) != 0);
 
     llama_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
     llama_backend_init();

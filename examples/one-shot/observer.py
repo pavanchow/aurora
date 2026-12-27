@@ -29,6 +29,8 @@ def frame_range(kernel):
 
 
 class Observer:
+    limit = SIZE
+
     def __init__(self, sock, directory, frames):
         self.sock = sock
         self.frames = frames
@@ -65,7 +67,7 @@ class Observer:
             self.command("cont")
 
     def scan_stopped(self, needles, size=SIZE, *, count_nonzero=False):
-        require(type(size) is int and 0 < size <= SIZE
+        require(type(size) is int and 0 < size <= self.limit
                 and bool(needles) != count_nonzero and all(type(n) is bytes and n for n in needles), "invalid scan request")
         require(self.command("query-status")["running"] is False, "guest still running")
         fd = os.open(self.fifo, os.O_RDWR | os.O_NONBLOCK)

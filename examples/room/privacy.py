@@ -13,12 +13,13 @@ class Boundary:
     base: int
     size: int
     exclusions: tuple[str, ...]
+    inference_size: int = 512 * 1024 * 1024
 
     def declaration(self):
         scope = (f"privacy={self.mode} boundary={self.name} base={self.base:#x} "
                  f"bytes={self.size} excludes={','.join(self.exclusions)}")
         if self.mode == "contained":
-            scope += f" inference_bytes={self.size} inference_t2_required=all-zero"
+            scope += f" inference_bytes={self.inference_size} inference_t2_required=all-zero"
         return scope
 
 

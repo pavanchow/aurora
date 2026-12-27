@@ -25,7 +25,13 @@ def serve(packet, reply):
     emit(b"SEALED")
     comparison = health = None
     for spent in range(calls + 1 if newer else calls):
-        check(read_exact(1) == b"P")
+        command = read_exact(1)
+        if command == b"C":
+            ids.clear()
+            emit(b"CANCELLED")
+            check(read_exact(1) == b"W")
+            return
+        check(command == b"P")
         count = read_exact(1)[0]
         check(1 <= count <= 64)
         line = read_exact(count)

@@ -9,9 +9,13 @@ sys.path.insert(0, str(HERE.parent))
 from recall.fixtures import DIGEST, MODEL, OUT, ROOT, alphabet, check, digest
 
 
-def pack(path, worker, weights):
+LARGE_DIGEST = "9ab1ce2cb2faca2f83ec775648ae5bb5493184469d1efd3efdd8191ff78b4d8e"
+LARGE = ROOT / "target/v07/runtime-360/models/blobs" / ("sha256-" + LARGE_DIGEST)
+
+
+def pack(path, worker, weights, words):
     entries = (("dev", 0o40755, b""), ("dev/console", 0o20600, b""),
-               ("alphabet", 0o100444, struct.pack("<256i", *alphabet().values())),
+               ("alphabet", 0o100444, struct.pack("<256i", *words.values())),
                ("init", 0o100755, worker), ("model", 0o100444, weights),
                ("TRAILER!!!", 0, b""))
     with path.open("wb") as stream:
@@ -25,15 +29,19 @@ def pack(path, worker, weights):
 
 
 if __name__ == "__main__":
-    check(digest(MODEL) == DIGEST, "wrong weight source")
-    worker = OUT / "contained-init"
-    image = OUT / "contained.cpio"
+    check(sys.argv[1:] in ([], ["--360m"]), "expected --360m or no arguments")
+    large = bool(sys.argv[1:])
+    model = LARGE if large else MODEL
+    words = alphabet(model, LARGE_DIGEST if large else DIGEST)
+    check(words == alphabet(), "different token table")
+    worker = OUT / ("contained-360-init" if large else "contained-init")
+    image = OUT / ("contained-360.cpio" if large else "contained.cpio")
     subprocess.run(["aarch64-linux-musl-g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-                    f"-ffile-prefix-map={ROOT}=.", "-static", "-s", "-Wl,-z,stack-size=4194304",
+                    f"-DMODEL_BYTES={model.stat().st_size}", f"-ffile-prefix-map={ROOT}=.", "-static", "-s", "-Wl,-z,stack-size=4194304",
                     "-Illama/include", "-Illama/ggml/include", HERE / "worker.cpp", "-o", worker,
                     "-Lbuild/src", "-Lbuild/ggml/src", "-Wl,--start-group", "-lllama", "-lggml",
                     "-lggml-cpu", "-lggml-base", "-Wl,--end-group", "-lpthread", "-lm"],
                    cwd=OUT, check=True)
-    pack(image, worker.read_bytes(), MODEL.read_bytes())
+    pack(image, worker.read_bytes(), model.read_bytes(), words)
     print("worker", digest(worker))
     print("initramfs", digest(image))

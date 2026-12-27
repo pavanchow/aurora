@@ -35,9 +35,10 @@ def integer(value, expected):
     return type(value) is int and value == expected
 
 
-def verify_inference(case, proof):
+def verify_inference(case, proof, scope=CONTAINED):
+    size = scope.inference_size
     header = {"boundary", "id", "task"}
-    check(type(proof) is dict and proof["boundary"] == CONTAINED.declaration()
+    check(type(proof) is dict and proof["boundary"] == scope.declaration()
           and type(proof["id"]) is str and re.fullmatch("[a-f0-9]{32}", proof["id"]), "identity")
     task = "receipt" if case.startswith("receipt") else "proposal"
     check(proof["task"] == task, "wrong inference task")
@@ -48,12 +49,12 @@ def verify_inference(case, proof):
     expected = "sigkill" if case in CRASH else "cancelled" if case == "cancel" else "completed"
     check(proof["worker"] == expected, "wrong worker outcome")
     for phase in ("T0", "T1"):
-        positive(proof[phase], phase, case in RESTART)
+        positive(proof[phase], phase, case in RESTART, size)
     if case == "vm-lost":
         check(set(proof) == fields | {"exit"} and integer(proof["exit"], -9), "missing VM loss")
         return "unverified"
     fields.add("written")
-    check(integer(proof["written"], SIZE), "write coverage")
+    check(integer(proof["written"], size), "write coverage")
     if case == "observer-lost":
         check(set(proof) == fields | {"observer"} and proof["observer"] == "lost", "observer loss")
         return "unverified"
@@ -62,23 +63,23 @@ def verify_inference(case, proof):
     if case in ("short", "residue"):
         scan = proof["T2"]
         check(type(scan) is dict and set(scan) == {"bytes", "nonzero"}
-              and integer(scan["bytes"], SIZE - (4096 if case == "short" else 0))
+              and integer(scan["bytes"], size - (4096 if case == "short" else 0))
               and integer(scan["nonzero"], int(case == "residue")), "wrong retirement control")
         return "incomplete" if case == "short" else "residue"
-    retired(proof, proof["id"], case in RESTART)
+    retired(proof, proof["id"], case in RESTART, scope)
     return "verified"
 
 
-def verify_case(case, row):
+def verify_case(case, row, *, scope=CONTAINED, linux=False):
     check(type(row) is dict and row["case"] == case and case in CASES, "wrong case")
-    status = verify_inference(case, row["inference"])
+    status = verify_inference(case, row["inference"], scope)
     if case == "unavailable":
         check(set(row) == {"case", "inference", "admitted"} and row["admitted"] is False, "admission")
         return status, "refused"
     check(set(row) == {"case", "inference", "admitted", "room"} and row["admitted"] is True, "room")
     room = row["room"]
     short = case.endswith("room-short")
-    check(type(room) is dict and room["boundary"] == CONTAINED.declaration(), "room scope")
+    check(type(room) is dict and room["boundary"] == scope.declaration(), "room scope")
     verify_observation(room, SIZE, short=short)
     allowed = status == "verified" and row["inference"]["worker"] == "completed"
     fields = ROOM.copy()
@@ -97,7 +98,10 @@ def verify_case(case, row):
         usage = (2, 0, 0, 0, 0)
         interruption = "inference withheld"
     for key, wanted in zip(("calls", "denials", "exchanges", "kindling_steps", "vm_reserved"), usage):
-        check(integer(room[key], wanted), "wrong action")
+        if linux and key in ("kindling_steps", "vm_reserved"):
+            fields.remove(key)
+        else:
+            check(integer(room[key], wanted), "wrong action")
     if interruption:
         fields.add("interrupted")
         check(room["interrupted"] == interruption, "wrong interruption")
